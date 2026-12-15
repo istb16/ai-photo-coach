@@ -1,0 +1,6 @@
+# 物体検出の配布元
+
+- OpenCV Zoo NanoDet-Plus 416 のINT8チェックポイント。リポジトリ内のモデル配布ディレクトリのライセンスはApache-2.0。チェックポイントは変更なしで配布し、前処理と出力の読み取りは掲載デモを参照して実装した。[配布元とモデルの説明](https://github.com/opencv/opencv_zoo/tree/510899a2a0adb8c25957915fd030d66dbd553919/models/object_detection_nanodet) · [配布物のライセンス](models/LICENSE.txt)
+- Microsoft ONNX Runtime Web 1.26.0。npmパッケージのWASM用ファイルを変更なしで配布する。[配布元](https://www.npmjs.com/package/onnxruntime-web/v/1.26.0) · [MIT License](vendor/onnxruntime/LICENSE.txt) · [Third-Party Notices](vendor/onnxruntime/ThirdPartyNotices.txt)
+
+チェックポイントのSHA-256は `8dd32b85f2d273e9047f1d6b59e0b2fd008b1076338107bb547ac28942cdf90b`。公開の試験写真は配布ファイルに含まない。

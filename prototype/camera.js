@@ -1,0 +1,395 @@
+"use strict";
+
+const editorView = document.querySelector("#editor-view");
+const cameraView = document.querySelector("#camera-view");
+const editMode = document.querySelector("#edit-mode");
+const cameraMode = document.querySelector("#camera-mode");
+const cameraStart = document.querySelector("#camera-start");
+const cameraStop = document.querySelector("#camera-stop");
+const shutter = document.querySelector("#shutter");
+const video = document.querySelector("#camera-video");
+const grid = document.querySelector("#camera-grid");
+const subjectFrame = document.querySelector("#subject-frame");
+const placeholder = document.querySelector("#camera-placeholder");
+const advice = document.querySelector("#camera-advice");
+const subjectMode = document.querySelector("#subject-mode");
+const detectionStatus = document.querySelector("#detection-status");
+const detectionFrame = document.createElement("canvas");
+const detectorSize = 416;
+detectionFrame.width = detectorSize;
+detectionFrame.height = detectorSize;
+const detectionContext = detectionFrame.getContext("2d", { willReadFrequently: true });
+
+let frameRatio = 3 / 4;
+const sampleWidth = 48;
+const sampleHeight = 64;
+const lightSample = document.createElement("canvas");
+lightSample.width = sampleWidth;
+lightSample.height = sampleHeight;
+const lightContext = lightSample.getContext("2d", { willReadFrequently: true });
+const messages = {
+  idle: "カメラを開始すると、構図と明るさのガイドが表示されます。",
+  ready: "枠を見ながら、撮りたい位置でシャッターを押してください。",
+  checking: "位置と明るさを確認しています。好きなタイミングで撮影できます。",
+  uncertain: "主役の候補を絞れません。グリッドを目安に構図を調整できます。",
+  right: "カメラを少し右に向けてください。",
+  left: "カメラを少し左に向けてください。",
+  up: "カメラを少し上に向けてください。",
+  down: "カメラを少し下に向けてください。",
+  closer: "被写体が小さめに写っています。もう少し近づいてみてください。",
+  edge: "被写体が枠の端にあります。全体を残すなら、少し引いてみてください。",
+  framed: "被写体が枠の中央付近に入っています。撮りたい位置でシャッターを押してください。",
+  dark: "画面が暗めです。光のある方に向きを変えてみてください。",
+  backlit: "画面の中央が周りより暗めです。見せたいものに光が当たる向きも試してみてください。",
+  bright: "画面に明るい部分が広く写っています。光源が枠から外れる角度も試してみてください。",
+};
+
+let cameraSession = 0;
+let cameraStream = null;
+let lightTimer;
+let capturing = false;
+let lastCue = "";
+let lastSubject = null;
+let consecutive = 0;
+let detector = null;
+let detectorReady = false;
+let detectionBusy = false;
+let lastSentFrame = -Infinity;
+let receivedAt = -Infinity;
+let frameSentAt = -Infinity;
+let detectedSubjects = [];
+let detectorTimeout;
+
+function setAdvice(message) {
+  if (advice.textContent !== message) advice.textContent = message;
+}
+
+function closeDetector() {
+  clearTimeout(detectorTimeout);
+  if (detector) detector.terminate();
+  detector = null;
+  detectorReady = false;
+  detectionBusy = false;
+  lastSentFrame = -Infinity;
+  receivedAt = -Infinity;
+  frameSentAt = -Infinity;
+  detectedSubjects = [];
+}
+
+function startDetector() {
+  const useGrid = () => {
+    closeDetector();
+    detectionStatus.textContent = "検出を利用できません。グリッドを見ながら撮影できます。";
+  };
+  detectionStatus.hidden = false;
+  detectionStatus.textContent = "検出モデルを準備中です。準備中も撮影できます。";
+  try {
+    if (!detectionContext) throw new Error("Canvas unavailable");
+    detector = new Worker("detector-worker.js", { type: "module" });
+    const worker = detector;
+    worker.addEventListener("message", ({ data }) => {
+      if (worker !== detector) return;
+      clearTimeout(detectorTimeout);
+      if (data.type === "ready") {
+        detectorReady = true;
+        detectionStatus.textContent = "人物・料理の候補を端末内で検出します。";
+      } else if (data.type === "result") {
+        detectedSubjects = data.subjects;
+        receivedAt = frameSentAt;
+        detectionBusy = false;
+      } else if (data.type === "unavailable") {
+        useGrid();
+      }
+    });
+    worker.addEventListener("error", () => {
+      if (worker === detector) useGrid();
+    });
+    detectorTimeout = setTimeout(useGrid, 45000);
+    worker.postMessage({ type: "init" });
+  } catch {
+    useGrid();
+  }
+}
+
+function queueDetection(now) {
+  if (!detectorReady || detectionBusy || now - lastSentFrame < 800) return;
+  const crop = frameCrop();
+  const scale = detectorSize / Math.max(crop[2], crop[3]);
+  const width = Math.round(crop[2] * scale);
+  const height = Math.round(crop[3] * scale);
+  const x = Math.floor((detectorSize - width) / 2);
+  const y = Math.floor((detectorSize - height) / 2);
+
+  detectionContext.fillStyle = "#000";
+  detectionContext.fillRect(0, 0, detectorSize, detectorSize);
+  detectionContext.drawImage(video, ...crop, x, y, width, height);
+  const { data } = detectionContext.getImageData(0, 0, detectorSize, detectorSize);
+  detectionBusy = true;
+  lastSentFrame = now;
+  frameSentAt = now;
+  detectorTimeout = setTimeout(() => {
+    closeDetector();
+    detectionStatus.textContent = "検出に時間がかかっています。グリッドを見ながら撮影できます。";
+  }, 5000);
+  detector.postMessage({ type: "frame", buffer: data.buffer, content: { x, y, width, height } }, [data.buffer]);
+}
+
+function selectDetectedSubject(mode, now) {
+  if (now - receivedAt > 2100) return null;
+  const relevant = detectedSubjects.filter(({ kind }) => mode === "auto"
+    || (mode === "person" ? kind === "person" : kind !== "person"));
+  const hasFood = relevant.some(({ kind }) => kind === "food");
+  const ranked = relevant
+    .filter(({ kind }) => !hasFood || kind !== "dish")
+    .map((candidate) => ({
+      candidate,
+      rank: candidate.confidence + 0.28 * Math.sqrt(candidate.width * candidate.height)
+        - 0.14 * Math.abs(candidate.left + candidate.width / 2 - 0.5),
+    }))
+    .sort((first, second) => second.rank - first.rank);
+  const [first, second] = ranked;
+  return first && (!second || first.rank - second.rank >= 0.09) ? first.candidate : null;
+}
+
+function stopCamera(message = messages.idle) {
+  cameraSession += 1;
+  clearInterval(lightTimer);
+  closeDetector();
+  detectionStatus.hidden = true;
+  subjectMode.hidden = true;
+  if (cameraStream) {
+    for (const track of cameraStream.getTracks()) track.stop();
+    cameraStream = null;
+  }
+  video.pause();
+  video.srcObject = null;
+  capturing = false;
+  lastCue = "";
+  lastSubject = null;
+  consecutive = 0;
+  cameraStart.disabled = false;
+  cameraStart.textContent = "カメラを開始";
+  cameraStop.hidden = true;
+  shutter.disabled = true;
+  shutter.hidden = true;
+  grid.hidden = true;
+  subjectFrame.hidden = true;
+  placeholder.hidden = false;
+  setAdvice(message);
+}
+
+function showCamera(open) {
+  editorView.hidden = open;
+  cameraView.hidden = !open;
+  editMode.setAttribute("aria-pressed", String(!open));
+  cameraMode.setAttribute("aria-pressed", String(open));
+  if (open) {
+    frameRatio = selectedOutputRatio();
+    cameraView.classList.toggle("story-camera", frameRatio === 9 / 16);
+    video.setAttribute("aria-label", frameRatio === 9 / 16 ? "9:16で撮影する範囲" : "3:4で撮影する範囲");
+  } else {
+    stopCamera();
+  }
+  document.querySelector(open ? "#camera-title" : "#editor-title").focus();
+}
+
+function frameCrop() {
+  return coverFrame(video.videoWidth, video.videoHeight, frameRatio);
+}
+
+function lightingState(pixels) {
+  let total = 0;
+  let centerTotal = 0;
+  let centerCount = 0;
+  let brightCount = 0;
+
+  for (let y = 0; y < sampleHeight; y += 1) {
+    for (let x = 0; x < sampleWidth; x += 1) {
+      const index = (y * sampleWidth + x) * 4;
+      const luma = 0.2126 * pixels[index] + 0.7152 * pixels[index + 1] + 0.0722 * pixels[index + 2];
+      total += luma;
+      if (luma >= 236) brightCount += 1;
+      if (x >= 12 && x < 36 && y >= 16 && y < 48) {
+        centerTotal += luma;
+        centerCount += 1;
+      }
+    }
+  }
+
+  // Provisional display-space cues for the video preview, not exposure measurements.
+  const count = sampleWidth * sampleHeight;
+  const center = centerTotal / centerCount;
+  const surroundings = (total - centerTotal) / (count - centerCount);
+  if (total / count < 54) return "dark";
+  if (center < 102 && surroundings - center > 62) return "backlit";
+  if (brightCount / count > 0.38) return "bright";
+  return "ready";
+}
+
+function checkFrame() {
+  if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth || !video.videoHeight) {
+    shutter.disabled = true;
+    return;
+  }
+
+  shutter.disabled = capturing;
+  shutter.hidden = false;
+  grid.hidden = false;
+  if (capturing) return;
+  if (!lightContext) {
+    setAdvice(messages.ready);
+    return;
+  }
+
+  try {
+    lightContext.drawImage(video, ...frameCrop(), 0, 0, sampleWidth, sampleHeight);
+    const pixels = lightContext.getImageData(0, 0, sampleWidth, sampleHeight).data;
+    const lighting = lightingState(pixels);
+    const now = performance.now();
+    if (lighting !== "dark") queueDetection(now);
+    const mode = subjectMode.querySelector(":checked").value;
+    let subject = null;
+    if (lighting !== "dark") {
+      subject = selectDetectedSubject(mode, now);
+      if (!subject && mode === "auto" && (!detectorReady || detectedSubjects.length === 0)) {
+        subject = findSubject(pixels, sampleWidth, sampleHeight);
+      }
+    }
+    const framing = framingCue(subject);
+    const needsMovement = framing !== "uncertain" && framing !== "framed";
+    const cue = needsMovement || lighting === "ready" ? framing : lighting;
+    if (cue !== lastCue || !nearbySubject(subject, lastSubject)) {
+      lastCue = cue;
+      consecutive = 0;
+      showSubject(null);
+      setAdvice(messages.checking);
+    }
+    lastSubject = subject;
+    consecutive += 1;
+    if (consecutive >= 3) {
+      showSubject(subject);
+      setAdvice(messages[cue]);
+    }
+  } catch {
+    lastCue = "";
+    lastSubject = null;
+    consecutive = 0;
+    showSubject(null);
+    setAdvice(messages.ready);
+  }
+}
+
+function showSubject(subject) {
+  subjectFrame.hidden = !subject;
+  if (!subject) return;
+  subjectFrame.style.left = `${subject.left * 100}%`;
+  subjectFrame.style.top = `${subject.top * 100}%`;
+  subjectFrame.style.width = `${subject.width * 100}%`;
+  subjectFrame.style.height = `${subject.height * 100}%`;
+  subjectFrame.dataset.label = { person: "人物", food: "料理", dish: "食器" }[subject.kind] ?? "";
+}
+
+async function startCamera() {
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+    setAdvice("この環境ではカメラを使えません。Safariのプレビューを開くか、写真を整える画面で既存の写真を選んでください。");
+    return;
+  }
+
+  const session = ++cameraSession;
+  cameraStart.disabled = true;
+  cameraStart.textContent = "カメラに接続中";
+  setAdvice("カメラへのアクセスを許可してください。");
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {
+        facingMode: { ideal: "environment" },
+        width: { ideal: 1920 },
+        height: { ideal: 1080 },
+        frameRate: { ideal: 24, max: 30 },
+      },
+    });
+    if (session !== cameraSession) {
+      for (const track of stream.getTracks()) track.stop();
+      return;
+    }
+    cameraStream = stream;
+    for (const track of stream.getVideoTracks()) {
+      track.addEventListener("ended", () => {
+        if (session === cameraSession) stopCamera("カメラとの接続が切れました。もう一度開始できます。");
+      });
+    }
+    video.srcObject = stream;
+    await video.play();
+    if (session !== cameraSession) return;
+
+    placeholder.hidden = true;
+    cameraStop.hidden = false;
+    subjectMode.hidden = false;
+    startDetector();
+    setAdvice("映像を確認しています。");
+    checkFrame();
+    lightTimer = setInterval(checkFrame, 280);
+  } catch (error) {
+    if (session !== cameraSession) return;
+    const message = error.name === "NotAllowedError"
+      ? "カメラへのアクセスが許可されませんでした。設定を確認するか、既存の写真を選んでください。"
+      : "カメラを開始できませんでした。もう一度試すか、既存の写真を選んでください。";
+    stopCamera(message);
+  }
+}
+
+async function takePhoto() {
+  if (shutter.disabled || capturing) return;
+  const session = cameraSession;
+  capturing = true;
+  shutter.disabled = true;
+  setAdvice("撮った画像を準備しています。");
+
+  const capture = document.createElement("canvas");
+  const crop = frameCrop();
+  capture.width = Math.max(1, Math.round(crop[2]));
+  capture.height = Math.max(1, Math.round(crop[3]));
+
+  let blob = null;
+  try {
+    const drawing = capture.getContext("2d", { alpha: false });
+    drawing.drawImage(video, ...crop, 0, 0, capture.width, capture.height);
+    blob = await new Promise((resolve) => capture.toBlob(resolve, "image/jpeg", 0.94));
+  } catch {
+    // A stopped stream may no longer provide the frame the user saw.
+  } finally {
+    capture.width = 0;
+    capture.height = 0;
+  }
+
+  if (session !== cameraSession) return;
+  if (!blob || blob.type !== "image/jpeg") {
+    capturing = false;
+    checkFrame();
+    setAdvice("画像にできませんでした。映像が表示されてからもう一度押してください。");
+    return;
+  }
+
+  showCamera(false);
+  await selectPhoto(blob, "撮影した写真です。枠を確認してから保存できます。");
+}
+
+setAdvice(messages.idle);
+editMode.addEventListener("click", () => showCamera(false));
+cameraMode.addEventListener("click", () => showCamera(true));
+cameraStart.addEventListener("click", startCamera);
+cameraStop.addEventListener("click", () => stopCamera("カメラを停止しました。"));
+shutter.addEventListener("click", takePhoto);
+subjectMode.addEventListener("change", () => {
+  consecutive = 0;
+  lastCue = "";
+  showSubject(null);
+  setAdvice(messages.checking);
+  checkFrame();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && !cameraView.hidden) stopCamera("カメラを停止しました。続けるには再開してください。");
+});
+window.addEventListener("pagehide", () => stopCamera());

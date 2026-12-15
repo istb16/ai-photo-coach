@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+  <meta name="theme-color" content="#f4f4ed">
+  <title>AI撮影コーチ – フィード画像を整える</title>
+  <link rel="icon" href="favicon.png" type="image/png">
+  <link rel="stylesheet" href="styles.css">
+  <script src="export-zip.js" defer></script>
+  <script src="photo-coach.js" defer></script>
+  <script src="editor.js" defer></script>
+  <script src="composition.js" defer></script>
+  <script src="camera.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-content">
+      <span class="wordmark"><span class="camera-mark" aria-hidden="true"></span>AI撮影コーチ</span>
+      <span class="private-note"><span aria-hidden="true"></span>この端末内で処理</span>
+    </div>
+  </header>
+
+  <main class="shell">
+    <nav class="mode-switch" aria-label="画像の取り込み方法">
+      <button type="button" id="edit-mode" aria-pressed="true" aria-controls="editor-view">写真を整える</button>
+      <button type="button" id="camera-mode" aria-pressed="false" aria-controls="camera-view">カメラで撮る</button>
+    </nav>
+    <section id="editor-view" aria-labelledby="editor-title">
+      <div class="page-heading">
+        <h1 id="editor-title" tabindex="-1">フィード用に写真を整える</h1>
+        <p id="editor-description">縦長の枠に残したいものを確認し、投稿用のJPEGを保存できます。</p>
+      </div>
+
+      <fieldset id="output-modes" class="output-modes">
+        <legend>投稿先</legend>
+        <div class="options">
+          <label><input type="radio" name="output" value="feed" checked><span>フィード</span></label>
+          <label><input type="radio" name="output" value="story"><span>ストーリー</span></label>
+          <label><input type="radio" name="output" value="carousel"><span>カルーセル</span></label>
+        </div>
+      </fieldset>
+
+      <div class="workspace">
+        <section class="stage" aria-labelledby="preview-title">
+          <div class="stage-heading">
+            <h2 id="preview-title">仕上がり</h2>
+            <span id="preview-ratio">3:4</span>
+          </div>
+          <div class="preview-frame">
+            <div id="empty-preview" class="empty-preview">
+              <span class="preview-icon" aria-hidden="true"></span>
+              <p>写真を選ぶと、<br>ここに仕上がりが表示されます。</p>
+            </div>
+            <canvas id="preview" width="1080" height="1440" role="img" aria-label="投稿用画像のプレビュー" hidden></canvas>
+          </div>
+        </section>
+
+        <section class="controls" aria-labelledby="controls-title">
+          <h2 id="controls-title">元の写真</h2>
+          <div class="input-actions">
+            <input id="photo-input" type="file" accept="image/*,.heic,.heif" hidden>
+            <button type="button" id="pick">写真を選ぶ</button>
+            <button type="button" id="sample" class="secondary">見本で試す</button>
+          </div>
+          <p id="source-size" class="source-size" hidden></p>
+          <fieldset id="carousel-controls" class="carousel-controls" hidden>
+            <legend>写真の順番</legend>
+            <p id="carousel-count" class="source-size"></p>
+            <ol id="carousel-list"></ol>
+          </fieldset>
+          <p id="status" role="status" aria-live="polite"></p>
+
+          <fieldset id="framing" disabled>
+            <legend>枠に入れる方法</legend>
+            <div class="options">
+              <label><input type="radio" name="fit" value="cover" checked><span>枠いっぱい</span></label>
+              <label><input type="radio" name="fit" value="contain"><span>写真全体を残す</span></label>
+            </div>
+          </fieldset>
+
+          <div id="position-controls" class="position-controls" hidden>
+            <label for="position" id="position-label">枠の位置</label>
+            <input type="range" id="position" min="0" max="100" step="any" value="50">
+            <p id="position-hint"></p>
+          </div>
+
+          <div class="story-caption" id="story-options" hidden>
+            <label for="story-title">ひとこと（任意）</label>
+            <input type="text" id="story-title" maxlength="40" placeholder="海辺の午後">
+          </div>
+
+          <details id="photo-coach" class="photo-coach" hidden>
+            <summary>見切れ・撮り直しを確認</summary>
+            <div class="coach-actions">
+              <button type="button" class="secondary" id="mark-area">残す範囲を指定</button>
+              <button type="button" class="secondary" id="clear-area" hidden>範囲の指定を解除</button>
+            </div>
+            <div id="area-picker" hidden>
+              <p id="area-instructions">残したい範囲の角を、対角線上の二か所で選んでください。キーボードでは矢印キーとEnterを使えます。</p>
+              <canvas id="area-preview" tabindex="0" aria-label="元の写真で残す範囲を選択" aria-describedby="area-instructions"></canvas>
+            </div>
+            <p id="framing-advice" role="status" hidden></p>
+            <button type="button" class="secondary" id="apply-advice" hidden></button>
+            <div class="coach-compare">
+              <h3>撮り直しを比べる</h3>
+              <p id="compare-guidance">最初の一枚を指定してから、次の写真を選ぶかカメラで撮ってください。</p>
+              <div class="coach-actions">
+                <button type="button" class="secondary" id="mark-before" disabled>最初の一枚にする</button>
+                <button type="button" class="secondary" id="clear-before" hidden>比較を終える</button>
+              </div>
+              <div class="compare-photos" id="compare-photos" hidden>
+                <figure><img id="compare-before" alt="最初に選んだ写真の仕上がり"><figcaption>最初の写真</figcaption></figure>
+                <figure id="after-figure" hidden><img id="compare-after" alt="次に選んだ写真の仕上がり"><figcaption>次の写真</figcaption></figure>
+              </div>
+            </div>
+          </details>
+
+          <div class="export">
+            <h2>書き出し</h2>
+            <p id="output-size">JPEG · 1080 × 1440 px</p>
+            <div class="output-actions">
+              <button type="button" id="save" disabled>JPEGを保存</button>
+              <button type="button" id="share" class="secondary" hidden>共有</button>
+              <button type="button" id="bundle" class="secondary" hidden>ZIPを準備</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <section id="camera-view" aria-labelledby="camera-title" hidden>
+      <div class="page-heading">
+        <h1 id="camera-title" tabindex="-1">撮影ガイド</h1>
+        <p>主役の候補を枠で示し、位置と明るさに合わせて撮り方を案内します。</p>
+      </div>
+      <div class="camera-layout">
+        <div class="camera-frame">
+          <video id="camera-video" autoplay muted playsinline aria-label="撮影する範囲"></video>
+          <div id="camera-grid" class="camera-grid" aria-hidden="true" hidden></div>
+          <div id="subject-frame" class="subject-frame" aria-hidden="true" hidden></div>
+          <div id="camera-placeholder" class="camera-placeholder">
+            <span class="camera-mark" aria-hidden="true"></span>
+            <button type="button" id="camera-start">カメラを開始</button>
+          </div>
+        </div>
+        <section class="camera-controls" aria-label="撮影の操作">
+          <p id="camera-advice" class="camera-advice" role="status" aria-live="polite"></p>
+          <div class="camera-actions">
+            <button type="button" id="shutter" disabled hidden>撮影する</button>
+            <button type="button" id="camera-stop" class="secondary" hidden>カメラを停止</button>
+          </div>
+          <fieldset id="subject-mode" class="subject-mode" hidden>
+            <legend>案内する被写体</legend>
+            <div class="options">
+              <label><input type="radio" name="subject" value="auto" checked><span>自動</span></label>
+              <label><input type="radio" name="subject" value="person"><span>人物</span></label>
+              <label><input type="radio" name="subject" value="food"><span>料理</span></label>
+            </div>
+          </fieldset>
+          <p id="detection-status" class="camera-note" role="status" hidden></p>
+          <p class="camera-note">ブラウザの映像から静止画を作ります。撮影した画像は、保存する前に確認できます。</p>
+        </section>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

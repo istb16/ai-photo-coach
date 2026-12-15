@@ -1,0 +1,482 @@
+"use strict";
+
+const input = document.querySelector("#photo-input");
+const pick = document.querySelector("#pick");
+const sample = document.querySelector("#sample");
+const canvas = document.querySelector("#preview");
+const previewFrame = document.querySelector(".preview-frame");
+const emptyPreview = document.querySelector("#empty-preview");
+const sourceSize = document.querySelector("#source-size");
+const status = document.querySelector("#status");
+const framing = document.querySelector("#framing");
+const positionControls = document.querySelector("#position-controls");
+const position = document.querySelector("#position");
+const positionLabel = document.querySelector("#position-label");
+const positionHint = document.querySelector("#position-hint");
+const modes = document.querySelector("#output-modes");
+const storyOptions = document.querySelector("#story-options");
+const storyTitle = document.querySelector("#story-title");
+const carouselControls = document.querySelector("#carousel-controls");
+const carouselList = document.querySelector("#carousel-list");
+const carouselCount = document.querySelector("#carousel-count");
+const save = document.querySelector("#save");
+const share = document.querySelector("#share");
+const bundle = document.querySelector("#bundle");
+
+const context = canvas.getContext("2d", { alpha: false });
+const maxPhotos = 4;
+const example = { url: "sample.jpg" };
+const secondExample = { url: "sample-second.jpg" };
+const presets = {
+  feed: { width: 1080, height: 1440, ratio: "3:4", title: "フィード用に写真を整える", description: "縦長の枠に残したいものを確認し、投稿用のJPEGを保存できます。" },
+  story: { width: 1080, height: 1920, ratio: "9:16", title: "ストーリー用に写真を整える", description: "縦長の画面で写真の見せ方を選び、必要なら短い文字を添えられます。" },
+  carousel: { width: 1080, height: 1440, ratio: "3:4", title: "カルーセル用に写真を整える", description: "一枚目を選び、写真ごとに枠を調整して順番どおりに保存できます。" },
+};
+
+function defaultFraming(fit) {
+  return { fit, position: 50 };
+}
+
+let mode = "feed";
+let singleSource = null;
+let feedSettings = defaultFraming("cover");
+let storySettings = { ...defaultFraming("contain"), title: "" };
+let carouselStarted = false;
+let selectedEntry = null;
+const entries = [];
+let photo = null;
+let requestId = 0;
+let renderId = 0;
+let encodeTimer;
+let prepared = null;
+let preparedZip = null;
+let exporting = false;
+const downloads = new Set();
+
+function showStatus(message, error = false) {
+  status.textContent = message;
+  status.toggleAttribute("data-error", error);
+}
+
+function settings() {
+  if (mode === "carousel") return selectedEntry;
+  return mode === "story" ? storySettings : feedSettings;
+}
+
+function activeSource() {
+  return mode === "carousel" ? selectedEntry?.source : singleSource;
+}
+
+function selectedOutputRatio() {
+  return presets[mode].width / presets[mode].height;
+}
+
+function numberName(index) {
+  return String(index + 1).padStart(2, "0");
+}
+
+function updateBundleButton() {
+  bundle.hidden = mode !== "carousel" || entries.length < 2;
+  bundle.disabled = exporting;
+  bundle.textContent = exporting ? "ZIPを準備中" : preparedZip ? "ZIPを保存" : "ZIPを準備";
+}
+
+function invalidateOutput() {
+  renderId += 1;
+  clearTimeout(encodeTimer);
+  prepared = null;
+  save.disabled = true;
+  share.hidden = true;
+  share.disabled = true;
+}
+
+function releaseImage(resource) {
+  if (!resource) return;
+  if (resource.local) URL.revokeObjectURL(resource.url);
+  resource.image.removeAttribute("src");
+}
+
+function releasePhoto() {
+  releaseImage(photo);
+  photo = null;
+}
+
+function openImage(source) {
+  const image = new Image();
+  const url = source.file ? URL.createObjectURL(source.file) : source.url;
+  image.src = url;
+  return { image, url, local: Boolean(source.file) };
+}
+
+function updateModeUI() {
+  const layout = presets[mode];
+  document.querySelector("#editor-title").textContent = layout.title;
+  document.querySelector("#editor-description").textContent = layout.description;
+  document.querySelector("#preview-ratio").textContent = layout.ratio;
+  document.querySelector("#output-size").textContent = `JPEG · ${layout.width} × ${layout.height} px`;
+  previewFrame.classList.toggle("is-story", mode === "story");
+  storyOptions.hidden = mode !== "story";
+  storyTitle.value = storySettings.title;
+  carouselControls.hidden = mode !== "carousel";
+  input.multiple = mode === "carousel";
+  pick.textContent = input.multiple ? "写真を追加" : "写真を選ぶ";
+  pick.disabled = !context || (input.multiple && entries.length >= maxPhotos);
+  sample.disabled = !context || (input.multiple && entries.length >= maxPhotos);
+  save.textContent = mode === "carousel" ? "この写真を保存" : "JPEGを保存";
+  updateBundleButton();
+}
+
+function button(label, action, disabled = false, className = "secondary") {
+  const element = document.createElement("button");
+  element.type = "button";
+  element.className = className;
+  element.textContent = label;
+  element.disabled = disabled;
+  element.addEventListener("click", action);
+  return element;
+}
+
+function renderCarousel() {
+  carouselCount.textContent = `${entries.length} / ${maxPhotos}枚 · 2枚からまとめて保存`;
+  const rows = entries.map((entry, index) => {
+    const row = document.createElement("li");
+    const label = index === 0 ? "1枚目・表紙" : `${index + 1}枚目`;
+    const select = button(label, () => {
+      selectedEntry = entry;
+      refreshCarousel();
+      loadActive();
+      carouselList.querySelector('[aria-pressed="true"]')?.focus();
+    }, false, "secondary photo-choice");
+    select.setAttribute("aria-pressed", String(entry === selectedEntry));
+
+    function move(direction) {
+      const next = index + direction;
+      [entries[index], entries[next]] = [entries[next], entries[index]];
+      preparedZip = null;
+      refreshCarousel();
+      loadActive();
+      carouselList.children[next]?.querySelector(".photo-choice")?.focus();
+    }
+
+    const earlier = button("前へ", () => move(-1), index === 0);
+    earlier.setAttribute("aria-label", `${label}を前へ`);
+    const later = button("後へ", () => move(1), index + 1 === entries.length);
+    later.setAttribute("aria-label", `${label}を後へ`);
+    const remove = button("削除", () => {
+      entries.splice(index, 1);
+      if (selectedEntry === entry) selectedEntry = entries[Math.min(index, entries.length - 1)] ?? null;
+      preparedZip = null;
+      refreshCarousel();
+      loadActive();
+      (carouselList.querySelector('[aria-pressed="true"]') ?? pick).focus();
+    });
+    remove.setAttribute("aria-label", `${label}を削除`);
+    row.append(select, earlier, later, remove);
+    return row;
+  });
+  carouselList.replaceChildren(...rows);
+}
+
+function refreshCarousel() {
+  renderCarousel();
+  updateModeUI();
+}
+
+async function loadActive(message = "") {
+  const selection = ++requestId;
+  invalidateOutput();
+  releasePhoto();
+  framing.disabled = true;
+  storyTitle.disabled = true;
+  positionControls.hidden = true;
+  canvas.hidden = true;
+  emptyPreview.hidden = false;
+  sourceSize.hidden = true;
+  photoCoach.refresh();
+
+  const source = activeSource();
+  if (!source || !context) {
+    showStatus(message);
+    return;
+  }
+
+  showStatus("写真を読み込んでいます。");
+  try {
+    const resource = openImage(source);
+    photo = resource;
+    await resource.image.decode();
+    if (selection !== requestId) return;
+    if (!resource.image.naturalWidth || !resource.image.naturalHeight) throw new Error("画像サイズを取得できません");
+
+    const config = settings();
+    framing.querySelector(`[value="${config.fit}"]`).checked = true;
+    position.value = String(config.position);
+    framing.disabled = false;
+    storyTitle.disabled = false;
+    sourceSize.textContent = source.file
+      ? `${resource.image.naturalWidth} × ${resource.image.naturalHeight} px`
+      : "見本画像";
+    sourceSize.hidden = false;
+    emptyPreview.hidden = true;
+    canvas.hidden = false;
+    showStatus(message);
+    render();
+  } catch {
+    if (selection !== requestId) return;
+    releasePhoto();
+    showStatus("写真を読み込めませんでした。別の写真か、JPEG形式の写真を選んでください。", true);
+  }
+}
+
+function addCarousel(sources, message = "") {
+  carouselStarted = true;
+  const added = sources.slice(0, maxPhotos - entries.length);
+  if (added.length) {
+    const start = entries.length;
+    for (const source of added) entries.push({ source, ...defaultFraming("contain") });
+    selectedEntry = entries[start];
+    preparedZip = null;
+  }
+  refreshCarousel();
+  const limited = added.length < sources.length ? `カルーセルに選べる写真は${maxPhotos}枚までです。` : "";
+  return loadActive(limited || message);
+}
+
+function selectPhoto(file, message = "") {
+  if (mode === "carousel") {
+    const sources = file ? [{ file }] : entries.length ? [secondExample] : [example, secondExample];
+    return addCarousel(sources, message);
+  }
+  singleSource = file ? { file } : example;
+  feedSettings = defaultFraming("cover");
+  storySettings = { ...defaultFraming("contain"), title: "" };
+  storyTitle.value = "";
+  return loadActive(message);
+}
+
+function switchOutput(next) {
+  const previousSource = activeSource();
+  mode = next;
+  if (next === "carousel" && !carouselStarted && previousSource) {
+    return addCarousel([previousSource]);
+  }
+  if (next !== "carousel" && !singleSource && previousSource) singleSource = previousSource;
+  refreshCarousel();
+  return loadActive();
+}
+
+function coverFrame(width, height, ratio, offset = 0.5) {
+  const cropWidth = Math.min(width, height * ratio);
+  const cropHeight = Math.min(height, width / ratio);
+  return [(width - cropWidth) * offset, (height - cropHeight) * offset, cropWidth, cropHeight];
+}
+
+function drawOutput(drawing, target, image, layout, config) {
+  if (target.width !== layout.width) target.width = layout.width;
+  if (target.height !== layout.height) target.height = layout.height;
+  const { width, height } = target;
+  const sourceWidth = image.naturalWidth;
+  const sourceHeight = image.naturalHeight;
+  const cover = config.fit === "cover";
+  const title = config.title?.trim();
+  const top = !cover && title ? 325 : 0;
+  const bottom = !cover && title ? 200 : 0;
+
+  drawing.fillStyle = "#f4efe5";
+  drawing.fillRect(0, 0, width, height);
+  drawing.imageSmoothingQuality = "high";
+  if (cover) {
+    const crop = coverFrame(sourceWidth, sourceHeight, width / height, config.position / 100);
+    drawing.drawImage(image, ...crop, 0, 0, width, height);
+  } else {
+    const photoArea = height - top - bottom;
+    const scale = Math.min(width / sourceWidth, photoArea / sourceHeight);
+    const drawWidth = sourceWidth * scale;
+    const drawHeight = sourceHeight * scale;
+    drawing.drawImage(image, (width - drawWidth) / 2, top + (photoArea - drawHeight) / 2, drawWidth, drawHeight);
+  }
+
+  if (title) {
+    drawing.font = '600 58px -apple-system, "Hiragino Sans", system-ui, sans-serif';
+    drawing.textAlign = "center";
+    drawing.textBaseline = "middle";
+    const labelWidth = Math.min(width - 128, Math.ceil(drawing.measureText(title).width) + 56);
+    drawing.fillStyle = "#f4efe5";
+    drawing.fillRect((width - labelWidth) / 2, 213, labelWidth, 84);
+    drawing.fillStyle = "#24322d";
+    drawing.fillText(title, width / 2, 255, labelWidth - 44);
+  }
+}
+
+function encode(target) {
+  return new Promise((resolve, reject) => {
+    target.toBlob((blob) => {
+      if (!blob || blob.type !== "image/jpeg") {
+        reject(new Error("JPEGを準備できませんでした。"));
+      } else {
+        resolve(blob);
+      }
+    }, "image/jpeg", 0.92);
+  });
+}
+
+function render() {
+  if (!photo?.image.naturalWidth || !context) return;
+  invalidateOutput();
+  const revision = renderId;
+  const { image } = photo;
+  const layout = presets[mode];
+  const config = settings();
+  const ratio = layout.width / layout.height;
+  const sourceRatio = image.naturalWidth / image.naturalHeight;
+  const wider = sourceRatio > ratio;
+
+  positionControls.hidden = config.fit !== "cover" || Math.abs(sourceRatio - ratio) < 0.0001;
+  positionLabel.textContent = wider ? "枠の位置（左右）" : "枠の位置（上下）";
+  positionHint.textContent = wider ? "左端から右端の間で枠を動かせます。" : "上端から下端の間で枠を動かせます。";
+
+  drawOutput(context, canvas, image, layout, config);
+  photoCoach.refresh();
+  const name = mode === "carousel" ? `${numberName(entries.indexOf(selectedEntry))}.jpg` : `ai-photo-coach-${mode}.jpg`;
+  encodeTimer = setTimeout(async () => {
+    try {
+      const blob = await encode(canvas);
+      if (revision !== renderId) return;
+
+      prepared = new File([blob], name, { type: "image/jpeg" });
+      save.disabled = false;
+      const shareable = Boolean(navigator.canShare?.({ files: [prepared] }));
+      share.hidden = !shareable;
+      share.disabled = !shareable;
+      photoCoach.refresh();
+    } catch {
+      if (revision === renderId) showStatus("JPEGを準備できませんでした。写真を選び直してください。", true);
+    }
+  }, 150);
+}
+
+function downloadFile(file, name) {
+  const url = URL.createObjectURL(file);
+  downloads.add(url);
+
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+    downloads.delete(url);
+  }, 30000);
+}
+
+function changeLayout() {
+  const config = settings();
+  if (!config) return;
+  config.fit = framing.querySelector(":checked")?.value ?? config.fit;
+  config.position = position.valueAsNumber;
+  if (mode === "story") storySettings.title = storyTitle.value;
+  if (mode === "carousel") preparedZip = null;
+  updateBundleButton();
+  showStatus("");
+  render();
+}
+
+async function prepareCarousel() {
+  if (exporting || entries.length < 2) return;
+  if (preparedZip) {
+    downloadFile(preparedZip, "ai-photo-coach-carousel.zip");
+    showStatus("ZIPの保存を開始しました。");
+    return;
+  }
+
+  exporting = true;
+  invalidateOutput();
+  requestId += 1;
+  releasePhoto();
+  const cameraModeButton = document.querySelector("#camera-mode");
+  for (const control of [modes, carouselControls, framing, pick, sample, position, cameraModeButton]) {
+    control.disabled = true;
+  }
+  updateBundleButton();
+
+  const working = document.createElement("canvas");
+  const drawing = working.getContext("2d", { alpha: false });
+  const files = [];
+  let failed = false;
+  try {
+    for (const entry of entries) {
+      showStatus(`${files.length + 1} / ${entries.length}枚目を準備しています。`);
+      const resource = openImage(entry.source);
+      try {
+        await resource.image.decode();
+        drawOutput(drawing, working, resource.image, presets.carousel, entry);
+        const blob = await encode(working);
+        files.push(new File([blob], `${numberName(files.length)}.jpg`, { type: "image/jpeg" }));
+      } finally {
+        releaseImage(resource);
+      }
+    }
+    preparedZip = await createImageZip(files);
+  } catch {
+    failed = true;
+  } finally {
+    working.width = 0;
+    working.height = 0;
+    exporting = false;
+    for (const control of [modes, carouselControls, position, cameraModeButton]) control.disabled = false;
+    updateModeUI();
+    await loadActive(failed ? "" : "ZIPの準備ができました。「ZIPを保存」を押してください。");
+    if (failed) showStatus(`${Math.min(files.length + 1, entries.length)}枚目から先を準備できませんでした。写真を確認して、もう一度試してください。`, true);
+  }
+}
+
+pick.addEventListener("click", () => input.click());
+sample.addEventListener("click", () => selectPhoto(null));
+input.addEventListener("change", () => {
+  const files = Array.from(input.files);
+  input.value = "";
+  if (!files.length) return;
+  if (mode === "carousel") addCarousel(files.map((file) => ({ file })));
+  else selectPhoto(files[0]);
+});
+modes.addEventListener("change", (event) => switchOutput(event.target.value));
+framing.addEventListener("change", changeLayout);
+position.addEventListener("input", changeLayout);
+storyTitle.addEventListener("input", changeLayout);
+bundle.addEventListener("click", prepareCarousel);
+
+save.addEventListener("click", () => {
+  if (!prepared) return;
+  downloadFile(prepared, prepared.name);
+  showStatus("JPEGの保存を開始しました。");
+});
+
+share.addEventListener("click", async () => {
+  const file = prepared;
+  if (!file) return;
+
+  try {
+    await navigator.share({ files: [file] });
+  } catch (error) {
+    if (file === prepared && error.name !== "AbortError") {
+      showStatus("共有を開けませんでした。「JPEGを保存」を試してください。", true);
+    }
+  }
+});
+
+window.addEventListener("pagehide", (event) => {
+  if (event.persisted) return;
+  requestId += 1;
+  invalidateOutput();
+  releasePhoto();
+  for (const url of downloads) URL.revokeObjectURL(url);
+  downloads.clear();
+  photoCoach.dispose();
+});
+
+updateModeUI();
+photoCoach.refresh();
+if (!context) showStatus("このブラウザでは画像を処理できません。Safariなどで開いてください。", true);
