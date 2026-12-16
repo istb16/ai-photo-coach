@@ -11,7 +11,7 @@
 | GitHubリポジトリ／本番ブランチ | `istb16/ai-photo-coach` ／ `main` |
 | 配信先 | 撮影コーチ専用のFirebase Hosting |
 | 公開ディレクトリ | `prototype`。ビルドは不要 |
-| 公開URLの候補 | `https://ai-photo-coach.tk3.biz`。利用可否とDNS設定は公開時に確認する |
+| 公開予定URL | `https://aipc.tk3.biz` |
 | 既定のURL | Firebaseが付与する `https://<プロジェクトID>.web.app` |
 | デプロイ | GitHub Actionsの `Deploy Firebase Hosting` を `main` から手動実行 |
 | 実行時のサービス | 静的配信とHTTPS。Functions・有料API・利用者アカウントは不要 |
@@ -24,7 +24,7 @@ Firebase Hostingの無料枠は保存10 GB、転送10 GB／月で、単一ファ
 2. 撮影コーチ専用のFirebaseプロジェクトをSparkで作成し、Hostingを有効にする。専用のサービスアカウントにだけ、本番配信に必要なFirebase Hosting Admin、API Keys Viewer、Service Usage Consumerを設定する。 [norythiaの権限設定](https://github.com/istb16/norythia/blob/main/docs/development/deployment.md#デプロイの設定)
 3. GitHubで環境 `production` を作り、配信できるブランチを `main` に限定する。環境のSecretsに `FIREBASE_PROJECT_ID` と `FIREBASE_SERVICE_ACCOUNT`（サービスアカウントのJSON）を登録する。認証情報をリポジトリ、ログ、配信ファイルへ含めない。
 4. GitHub Actionsで `Deploy Firebase Hosting` を実行する。ワークフローは `main` と対象リポジトリに限定し、専用プロジェクトの認証情報を確認してから `live` に配信する。
-5. `web.app` で動作を確認する。FirebaseのHostingで撮影コーチ用のカスタムドメインを登録し、表示されたDNSレコードを追加する。Firebaseで接続とTLS証明書の状態を確認する。 [Firebaseのカスタムドメイン設定](https://firebase.google.com/docs/hosting/custom-domain)
+5. `web.app` で動作を確認する。FirebaseのHostingで `aipc.tk3.biz` をカスタムドメインとして登録し、表示されたDNSレコードを追加する。Firebaseで接続とTLS証明書の状態を確認する。 [Firebaseのカスタムドメイン設定](https://firebase.google.com/docs/hosting/custom-domain)
 
 ### 配信時に確認すること
 
