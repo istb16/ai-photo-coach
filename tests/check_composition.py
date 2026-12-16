@@ -3,6 +3,7 @@ import argparse
 import os
 from zipfile import ZipFile
 
+from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
 from check_photo_privacy import FIXTURES, check_jpeg, download, load_photo
@@ -95,6 +96,24 @@ def check_crop_advice(page):
         expect(page.get_by_role("slider")).to_be_hidden()
 
 
+def check_story_capture(page):
+    modes = page.locator("#output-modes")
+    modes.get_by_text("ストーリー", exact=True).click()
+    page.evaluate("window.darkFrame = false")
+    page.get_by_role("button", name="カメラで撮る").click()
+    page.get_by_role("button", name="カメラを開始").click()
+    expect(page.locator("#camera-grid")).to_be_visible()
+    expect(page.locator("#subject-frame")).to_be_visible()
+    page.get_by_role("button", name="撮影する").click()
+    jpeg = download(page, "JPEGを保存")
+    check_jpeg(jpeg, (1080, 1920))
+    with Image.open(jpeg) as image:
+        # Ignore the thin border from rounding the video crop to whole pixels in contain mode.
+        interior = image.crop((12, 12, image.width - 12, image.height - 12)).getextrema()
+        for (low, high), source in zip(interior, (178, 193, 181)):
+            assert high - low <= 4 and abs(low - source) <= 10, interior
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("url", nargs="?", default="http://127.0.0.1:3000/")
@@ -135,8 +154,9 @@ def main():
         assert page.goto(args.url).ok
         check_live_advice(page)
         check_crop_advice(page)
+        check_story_capture(page)
         browser.close()
-    print("Passed: composition directions, ambiguity, low light and crop guidance.")
+    print("Passed: composition directions, ambiguity, low light, crop guidance and overlay-free story capture.")
 
 
 if __name__ == "__main__":

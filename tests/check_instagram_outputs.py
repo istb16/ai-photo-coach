@@ -16,6 +16,51 @@ def jpeg_size(source):
         return image.size
 
 
+def comparison_pixels(image):
+    return image.evaluate("""async image => {
+        await image.decode();
+        const sample = document.createElement("canvas");
+        sample.width = 16;
+        sample.height = 16;
+        sample.getContext("2d").drawImage(image, 0, 0, 16, 16);
+        return { width: image.naturalWidth, height: image.naturalHeight, pixels: sample.toDataURL() };
+    }""")
+
+
+def check_comparison_restart(page, fixtures):
+    modes = page.locator("#output-modes")
+    before = page.locator("#compare-before")
+    after = page.locator("#compare-after")
+    comparison = page.locator("#compare-photos")
+    first = comparison_pixels(before)
+    assert (first["width"], first["height"]) == (1080, 1440)
+    load_photo(page, fixtures, "02-crop-needs-padding.jpg")
+    expect(after).to_be_visible()
+    second = comparison_pixels(after)
+    assert (second["width"], second["height"]) == (1080, 1440)
+    assert first["pixels"] != second["pixels"]
+    assert comparison_pixels(before) == first
+
+    modes.get_by_text("ストーリー", exact=True).click()
+    expect(comparison).to_be_hidden()
+    modes.get_by_text("フィード", exact=True).click()
+    expect(after).to_be_visible()
+    assert comparison_pixels(before) == first and comparison_pixels(after) == second
+
+    page.get_by_role("button", name="比較を終える").click()
+    expect(comparison).to_be_hidden()
+    expect(page.locator("#compare-before[src], #compare-after[src]")).to_have_count(0)
+    page.get_by_role("button", name="最初の一枚にする").click()
+    expect(before).to_be_visible()
+    expect(after).to_be_hidden()
+    assert comparison_pixels(before) == second
+
+    load_photo(page, fixtures, "01-crop-movable.jpg")
+    expect(after).to_be_visible()
+    assert comparison_pixels(before) == second
+    assert comparison_pixels(after)["pixels"] != second["pixels"]
+
+
 def check_outputs(browser, url):
     page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
     assert page.goto(url).ok
@@ -65,6 +110,9 @@ def check_outputs(browser, url):
             assert archive.read("02.jpg") == first
             assert jpeg_size(BytesIO(second)) == (1080, 1440)
 
+        modes.get_by_text("フィード", exact=True).click()
+        check_comparison_restart(page, fixtures)
+
     page.close()
 
 
@@ -76,4 +124,4 @@ if __name__ == "__main__":
         browser = playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
         check_outputs(browser, args.url)
         browser.close()
-    print("Passed: feed dimensions, layout isolation, story caption and carousel ZIP order.")
+    print("Passed: output dimensions, story caption, carousel order and retake comparison restart.")
