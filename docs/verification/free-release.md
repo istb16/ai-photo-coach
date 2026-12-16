@@ -18,13 +18,21 @@
 
 Firebase Hostingの無料枠は保存10 GB、転送10 GB／月で、単一ファイルの上限は2 GB。現在の配信ファイルは19点で約14.9 MB、最大はWASMの約12.4 MiB。自動検出の取得量はモデルとランタイムを含む約14 MBで、実際の転送量は圧縮やキャッシュで変わる。Sparkで転送枠を超えると短い猶予後に配信が停止するため、公開後はHostingのUsageで転送を確認する。 [Firebase Hostingの使用量と料金](https://firebase.google.com/docs/hosting/usage-quotas-pricing)
 
-### 初回の公開作業
+## 公開までの順序
 
-1. 本人用Cloudプレビューで、下記の実機確認を行う。
-2. 撮影コーチ専用のFirebaseプロジェクトをSparkで作成し、Hostingを有効にする。専用のサービスアカウントにだけ、本番配信に必要なFirebase Hosting Admin、API Keys Viewer、Service Usage Consumerを設定する。 [norythiaの権限設定](https://github.com/istb16/norythia/blob/main/docs/development/deployment.md#デプロイの設定)
-3. GitHubで環境 `production` を作り、配信できるブランチを `main` に限定する。環境のSecretsに `FIREBASE_PROJECT_ID` と `FIREBASE_SERVICE_ACCOUNT`（サービスアカウントのJSON）を登録する。認証情報をリポジトリ、ログ、配信ファイルへ含めない。
-4. GitHub Actionsで `Deploy Firebase Hosting` を実行する。ワークフローは `main` と対象リポジトリに限定し、専用プロジェクトの認証情報を確認してから `live` に配信する。
-5. `web.app` で動作を確認する。FirebaseのHostingで `aipc.tk3.biz` をカスタムドメインとして登録し、表示されたDNSレコードを追加する。Firebaseで接続とTLS証明書の状態を確認する。 [Firebaseのカスタムドメイン設定](https://firebase.google.com/docs/hosting/custom-domain)
+1. **実装とブラウザ検証。** 基本機能（Issue #1〜#5）の実装と、端末を使わずに行える検証・修正を終える。追加機能の扱いは着手時に決めた公開範囲に従う。
+2. **配信準備。** Firebase Hostingの設定、GitHub Actions、配信ファイル、HTTPヘッダーと通信を確認する。本番用プロジェクトや認証の準備は実機確認に先行できる。公開候補のコミットを記録し、本人用のHTTPS Cloudプレビューを用意する。
+3. **iPhone 15 Proの最終確認。** 準備がそろった時点で同じ候補版を使い、カメラ、写真の取り込みと保存、Instagramの表示、検出の準備時間と発熱をまとめて確認する。実機に依存するIssue項目の結果はこの段階で記録する。 [iPhone 15 Pro確認手順](ai-photo-coach-iphone15pro-checklist.md)
+4. **本番公開。** 最終確認を通過した候補版を配信し、`aipc.tk3.biz` のHTTPSと主要なファイルの応答を確認する。
+
+### 配信を準備する
+
+1. 撮影コーチ専用のFirebaseプロジェクトをSparkで作成し、Hostingを有効にする。専用のサービスアカウントにだけ、本番配信に必要なFirebase Hosting Admin、API Keys Viewer、Service Usage Consumerを設定する。 [norythiaの権限設定](https://github.com/istb16/norythia/blob/main/docs/development/deployment.md#デプロイの設定)
+2. GitHubで環境 `production` を作り、配信できるブランチを `main` に限定する。環境のSecretsに `FIREBASE_PROJECT_ID` と `FIREBASE_SERVICE_ACCOUNT`（サービスアカウントのJSON）を登録する。認証情報をリポジトリ、ログ、配信ファイルへ含めない。
+### 最終確認を通過した版を公開する
+
+1. GitHub Actionsで `Deploy Firebase Hosting` を実行する。ワークフローは `main` と対象リポジトリに限定し、専用プロジェクトの認証情報を確認してから `live` に配信する。
+2. `web.app` で動作を確認する。FirebaseのHostingで `aipc.tk3.biz` をカスタムドメインとして登録し、表示されたDNSレコードを追加する。Firebaseで接続とTLS証明書の状態を確認する。 [Firebaseのカスタムドメイン設定](https://firebase.google.com/docs/hosting/custom-domain)
 
 ### 配信時に確認すること
 
@@ -32,7 +40,7 @@ Firebase Hostingの無料枠は保存10 GB、転送10 GB／月で、単一ファ
 - Playwrightを用意し、`python tests/check_release_fallbacks.py <HTTPSルートURL>` で既存写真の編集、検出オフ、読込中、取得失敗時の手動撮影を確認する。通信と書き出しも同じ配信先で確認する。 [Issue #4](https://github.com/istb16/ai-photo-coach/issues/4)
 - 配信後に撮影や保存を妨げる問題が見つかった場合は、Firebase Hostingのリリース履歴から直前の正常な版へ戻す。初回公開で戻せる版がなければ、該当サイトの配信を止め、修正版を確認する。 [Firebaseのロールバック](https://firebase.google.com/docs/hosting/manage-hosting-resources#roll-back)
 
-Firebase HostingのエミュレーターとChromiumで、ヘッダー、存在しないファイルの404、検出オフ・読み込み待ち・取得失敗時の手動撮影、写真処理中の追加通信がないことを確認した。本番環境の作成と配信は、下記の実機確認の結果を見て判断する。
+Firebase HostingのエミュレーターとChromiumで、ヘッダー、存在しないファイルの404、検出オフ・読み込み待ち・取得失敗時の手動撮影、写真処理中の追加通信がないことを確認した。本番配信の判断には下記の最終実機確認の結果を使う。
 
 ## 初版の紹介文
 
