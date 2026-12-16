@@ -186,7 +186,8 @@ function showCamera(open) {
   if (open) {
     frameRatio = selectedOutputRatio();
     cameraView.classList.toggle("story-camera", frameRatio === 9 / 16);
-    video.setAttribute("aria-label", frameRatio === 9 / 16 ? "9:16で撮影する範囲" : "3:4で撮影する範囲");
+    video.closest(".camera-frame").style.aspectRatio = String(frameRatio);
+    video.setAttribute("aria-label", `${selectedLayout().ratio}で撮影する範囲`);
   } else {
     stopCamera();
   }

@@ -14,6 +14,7 @@ const position = document.querySelector("#position");
 const positionLabel = document.querySelector("#position-label");
 const positionHint = document.querySelector("#position-hint");
 const modes = document.querySelector("#output-modes");
+const feedFormats = document.querySelector("#feed-formats");
 const storyOptions = document.querySelector("#story-options");
 const storyTitle = document.querySelector("#story-title");
 const carouselControls = document.querySelector("#carousel-controls");
@@ -28,9 +29,15 @@ const maxPhotos = 4;
 const example = { url: "sample.jpg" };
 const secondExample = { url: "sample-second.jpg" };
 const presets = {
-  feed: { width: 1080, height: 1440, ratio: "3:4", title: "フィード用に写真を整える", description: "縦長の枠に残したいものを確認し、投稿用のJPEGを保存できます。" },
+  feed: { title: "フィード用に写真を整える", description: "投稿枠に残したいものを確認し、投稿用のJPEGを保存できます。" },
   story: { width: 1080, height: 1920, ratio: "9:16", title: "ストーリー用に写真を整える", description: "縦長の画面で写真の見せ方を選び、必要なら短い文字を添えられます。" },
   carousel: { width: 1080, height: 1440, ratio: "3:4", title: "カルーセル用に写真を整える", description: "一枚目を選び、写真ごとに枠を調整して順番どおりに保存できます。" },
+};
+const feedLayouts = {
+  "3x4": { width: 1080, height: 1440, ratio: "3:4" },
+  "4x5": { width: 1080, height: 1350, ratio: "4:5" },
+  square: { width: 1080, height: 1080, ratio: "1:1" },
+  landscape: { width: 1080, height: 566, ratio: "約1.91:1" },
 };
 
 function defaultFraming(fit) {
@@ -39,7 +46,8 @@ function defaultFraming(fit) {
 
 let mode = "feed";
 let singleSource = null;
-let feedSettings = defaultFraming("cover");
+let feedFormat = "3x4";
+const feedSettings = new Map();
 let storySettings = { ...defaultFraming("contain"), title: "" };
 let carouselStarted = false;
 let selectedEntry = null;
@@ -60,15 +68,26 @@ function showStatus(message, error = false) {
 
 function settings() {
   if (mode === "carousel") return selectedEntry;
-  return mode === "story" ? storySettings : feedSettings;
+  if (mode === "story") return storySettings;
+  if (!feedSettings.has(feedFormat)) feedSettings.set(feedFormat, defaultFraming("cover"));
+  return feedSettings.get(feedFormat);
 }
 
 function activeSource() {
   return mode === "carousel" ? selectedEntry?.source : singleSource;
 }
 
+function selectedLayout() {
+  return mode === "feed" ? feedLayouts[feedFormat] : presets[mode];
+}
+
 function selectedOutputRatio() {
-  return presets[mode].width / presets[mode].height;
+  const { width, height } = selectedLayout();
+  return width / height;
+}
+
+function comparisonKey() {
+  return mode === "feed" ? `feed-${feedFormat}` : mode;
 }
 
 function numberName(index) {
@@ -109,9 +128,11 @@ function openImage(source) {
 }
 
 function updateModeUI() {
-  const layout = presets[mode];
-  document.querySelector("#editor-title").textContent = layout.title;
-  document.querySelector("#editor-description").textContent = layout.description;
+  const layout = selectedLayout();
+  document.querySelector("#editor-title").textContent = presets[mode].title;
+  document.querySelector("#editor-description").textContent = presets[mode].description;
+  feedFormats.hidden = mode !== "feed";
+  previewFrame.style.aspectRatio = String(selectedOutputRatio());
   document.querySelector("#preview-ratio").textContent = layout.ratio;
   document.querySelector("#output-size").textContent = `JPEG · ${layout.width} × ${layout.height} px`;
   previewFrame.classList.toggle("is-story", mode === "story");
@@ -182,6 +203,12 @@ function refreshCarousel() {
   updateModeUI();
 }
 
+function syncFramingInputs() {
+  const config = settings();
+  framing.querySelector(`[value="${config.fit}"]`).checked = true;
+  position.value = String(config.position);
+}
+
 async function loadActive(message = "") {
   const selection = ++requestId;
   invalidateOutput();
@@ -208,9 +235,7 @@ async function loadActive(message = "") {
     if (selection !== requestId) return;
     if (!resource.image.naturalWidth || !resource.image.naturalHeight) throw new Error("画像サイズを取得できません");
 
-    const config = settings();
-    framing.querySelector(`[value="${config.fit}"]`).checked = true;
-    position.value = String(config.position);
+    syncFramingInputs();
     framing.disabled = false;
     storyTitle.disabled = false;
     sourceSize.textContent = source.file
@@ -248,7 +273,7 @@ function selectPhoto(file, message = "") {
     return addCarousel(sources, message);
   }
   singleSource = file ? { file } : example;
-  feedSettings = defaultFraming("cover");
+  feedSettings.clear();
   storySettings = { ...defaultFraming("contain"), title: "" };
   storyTitle.value = "";
   return loadActive(message);
@@ -325,7 +350,7 @@ function render() {
   invalidateOutput();
   const revision = renderId;
   const { image } = photo;
-  const layout = presets[mode];
+  const layout = selectedLayout();
   const config = settings();
   const ratio = layout.width / layout.height;
   const sourceRatio = image.naturalWidth / image.naturalHeight;
@@ -337,7 +362,9 @@ function render() {
 
   drawOutput(context, canvas, image, layout, config);
   photoCoach.refresh();
-  const name = mode === "carousel" ? `${numberName(entries.indexOf(selectedEntry))}.jpg` : `ai-photo-coach-${mode}.jpg`;
+  let name = `ai-photo-coach-${mode}.jpg`;
+  if (mode === "carousel") name = `${numberName(entries.indexOf(selectedEntry))}.jpg`;
+  if (mode === "feed" && feedFormat !== "3x4") name = `ai-photo-coach-feed-${feedFormat}.jpg`;
   encodeTimer = setTimeout(async () => {
     try {
       const blob = await encode(canvas);
@@ -443,6 +470,15 @@ input.addEventListener("change", () => {
   else selectPhoto(files[0]);
 });
 modes.addEventListener("change", (event) => switchOutput(event.target.value));
+feedFormats.addEventListener("change", (event) => {
+  feedFormat = event.target.value;
+  updateModeUI();
+  if (photo?.image.naturalWidth && !framing.disabled) {
+    showStatus("");
+    syncFramingInputs();
+    render();
+  }
+});
 framing.addEventListener("change", changeLayout);
 position.addEventListener("input", changeLayout);
 storyTitle.addEventListener("input", changeLayout);

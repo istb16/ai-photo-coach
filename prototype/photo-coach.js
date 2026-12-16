@@ -134,7 +134,7 @@ const photoCoach = (() => {
       closePicker();
     }
 
-    const reference = references.get(mode);
+    const reference = references.get(comparisonKey());
     const second = reference && reference.source !== source ? prepared : null;
     panel.hidden = !hasImage && !reference;
     markArea.disabled = !hasImage || !drawing;
@@ -227,17 +227,17 @@ const photoCoach = (() => {
   });
   markBefore.addEventListener("click", () => {
     if (!prepared || mode === "carousel") return;
-    const previous = references.get(mode);
+    const previous = references.get(comparisonKey());
     if (previous) URL.revokeObjectURL(previous.url);
-    references.set(mode, { source: activeSource(), url: URL.createObjectURL(prepared) });
+    references.set(comparisonKey(), { source: activeSource(), url: URL.createObjectURL(prepared) });
     refresh();
     showStatus("最初の一枚に指定しました。次の写真を選ぶか、カメラで撮影してください。");
   });
   clearBefore.addEventListener("click", () => {
-    const reference = references.get(mode);
+    const reference = references.get(comparisonKey());
     if (!reference) return;
     URL.revokeObjectURL(reference.url);
-    references.delete(mode);
+    references.delete(comparisonKey());
     markBefore.focus();
     refresh();
   });
