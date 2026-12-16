@@ -37,5 +37,5 @@ python tests/check_photo_privacy.py
 
 ## 公開先と実機で残る確認
 
-- 公開先を作成した時点で同じテストを実行し、`detector-worker.js` に配信先の `_headers` で指定したCSPが付いていることをレスポンスヘッダーで確認する。
+- 公開先を作成した時点で同じテストを実行し、`detector-worker.js` に配信設定で指定したCSPが付いていることをレスポンスヘッダーで確認する。
 - iPhone 15 ProのSafariでは、写真ライブラリからの取り込み、共有シートと保存先、カメラの再開、モデル準備後に回線を切った状態を[実機チェックリスト](ai-photo-coach-iphone15pro-checklist.md)に記録する。
