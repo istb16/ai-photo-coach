@@ -7,7 +7,7 @@ from zipfile import ZipFile
 from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
-from check_photo_privacy import FIXTURES, download, load_photo
+from check_photo_privacy import FIXTURES, check_jpeg, download, load_photo
 
 
 def jpeg_size(source):
@@ -116,6 +116,53 @@ def check_outputs(browser, url):
     page.close()
 
 
+def check_corner_colors(source, output_size, oriented_size):
+    check_jpeg(source, output_size)
+    width, height = oriented_size
+    band = height // 15
+    left, right = band * 0.7, width - band * 0.3
+    top, bottom = band * 1.7, height - band * 1.3
+    scale = min(output_size[0] / width, output_size[1] / height)
+    inset_x = (output_size[0] - width * scale) / 2
+    inset_y = (output_size[1] - height * scale) / 2
+    # Colored markers in the upright fixture, ordered TL, TR, BL, BR.
+    marks = ((left, top, (201, 65, 76)), (right, top, (52, 90, 193)),
+             (left, bottom, (39, 133, 82)), (right, bottom, (167, 103, 37)))
+    with Image.open(source) as image:
+        for x, y, expected in marks:
+            pixel = image.getpixel((round(inset_x + x * scale), round(inset_y + y * scale)))
+            assert max(abs(a - b) for a, b in zip(pixel, expected)) <= 12, (x, y, pixel, expected)
+
+
+def check_export_orientation(browser, url):
+    page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    assert page.goto(url).ok
+    modes = page.locator("#output-modes")
+    with ZipFile(FIXTURES) as fixtures:
+        for filename, source_size in (
+            ("03-orientation-6.jpg", (1200, 1600)), ("04-orientation-2.jpg", (1600, 1200)),
+        ):
+            modes.get_by_text("フィード", exact=True).click()
+            load_photo(page, fixtures, filename)
+            expect(page.locator("#source-size")).to_have_text(f"{source_size[0]} × {source_size[1]} px")
+            page.get_by_text("写真全体を残す", exact=True).click()
+            check_corner_colors(download(page, "JPEGを保存"), (1080, 1440), source_size)
+            modes.get_by_text("ストーリー", exact=True).click()
+            check_corner_colors(download(page, "JPEGを保存"), (1080, 1920), source_size)
+
+        modes.get_by_text("カルーセル", exact=True).click()
+        load_photo(page, fixtures, "03-orientation-6.jpg")
+        expect(page.locator("#source-size")).to_have_text("1200 × 1600 px")
+        page.get_by_role("button", name="2枚目を前へ").click()
+        page.get_by_role("button", name="ZIPを準備").click()
+        with ZipFile(download(page, "ZIPを保存")) as archive:
+            assert archive.namelist() == ["01.jpg", "02.jpg"]
+            check_corner_colors(BytesIO(archive.read("01.jpg")), (1080, 1440), (1200, 1600))
+            check_corner_colors(BytesIO(archive.read("02.jpg")), (1080, 1440), (1600, 1200))
+
+    page.close()
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("url", nargs="?", default="http://127.0.0.1:3000/")
@@ -123,5 +170,6 @@ if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
         check_outputs(browser, args.url)
+        check_export_orientation(browser, args.url)
         browser.close()
-    print("Passed: output dimensions, story caption, carousel order and retake comparison restart.")
+    print("Passed: output dimensions, EXIF orientation, story caption, carousel order and retake comparison restart.")
