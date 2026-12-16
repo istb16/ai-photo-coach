@@ -163,6 +163,60 @@ def check_export_orientation(browser, url):
     page.close()
 
 
+def check_image_input_recovery(browser, url):
+    page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    assert page.goto(url).ok
+    status = page.locator("#status")
+    preview = page.locator("#preview")
+    save = page.get_by_role("button", name="JPEGを保存", exact=True)
+
+    with ZipFile(FIXTURES) as fixtures:
+        load_photo(page, fixtures, "05-large-8064x6048.jpg")
+        expect(page.locator("#source-size")).to_have_text("8064 × 6048 px")
+        check_jpeg(download(page, "JPEGを保存"), (1080, 1440))
+
+        load_photo(page, fixtures, "08-truncated.jpg")
+        expect(status).to_contain_text("写真を読み込めませんでした")
+        expect(preview).to_be_hidden()
+        expect(save).to_be_disabled()
+
+        load_photo(page, fixtures, "07-transparent.png", mime_type="image/png")
+        expect(page.locator("#source-size")).to_have_text("720 × 960 px")
+        preview_color = preview.evaluate("canvas => [...canvas.getContext('2d').getImageData(20, 20, 1, 1).data]")
+        assert preview_color == [244, 239, 229, 255], preview_color
+        png_export = download(page, "JPEGを保存")
+        check_jpeg(png_export, (1080, 1440))
+        with Image.open(png_export) as image:
+            for point, expected in (((20, 20), preview_color[:3]), ((320, 400), (20, 78, 89))):
+                pixel = image.getpixel(point)
+                assert max(abs(a - b) for a, b in zip(pixel, expected)) <= 5, (point, pixel)
+
+        page.locator("#output-modes").get_by_text("カルーセル", exact=True).click()
+        load_photo(page, fixtures, "03-orientation-6.jpg")
+        expect(page.locator("#carousel-count")).to_contain_text("2 / 4枚")
+        prepare = page.get_by_role("button", name="ZIPを準備", exact=True)
+        bundle = page.get_by_role("button", name="ZIPを保存", exact=True)
+        prepare.click()
+        with ZipFile(download(page, "ZIPを保存")) as archive:
+            original = [archive.read(name) for name in ("01.jpg", "02.jpg")]
+
+        load_photo(page, fixtures, "08-truncated.jpg")
+        expect(status).to_contain_text("写真を読み込めませんでした")
+        expect(bundle).to_have_count(0)
+        prepare.click()
+        expect(status).to_contain_text("3枚目から先を準備できませんでした")
+        expect(bundle).to_have_count(0)
+
+        page.get_by_role("button", name="3枚目を削除", exact=True).click()
+        expect(page.locator("#carousel-count")).to_contain_text("2 / 4枚")
+        prepare.click()
+        with ZipFile(download(page, "ZIPを保存")) as archive:
+            assert archive.namelist() == ["01.jpg", "02.jpg"]
+            assert [archive.read(name) for name in archive.namelist()] == original
+
+    page.close()
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("url", nargs="?", default="http://127.0.0.1:3000/")
@@ -171,5 +225,6 @@ if __name__ == "__main__":
         browser = playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
         check_outputs(browser, args.url)
         check_export_orientation(browser, args.url)
+        check_image_input_recovery(browser, args.url)
         browser.close()
-    print("Passed: output dimensions, EXIF orientation, story caption, carousel order and retake comparison restart.")
+    print("Passed: output modes, EXIF orientation, retake comparison, large and transparent inputs, and corrupt input recovery.")
