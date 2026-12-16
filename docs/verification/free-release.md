@@ -27,6 +27,8 @@ Firebase Hostingの無料枠は保存10 GB、転送10 GB／月で、単一ファ
 
 GitHub Actionsの **Verify prototype** はPRと `main` でChromiumの自動確認を実行する。フィード4比率、ストーリーの文字、カルーセルZIPの順序、写真処理中の通信、カメラ権限拒否や検出失敗後の復帰を確認する。カメラには模擬入力、写真には同梱の合成画像を使う。
 
+構図ガイドは、模擬の検出結果を使って案内の方向、候補が拮抗したときの保留、暗い場面での手動撮影を確認する。見切れの案内は、タッチ・キーボードによる範囲指定と解除、枠の移動と余白への切り替えを確認する。実写での検出精度と案内の使いやすさは実機の最終確認で扱う。 [Issue #2](https://github.com/istb16/ai-photo-coach/issues/2)
+
 ### 配信を準備する
 
 1. 撮影コーチ専用のFirebaseプロジェクトをSparkで作成し、Hostingを有効にする。専用のサービスアカウントにだけ、本番配信に必要なFirebase Hosting Admin、API Keys Viewer、Service Usage Consumerを設定する。 [norythiaの権限設定](https://github.com/istb16/norythia/blob/main/docs/development/deployment.md#デプロイの設定)
