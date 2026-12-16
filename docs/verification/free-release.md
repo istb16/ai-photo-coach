@@ -4,31 +4,35 @@
 
 ## 配信先と設定
 
-初回の公開先候補は **Cloudflare Pages Free**。静的ファイルを提供し、画像処理はSafariなどのブラウザで行う。Cloudflare公式資料で、Freeは月500ビルド、サイトあたり20,000ファイル、1ファイル最大25 MiBと確認した。Pages Functionsを呼ばない静的リクエストは無料・回数無制限。価格と上限は公開時にも確認する。 [Pagesの上限](https://developers.cloudflare.com/pages/platform/limits/) · [静的リクエストの料金](https://developers.cloudflare.com/pages/functions/pricing/)
+本番は **Firebase Hosting（Sparkプラン）** を使う。norythiaと同じく、GitHub Actionsから静的ファイルを配信し、`tk3.biz` のサブドメインでHTTPS公開する。撮影コーチ用のFirebaseプロジェクトを分け、既存サイトへの上書きを防ぐ。 [norythiaのデプロイ設定](https://github.com/istb16/norythia/blob/main/docs/development/deployment.md)
 
-| Cloudflare Pagesの設定 | 値 |
+| 項目 | 設定 |
 | --- | --- |
-| GitHubリポジトリ | `istb16/ai-photo-coach` |
-| 本番ブランチ | `main` |
-| フレームワーク | None |
-| ルートディレクトリ | リポジトリ直下 |
-| ビルドコマンド | `exit 0` |
-| 出力ディレクトリ | `prototype` |
-| 公開URL | Pagesが割り当てるHTTPSの `pages.dev` |
-| 環境変数・Functions・有料API | 初版では不要 |
+| GitHubリポジトリ／本番ブランチ | `istb16/ai-photo-coach` ／ `main` |
+| 配信先 | 撮影コーチ専用のFirebase Hosting |
+| 公開ディレクトリ | `prototype`。ビルドは不要 |
+| 公開URLの候補 | `https://ai-photo-coach.tk3.biz`。利用可否とDNS設定は公開時に確認する |
+| 既定のURL | Firebaseが付与する `https://<プロジェクトID>.web.app` |
+| デプロイ | GitHub Actionsの `Deploy Firebase Hosting` を `main` から手動実行 |
+| 実行時のサービス | 静的配信とHTTPS。Functions・有料API・利用者アカウントは不要 |
 
-初回は公開判断後にGit連携を設定する。リンク確認と試験は先に本人用のCloudプレビューで行う。PagesのGit連携ではPR単位のプレビューデプロイも作成できる。ビルド回数を抑えたい場合はプレビューブランチを絞る。 [Git連携](https://developers.cloudflare.com/pages/configuration/git-integration/) · [静的サイトの配信設定](https://developers.cloudflare.com/pages/framework-guides/deploy-anything/)
+Firebase Hostingの無料枠は保存10 GB、転送10 GB／月で、単一ファイルの上限は2 GB。現在の配信ファイルは19点で約14.9 MB、最大はWASMの約12.4 MiB。自動検出の取得量はモデルとランタイムを含む約14 MBで、実際の転送量は圧縮やキャッシュで変わる。Sparkで転送枠を超えると短い猶予後に配信が停止するため、公開後はHostingのUsageで転送を確認する。 [Firebase Hostingの使用量と料金](https://firebase.google.com/docs/hosting/usage-quotas-pricing)
 
-Git連携ではCloudflareに対象リポジトリへのアクセスを許可する。GitHub Actionsから配信する構成を将来追加する場合は、認証情報をGitHubのリポジトリまたは環境のSecretsに保存する。ブラウザへ配信する環境変数、JavaScript、ログには出さない。公開用のファイルは `prototype/` に限定するため、設計資料、試験用ZIP、テストコードはWeb配信の対象外。
+### 初回の公開作業
 
-## 配信ファイルと受け入れ確認
+1. 本人用Cloudプレビューで、下記の実機確認を行う。
+2. 撮影コーチ専用のFirebaseプロジェクトをSparkで作成し、Hostingを有効にする。専用のサービスアカウントにだけ、本番配信に必要なFirebase Hosting Admin、API Keys Viewer、Service Usage Consumerを設定する。 [norythiaの権限設定](https://github.com/istb16/norythia/blob/main/docs/development/deployment.md#デプロイの設定)
+3. GitHubで環境 `production` を作り、配信できるブランチを `main` に限定する。環境のSecretsに `FIREBASE_PROJECT_ID` と `FIREBASE_SERVICE_ACCOUNT`（サービスアカウントのJSON）を登録する。認証情報をリポジトリ、ログ、配信ファイルへ含めない。
+4. GitHub Actionsで `Deploy Firebase Hosting` を実行する。ワークフローは `main` と対象リポジトリに限定し、専用プロジェクトの認証情報を確認してから `live` に配信する。
+5. `web.app` で動作を確認する。FirebaseのHostingで撮影コーチ用のカスタムドメインを登録し、表示されたDNSレコードを追加する。Firebaseで接続とTLS証明書の状態を確認する。 [Firebaseのカスタムドメイン設定](https://firebase.google.com/docs/hosting/custom-domain)
 
-- `git ls-files prototype` で配信元を確認する。候補版は静的ファイル19点と設定用の `_headers` で約14.9 MB。最大のファイルはWASMの13,022,405 B（約12.4 MiB）。検出時に取得するモデルは1,031,424 Bで、ランタイムとワーカーを含む検出アセットは約14 MB。転送量は圧縮とキャッシュの状況で変わる。モデル・ランタイムのライセンスは同梱する。 [配布元とライセンス](../../prototype/THIRD-PARTY.md)
-- 候補版のHTTPSルートから編集画面を開き、`/detector-worker.js` のレスポンスで `Content-Security-Policy` の `default-src 'none'` と `connect-src 'self'` を確認する。Pagesは出力ディレクトリの `_headers` をレスポンスへ適用する。 [Pagesのヘッダー設定](https://developers.cloudflare.com/pages/configuration/headers/)
-- Playwrightを用意した後、`python tests/check_release_fallbacks.py <HTTPSルートURL>` を実行する。写真編集、検出オフ、読込中、モデル取得失敗のいずれでも撮影または編集へ進める。通信・書き出しも同じ候補版で再確認する。 [Issue #4](https://github.com/istb16/ai-photo-coach/issues/4)
-- 本番公開後に撮影や保存を妨げる回帰が見つかった場合は、PagesのDeploymentsで直前の正常な本番デプロイへ戻す。初回公開で戻せる版がない場合は、公開を止めて修正版を再確認する。 [Pagesのロールバック](https://developers.cloudflare.com/pages/configuration/rollbacks/)
+### 配信時に確認すること
 
-クラウドの試作サーバーとChromiumで、既存写真の編集、検出オフ、読み込み待ち、モデル取得失敗時の手動撮影を確認した。Cloudflare Pagesでの公開は、下記の実機確認の結果を見て判断する。
+- `/` で編集画面が開き、`/detector-worker.js` のCSPに `default-src 'none'` と `connect-src 'self'`、画像検出に必要な `'wasm-unsafe-eval'` があることを確認する。ページの `Permissions-Policy` は `camera=(self), microphone=(), geolocation=()`。モデルとWASMが配信され、存在しないファイルが404になることも確認する。 [Firebaseのヘッダー設定](https://firebase.google.com/docs/hosting/full-config#headers)
+- Playwrightを用意し、`python tests/check_release_fallbacks.py <HTTPSルートURL>` で既存写真の編集、検出オフ、読込中、取得失敗時の手動撮影を確認する。通信と書き出しも同じ配信先で確認する。 [Issue #4](https://github.com/istb16/ai-photo-coach/issues/4)
+- 配信後に撮影や保存を妨げる問題が見つかった場合は、Firebase Hostingのリリース履歴から直前の正常な版へ戻す。初回公開で戻せる版がなければ、該当サイトの配信を止め、修正版を確認する。 [Firebaseのロールバック](https://firebase.google.com/docs/hosting/manage-hosting-resources#roll-back)
+
+Firebase HostingのエミュレーターとChromiumで、ヘッダー、存在しないファイルの404、検出オフ・読み込み待ち・取得失敗時の手動撮影、写真処理中の追加通信がないことを確認した。本番環境の作成と配信は、下記の実機確認の結果を見て判断する。
 
 ## 初版の紹介文
 

@@ -1,3 +1,0 @@
-/detector-worker.js
-  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; base-uri 'none'
-  X-Content-Type-Options: nosniff
