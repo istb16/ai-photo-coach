@@ -1,0 +1,33 @@
+name: Verify prototype
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  browser-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install browser test dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/aipc-test"
+          echo "$RUNNER_TEMP/aipc-test/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/aipc-test/bin/python" -m pip install "playwright==1.62.0" "Pillow==13.0.0"
+          "$RUNNER_TEMP/aipc-test/bin/python" -m playwright install --with-deps chromium
+      - name: Run browser checks
+        run: |
+          python3 serve.py &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 5 --retry-delay 1 --retry-connrefused http://127.0.0.1:3000/ -o /dev/null
+          for check in tests/check_*.py; do
+            python3 "$check"
+          done

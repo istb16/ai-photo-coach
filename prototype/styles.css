@@ -212,6 +212,15 @@ legend, .position-controls label { font-size: 14px; font-weight: 700; }
 .camera-advice { min-height: 3em; font-weight: 670; font-size: 14px; }
 .camera-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 9px 0; }
 .camera-note { color: var(--muted); font-size: 12px; }
+.detection-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+}
+.detection-option input { accent-color: var(--accent); }
+.page-heading #detection-download { margin-top: 0; font-size: 12px; }
 #shutter { min-width: 112px; min-height: 48px; }
 
 @media (max-width: 730px) {

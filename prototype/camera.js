@@ -13,6 +13,7 @@ const subjectFrame = document.querySelector("#subject-frame");
 const placeholder = document.querySelector("#camera-placeholder");
 const advice = document.querySelector("#camera-advice");
 const subjectMode = document.querySelector("#subject-mode");
+const detectionEnabled = document.querySelector("#detection-enabled");
 const detectionStatus = document.querySelector("#detection-status");
 const detectionFrame = document.createElement("canvas");
 const detectorSize = 416;
@@ -81,7 +82,6 @@ function startDetector() {
     closeDetector();
     detectionStatus.textContent = "検出を利用できません。グリッドを見ながら撮影できます。";
   };
-  detectionStatus.hidden = false;
   detectionStatus.textContent = "検出モデルを準備中です。準備中も撮影できます。";
   try {
     if (!detectionContext) throw new Error("Canvas unavailable");
@@ -108,6 +108,21 @@ function startDetector() {
     worker.postMessage({ type: "init" });
   } catch {
     useGrid();
+  }
+}
+
+function updateDetection() {
+  closeDetector();
+  lastCue = "";
+  lastSubject = null;
+  consecutive = 0;
+  showSubject(null);
+  detectionStatus.hidden = false;
+  subjectMode.hidden = !detectionEnabled.checked;
+  if (detectionEnabled.checked) {
+    startDetector();
+  } else {
+    detectionStatus.textContent = "自動検出はオフです。グリッドを見ながら撮影できます。";
   }
 }
 
@@ -250,7 +265,7 @@ function checkFrame() {
     if (lighting !== "dark") queueDetection(now);
     const mode = subjectMode.querySelector(":checked").value;
     let subject = null;
-    if (lighting !== "dark") {
+    if (detectionEnabled.checked && lighting !== "dark") {
       subject = selectDetectedSubject(mode, now);
       if (!subject && mode === "auto" && (!detectorReady || detectedSubjects.length === 0)) {
         subject = findSubject(pixels, sampleWidth, sampleHeight);
@@ -258,7 +273,7 @@ function checkFrame() {
     }
     const framing = framingCue(subject);
     const needsMovement = framing !== "uncertain" && framing !== "framed";
-    const cue = needsMovement || lighting === "ready" ? framing : lighting;
+    const cue = detectionEnabled.checked && (needsMovement || lighting === "ready") ? framing : lighting;
     if (cue !== lastCue || !nearbySubject(subject, lastSubject)) {
       lastCue = cue;
       consecutive = 0;
@@ -327,8 +342,7 @@ async function startCamera() {
 
     placeholder.hidden = true;
     cameraStop.hidden = false;
-    subjectMode.hidden = false;
-    startDetector();
+    updateDetection();
     setAdvice("映像を確認しています。");
     checkFrame();
     lightTimer = setInterval(checkFrame, 280);
@@ -382,6 +396,12 @@ editMode.addEventListener("click", () => showCamera(false));
 cameraMode.addEventListener("click", () => showCamera(true));
 cameraStart.addEventListener("click", startCamera);
 cameraStop.addEventListener("click", () => stopCamera("カメラを停止しました。"));
+detectionEnabled.addEventListener("change", () => {
+  if (!cameraStop.hidden) {
+    updateDetection();
+    checkFrame();
+  }
+});
 shutter.addEventListener("click", takePhoto);
 subjectMode.addEventListener("change", () => {
   consecutive = 0;

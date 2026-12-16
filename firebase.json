@@ -1,0 +1,23 @@
+{
+  "hosting": {
+    "public": "prototype",
+    "ignore": ["**/.*", "**/node_modules/**"],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          {"key": "Cache-Control", "value": "no-cache"},
+          {"key": "X-Content-Type-Options", "value": "nosniff"},
+          {"key": "Referrer-Policy", "value": "no-referrer"},
+          {"key": "Permissions-Policy", "value": "camera=(self), microphone=(), geolocation=()"}
+        ]
+      },
+      {
+        "source": "/detector-worker.js",
+        "headers": [
+          {"key": "Content-Security-Policy", "value": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; base-uri 'none'"}
+        ]
+      }
+    ]
+  }
+}
