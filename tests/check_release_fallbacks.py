@@ -1,8 +1,11 @@
-"""Check photo editing and manual capture while subject detection is unavailable."""
+"""Check manual capture, detection fallbacks and recovery from camera permission changes."""
 import argparse
 import os
+from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
+
+from check_photo_privacy import FIXTURES, check_jpeg, download, load_photo
 
 
 def start_camera(page):
@@ -63,6 +66,74 @@ def check_fallbacks(browser, url):
     page.close()
 
 
+def check_camera_recovery(browser, url):
+    page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.add_init_script("""
+        const getUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        window.cameraPermission = "denied";
+        navigator.mediaDevices.getUserMedia = async constraints => {
+            if (window.cameraPermission === "denied") {
+                throw new DOMException("Permission denied by test", "NotAllowedError");
+            }
+            if (window.cameraPermission === "pending") {
+                await new Promise(resolve => { window.allowCamera = resolve; });
+            }
+            window.testCameraStream = await getUserMedia(constraints);
+            const track = window.testCameraStream.getVideoTracks()[0];
+            const stop = track.stop.bind(track);
+            track.stop = () => {
+                stop();
+                document.documentElement.dataset.cameraReleased = track.readyState;
+            };
+            return window.testCameraStream;
+        };
+    """)
+    assert page.goto(url).ok
+    camera = page.get_by_role("button", name="カメラで撮る")
+    start = page.get_by_role("button", name="カメラを開始")
+    edit = page.get_by_role("button", name="写真を整える")
+    video = page.locator("#camera-video")
+    camera.click()
+    start.click()
+    expect(page.locator("#camera-advice")).to_contain_text("許可されませんでした")
+    expect(start).to_be_enabled()
+
+    edit.click()
+    with ZipFile(FIXTURES) as archive:
+        load_photo(page, archive, "03-orientation-6.jpg")
+    expect(page.locator("#source-size")).to_have_text("1200 × 1600 px")
+    jpeg = download(page, "JPEGを保存").read_bytes()
+    page.locator("#photo-input").dispatch_event("cancel")
+    assert download(page, "JPEGを保存").read_bytes() == jpeg
+
+    page.evaluate('window.cameraPermission = "pending"')
+    camera.click()
+    page.get_by_role("checkbox", name="被写体の自動検出を使う").uncheck()
+    start.click()
+    expect(page.get_by_role("button", name="カメラに接続中")).to_be_disabled()
+    edit.click()
+    page.evaluate("window.allowCamera()")
+    # Observe the actual fake-video track. It must end even if permission arrives late.
+    expect(page.locator("html")).to_have_attribute("data-camera-released", "ended")
+    assert video.evaluate("video => video.srcObject === null")
+    assert download(page, "JPEGを保存").read_bytes() == jpeg
+
+    page.locator("#output-modes").get_by_text("ストーリー", exact=True).click()
+    page.evaluate('window.cameraPermission = "granted"')
+    start_camera(page)
+    page.get_by_role("button", name="カメラを停止").click()
+    assert page.evaluate("window.testCameraStream.getVideoTracks()[0].readyState") == "ended"
+    assert video.evaluate("video => video.srcObject === null")
+    start.click()
+    capture_and_edit(page)
+    check_jpeg(download(page, "JPEGを保存"), (1080, 1920))
+    assert page.evaluate("window.testCameraStream.getVideoTracks()[0].readyState") == "ended"
+    assert not errors, errors
+    page.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("url", nargs="?", default="http://127.0.0.1:3000/")
@@ -73,8 +144,9 @@ def main():
             args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
         )
         check_fallbacks(browser, args.url)
+        check_camera_recovery(browser, args.url)
         browser.close()
-    print("Passed: photo editing and manual capture with detection off, pending, and failed.")
+    print("Passed: detection fallbacks, permission recovery, photo picker cancellation and manual capture.")
 
 
 if __name__ == "__main__":

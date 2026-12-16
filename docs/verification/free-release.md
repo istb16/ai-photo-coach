@@ -25,7 +25,7 @@ Firebase Hostingの無料枠は保存10 GB、転送10 GB／月で、単一ファ
 3. **iPhone 15 Proの最終確認。** 準備がそろった時点で同じ候補版を使い、カメラ、写真の取り込みと保存、Instagramの表示、検出の準備時間と発熱をまとめて確認する。実機に依存するIssue項目の結果はこの段階で記録する。 [iPhone 15 Pro確認手順](ai-photo-coach-iphone15pro-checklist.md)
 4. **本番公開。** 最終確認を通過した候補版を配信し、`aipc.tk3.biz` のHTTPSと主要なファイルの応答を確認する。
 
-GitHub Actionsの **Verify prototype** はPRと `main` でChromiumの自動確認を実行する。フィード4比率、ストーリーの文字、カルーセルZIPの順序、写真処理中の通信、検出の停止や失敗時の手動撮影を確認する。カメラには模擬入力、写真には同梱の合成画像を使う。
+GitHub Actionsの **Verify prototype** はPRと `main` でChromiumの自動確認を実行する。フィード4比率、ストーリーの文字、カルーセルZIPの順序、写真処理中の通信、カメラ権限拒否や検出失敗後の復帰を確認する。カメラには模擬入力、写真には同梱の合成画像を使う。
 
 ### 配信を準備する
 
