@@ -1,20 +1,23 @@
 import argparse
 from functools import partial
+import json
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
 
-SITE = Path(__file__).resolve().parent / "prototype"
-_, *worker_config = (SITE / "_headers").read_text(encoding="utf-8").splitlines()
-WORKER_HEADERS = dict(line.strip().split(": ", 1) for line in worker_config if line.startswith("  "))
+ROOT = Path(__file__).resolve().parent
+HOSTING = json.loads((ROOT / "firebase.json").read_text(encoding="utf-8"))["hosting"]
+SITE = ROOT / HOSTING["public"]
 
 
 class SiteHandler(SimpleHTTPRequestHandler):
     def end_headers(self):
-        if urlsplit(self.path).path == "/detector-worker.js":
-            for name, value in WORKER_HEADERS.items():
-                self.send_header(name, value)
+        path = urlsplit(self.path).path
+        for rule in HOSTING["headers"]:
+            if rule["source"] in ("**", path):
+                for header in rule["headers"]:
+                    self.send_header(header["key"], header["value"])
         super().end_headers()
 
 
