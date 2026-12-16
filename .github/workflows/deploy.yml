@@ -45,3 +45,8 @@ jobs:
           projectId: ${{ secrets.FIREBASE_PROJECT_ID }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           firebaseToolsVersion: 15.37.0
+      - name: Check deployed Hosting site
+        env:
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+        run: |
+          python3 tests/check_hosting.py "https://${FIREBASE_PROJECT_ID}.web.app"
