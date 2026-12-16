@@ -133,7 +133,12 @@
     <section id="camera-view" aria-labelledby="camera-title" hidden>
       <div class="page-heading">
         <h1 id="camera-title" tabindex="-1">撮影ガイド</h1>
-        <p>主役の候補を枠で示し、位置と明るさに合わせて撮り方を案内します。</p>
+        <p>投稿の比率に合わせた枠を見ながら、好きなタイミングで撮影できます。</p>
+        <label class="detection-option">
+          <input type="checkbox" id="detection-enabled" aria-describedby="detection-download" checked>
+          被写体の自動検出を使う
+        </label>
+        <p id="detection-download" class="camera-note">人物や一部の料理を検出します。初回に配信元から約14 MBを取得し、映像は端末内で処理します。</p>
       </div>
       <div class="camera-layout">
         <div class="camera-frame">

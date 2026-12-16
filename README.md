@@ -10,7 +10,7 @@ Python 3で静的ファイルを配信します。パッケージのインスト
 python3 serve.py
 ```
 
-ローカルでは `http://127.0.0.1:3000/` を開きます。カメラを別端末で使う場合は、HTTPSで `prototype/` を配信します。Cloudflare Pagesでは、配信先を `prototype/` にすると検出ワーカーに対する `_headers` の通信制限も適用されます。
+ローカルでは `http://127.0.0.1:3000/` を開きます。カメラを別端末で使う場合は、HTTPSで `prototype/` を配信します。Cloudflare Pagesでは、配信先を `prototype/` にすると検出ワーカーに対する `_headers` の通信制限も適用されます。[無料配信の設定と公開前の確認](docs/verification/free-release.md)
 
 ## 試せること
 
