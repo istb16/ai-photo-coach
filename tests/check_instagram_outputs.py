@@ -220,11 +220,14 @@ def check_image_input_recovery(browser, url):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("url", nargs="?", default="http://127.0.0.1:3000/")
+    parser.add_argument("--browser", choices=("chromium", "webkit"), default="chromium")
     args = parser.parse_args()
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
+        engine = getattr(playwright, args.browser)
+        executable = os.environ.get("CHROMIUM_PATH") if args.browser == "chromium" else None
+        browser = engine.launch(executable_path=executable)
         check_outputs(browser, args.url)
         check_export_orientation(browser, args.url)
         check_image_input_recovery(browser, args.url)
         browser.close()
-    print("Passed: output modes, EXIF orientation, retake comparison, large and transparent inputs, and corrupt input recovery.")
+    print(f"{args.browser}: output modes, EXIF orientation, retake comparison, large and transparent inputs, and corrupt input recovery passed.")
