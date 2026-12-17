@@ -24,9 +24,9 @@ DETECTOR_ASSETS = {
 }
 
 
-def load_photo(page, archive, name):
+def load_photo(page, archive, name, mime_type="image/jpeg"):
     page.locator("#photo-input").set_input_files({
-        "name": name, "mimeType": "image/jpeg", "buffer": archive.read(name),
+        "name": name, "mimeType": mime_type, "buffer": archive.read(name),
     })
 
 
