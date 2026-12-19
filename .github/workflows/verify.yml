@@ -21,7 +21,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/aipc-test"
           echo "$RUNNER_TEMP/aipc-test/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/aipc-test/bin/python" -m pip install "playwright==1.62.0" "Pillow==13.0.0"
-          "$RUNNER_TEMP/aipc-test/bin/python" -m playwright install --with-deps chromium
+          "$RUNNER_TEMP/aipc-test/bin/python" -m playwright install --with-deps chromium webkit
       - name: Run browser checks
         run: |
           python3 serve.py &
@@ -31,3 +31,5 @@ jobs:
           for check in tests/check_*.py; do
             python3 "$check"
           done
+          python3 tests/check_instagram_outputs.py --browser webkit
+          python3 tests/verify_detector_runtime.py
