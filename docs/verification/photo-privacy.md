@@ -20,6 +20,8 @@ python tests/check_photo_privacy.py
 
 公開用の配信結果を調べる場合は、同じコマンドにアプリのルートURLを渡す。カメラにはHTTPSかlocalhostが必要。試験には同梱の合成写真と、Chromiumの模擬カメラを使う。実際の写真や位置情報、カメラ権限の付与は不要。
 
+GitHub Actionsの **Verify Firebase Hosting** は、本番と同じ `firebase.json` をローカルのHostingエミュレーターで読み込み、`check_hosting.py` と `check_photo_privacy.py` を実行する。カメラ権限と検出ワーカーのCSP、モデル・WASM・ライセンスの配信に加え、リポジトリの設定、設計文書、テストが配信対象外であることも確認する。検証用の `demo-ai-photo-coach` に本番用の認証情報は不要。
+
 ## 確認する内容
 
 | 操作 | 合格条件 |

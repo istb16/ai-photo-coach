@@ -1,0 +1,45 @@
+name: Verify Firebase Hosting
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/verify-hosting.yml'
+      - 'firebase.json'
+      - 'prototype/**'
+      - 'tests/check_hosting.py'
+      - 'tests/check_photo_privacy.py'
+      - 'docs/verification/ai-photo-coach-iphone15pro-fixtures.zip'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/verify-hosting.yml'
+      - 'firebase.json'
+      - 'prototype/**'
+      - 'tests/check_hosting.py'
+      - 'tests/check_photo_privacy.py'
+      - 'docs/verification/ai-photo-coach-iphone15pro-fixtures.zip'
+
+permissions:
+  contents: read
+
+jobs:
+  hosting-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install browser test dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/aipc-hosting"
+          echo "$RUNNER_TEMP/aipc-hosting/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/aipc-hosting/bin/python" -m pip install "playwright==1.62.0" "Pillow==13.0.0"
+          "$RUNNER_TEMP/aipc-hosting/bin/python" -m playwright install --with-deps chromium
+      - name: Verify Hosting with a local demo project
+        run: |
+          npx --yes firebase-tools@15.37.0 emulators:exec --only hosting --project demo-ai-photo-coach \
+            'python3 tests/check_hosting.py http://127.0.0.1:5000 && python3 tests/check_photo_privacy.py http://127.0.0.1:5000'

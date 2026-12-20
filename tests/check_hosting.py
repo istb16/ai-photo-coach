@@ -13,11 +13,21 @@ def head(origin, path):
         return response.headers
 
 
+def check_not_served(origin, path):
+    try:
+        head(origin, path)
+    except HTTPError as error:
+        assert error.code == 404, (path, error.code)
+    else:
+        raise AssertionError(f"{path} must return 404")
+
+
 def check_hosting(origin):
     root = head(origin, "/")
     assert root.get_content_type() == "text/html"
     assert root["Permissions-Policy"] == "camera=(self), microphone=(), geolocation=()"
     assert root["X-Content-Type-Options"] == "nosniff"
+    assert "no-cache" in {value.strip() for value in root.get("Cache-Control", "").split(",")}
 
     worker = head(origin, "/detector-worker.js")
     policy = {directive.strip() for directive in worker["Content-Security-Policy"].split(";")}
@@ -26,12 +36,12 @@ def check_hosting(origin):
     assert wasm.get_content_type() == "application/wasm"
     head(origin, "/models/nanodet-416-int8.onnx")
 
-    try:
-        head(origin, "/models/missing-model.onnx")
-    except HTTPError as error:
-        assert error.code == 404, error.code
-    else:
-        raise AssertionError("A missing model must return 404")
+    head(origin, "/models/LICENSE.txt")
+    head(origin, "/vendor/onnxruntime/ThirdPartyNotices.txt")
+
+    for path in ("/models/missing-model.onnx", "/firebase.json", "/.github/workflows/deploy.yml",
+                 "/docs/verification/free-release.md", "/tests/check_photo_privacy.py"):
+        check_not_served(origin, path)
 
 
 if __name__ == "__main__":
@@ -42,4 +52,4 @@ if __name__ == "__main__":
     if url.scheme not in {"http", "https"} or not url.netloc or url.path or url.query or url.fragment:
         parser.error("Use the site origin, without a path or query.")
     check_hosting(origin)
-    print(f"Passed: hosting headers, detector assets and missing-model 404 at {origin}.")
+    print(f"Passed: hosting headers, detector assets, licenses and unpublished paths at {origin}.")
