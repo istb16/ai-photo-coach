@@ -79,6 +79,17 @@ def check_privacy(browser, url):
     assert page.goto(url, wait_until="networkidle").ok
     initial_requests = len(requests)
 
+    disclosure = page.locator(".privacy-note summary")
+    explanation = page.locator(".privacy-copy")
+    expect(explanation).to_be_hidden()
+    disclosure.press("Enter")
+    expect(explanation).to_be_visible()
+    expect(explanation).to_contain_text("サーバーに送りません")
+    expect(explanation).to_contain_text("約14 MB")
+    disclosure.press("Enter")
+    expect(explanation).to_be_hidden()
+    assert len(requests) == initial_requests, requests[initial_requests:]
+
     with ZipFile(FIXTURES) as archive:
         with Image.open(BytesIO(archive.read(GPS_PHOTO))) as original:
             assert original.getexif().get_ifd(34853), "Fixture has no GPS EXIF"
