@@ -35,6 +35,7 @@ GitHub Actionsの **Verify prototype** はPRと `main` でChromiumの自動確�
 
 1. 撮影コーチ専用のFirebaseプロジェクトをSparkで作成し、Hostingを有効にする。専用のサービスアカウントにだけ、本番配信に必要なFirebase Hosting Admin、API Keys Viewer、Service Usage Consumerを設定する。 [norythiaの権限設定](https://github.com/istb16/norythia/blob/main/docs/development/deployment.md#デプロイの設定)
 2. GitHubで環境 `production` を作り、配信できるブランチを `main` に限定する。環境のSecretsに `FIREBASE_PROJECT_ID` と `FIREBASE_SERVICE_ACCOUNT`（サービスアカウントのJSON）を登録する。認証情報をリポジトリ、ログ、配信ファイルへ含めない。 [GitHubの環境設定](https://github.com/istb16/ai-photo-coach/settings/environments)
+
 ### 最終確認を通過した版を公開する
 
 1. GitHub Actionsで `Deploy Firebase Hosting` を実行する。ワークフローは `main` と対象リポジトリに限定し、専用プロジェクトの認証情報を確認してから `live` に配信し、`web.app` の応答を自動検証する。
