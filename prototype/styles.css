@@ -22,16 +22,52 @@ button:focus-visible, input:focus-visible, .options label:has(:focus-visible) {
 
 .site-header { border-bottom: 1px solid var(--border); }
 .header-content {
+  position: relative;
+}
+.wordmark {
   min-height: 66px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 9px;
+  font-weight: 750;
+  font-size: 15px;
 }
-.wordmark, .private-note { display: flex; gap: 9px; align-items: center; }
-.wordmark { font-weight: 750; font-size: 15px; }
-.private-note { font-size: 12px; color: var(--muted); }
-.private-note span { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.privacy-note summary {
+  position: absolute;
+  inset-block-start: 11px;
+  inset-inline-end: 24px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding-inline: 8px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+}
+.privacy-note summary::-webkit-details-marker { display: none; }
+.privacy-note summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-inline-end: 1.5px solid;
+  border-block-end: 1.5px solid;
+  transform: translateY(-2px) rotate(45deg);
+}
+.privacy-note[open] summary::after { transform: translateY(2px) rotate(225deg); }
+.privacy-copy {
+  max-width: 660px;
+  margin-block-end: 16px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.privacy-copy p + p { margin-block-start: 8px; }
 .camera-mark {
   width: 21px;
   height: 15px;
@@ -138,7 +174,8 @@ legend, .position-controls label { font-size: 14px; font-weight: 700; }
 @media (max-width: 730px) {
   .shell { padding-inline: 16px; }
   main { padding-block: 24px 40px; }
-  .header-content { min-height: 56px; }
+  .wordmark { min-height: 56px; }
+  .privacy-note summary { inset-block-start: 6px; inset-inline-end: 16px; }
   .page-heading { margin-bottom: 17px; }
   .workspace { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .stage, .controls { padding: 16px; }
@@ -286,7 +323,7 @@ legend, .position-controls label { font-size: 14px; font-weight: 700; }
 
 .photo-coach { margin-top: 22px; border-top: 1px solid var(--border); padding-top: 15px; }
 .photo-coach summary { cursor: pointer; font-size: 14px; font-weight: 700; }
-.photo-coach summary:focus-visible, #area-preview:focus-visible {
+.privacy-note summary:focus-visible, .photo-coach summary:focus-visible, #area-preview:focus-visible {
   outline: 3px solid #437c6c;
   outline-offset: 3px;
 }
