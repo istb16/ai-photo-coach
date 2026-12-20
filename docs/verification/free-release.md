@@ -13,7 +13,7 @@
 | 公開ディレクトリ | `prototype`。ビルドは不要 |
 | 公開予定URL | `https://aipc.tk3.biz` |
 | 既定のURL | Firebaseが付与する `https://<プロジェクトID>.web.app` |
-| デプロイ | GitHub Actionsの `Deploy Firebase Hosting` を `main` から手動実行 |
+| デプロイ | `vMAJOR.MINOR.PATCH` のタグで通常のGitHub Releaseを公開すると `Deploy Firebase Hosting` が実行される |
 | 実行時のサービス | 静的配信とHTTPS。Functions・有料API・利用者アカウントは不要 |
 
 Firebase Hostingの無料枠は保存10 GB、転送10 GB／月で、単一ファイルの上限は2 GB。現在の配信ファイルは19点で約14.9 MB、最大はWASMの約12.4 MiB。自動検出の取得量はモデルとランタイムを含む約14 MBで、実際の転送量は圧縮やキャッシュで変わる。Sparkで転送枠を超えると短い猶予後に配信が停止するため、公開後はHostingのUsageで転送を確認する。 [Firebase Hostingの使用量と料金](https://firebase.google.com/docs/hosting/usage-quotas-pricing)
@@ -36,12 +36,15 @@ Linux版Playwright WebKitでも、合成写真の読み込み、トリミング�
 ### 配信を準備する
 
 1. 撮影コーチ専用のFirebaseプロジェクトをSparkで作成し、Hostingを有効にする。専用のサービスアカウントにだけ、本番配信に必要なFirebase Hosting Admin、API Keys Viewer、Service Usage Consumerを設定する。 [norythiaの権限設定](https://github.com/istb16/norythia/blob/main/docs/development/deployment.md#デプロイの設定)
-2. GitHubで環境 `production` を作り、配信できるブランチを `main` に限定する。環境のSecretsに `FIREBASE_PROJECT_ID` と `FIREBASE_SERVICE_ACCOUNT`（サービスアカウントのJSON）を登録する。認証情報をリポジトリ、ログ、配信ファイルへ含めない。 [GitHubの環境設定](https://github.com/istb16/ai-photo-coach/settings/environments)
+2. GitHubで環境 `production` を作る。配信元を制限する場合は手動確認用の `main` ブランチと、公開に使うリリースタグを許可する。環境のSecretsに `FIREBASE_PROJECT_ID` と `FIREBASE_SERVICE_ACCOUNT`（サービスアカウントのJSON）を登録する。認証情報をリポジトリ、ログ、配信ファイルへ含めない。 [GitHubの環境設定](https://github.com/istb16/ai-photo-coach/settings/environments)
+3. `main` の **Deploy Firebase Hosting** を手動実行する。Firebaseへ読み取り専用で認証し、指定したプロジェクトの既定のHostingサイトを取得できることを確認する。手動実行は配信処理をスキップする。 [Firebase Hostingのサイト取得API](https://firebase.google.com/docs/reference/hosting/rest/v1beta1/projects.sites/get)
 
 ### 最終確認を通過した版を公開する
 
-1. GitHub Actionsで `Deploy Firebase Hosting` を実行する。ワークフローは `main` と対象リポジトリに限定し、専用プロジェクトの認証情報を確認してから `live` に配信し、`web.app` の応答を自動検証する。
-2. `web.app` で動作を確認する。FirebaseのHostingで `aipc.tk3.biz` をカスタムドメインとして登録し、表示されたDNSレコードを追加する。Firebaseで接続とTLS証明書の状態を確認し、`python3 tests/check_hosting.py https://aipc.tk3.biz` を実行する。 [Firebaseのカスタムドメイン設定](https://firebase.google.com/docs/hosting/custom-domain)
+1. 正式リリースを出すときに、前回の正式版からの変更をまとめて次のバージョンを決める。互換性を壊す変更はMAJOR、互換性を保つ機能追加はMINOR、互換性を保つ修正はPATCHを上げる。開発中のPRごとにバージョンは上げない。 [Semantic Versioning 2.0.0](https://semver.org/lang/ja/)
+2. 最終確認を通過した `main` のコミットに、`vMAJOR.MINOR.PATCH` の注釈付きGitタグを作ってpushする。たとえば `git tag -a v0.1.0 -m "Release v0.1.0" <確認済みコミットのSHA>` と `git push origin v0.1.0` を使う。バージョン文字列は例。公開済みのタグは付け替えない。
+3. GitHubのReleasesでそのタグを選び、タイトルと本文に同じバージョンを記載する。本文には前の正式版からの主な変更・修正と、利用者に影響する制限や変更点を記す。通常のReleaseとして公開すると、ワークフローがタグの形式、`main` との関係、Firebaseの認証を確認し、タグが指すコミットを `live` に配信する。プレリリースと下書きは配信対象外。 [GitHubのリリース画面](https://github.com/istb16/ai-photo-coach/releases)
+4. `web.app` で動作を確認する。FirebaseのHostingで `aipc.tk3.biz` をカスタムドメインとして登録し、表示されたDNSレコードを追加する。Firebaseで接続とTLS証明書の状態を確認し、`python3 tests/check_hosting.py https://aipc.tk3.biz` を実行する。 [Firebaseのカスタムドメイン設定](https://firebase.google.com/docs/hosting/custom-domain)
 
 ### 配信時に確認すること
 
