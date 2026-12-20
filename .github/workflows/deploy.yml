@@ -2,6 +2,8 @@ name: Deploy Firebase Hosting
 
 on:
   workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -12,40 +14,46 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.repository == 'istb16/ai-photo-coach' && github.ref == 'refs/heads/main'
+    if: >-
+      github.repository == 'istb16/ai-photo-coach' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'release' && github.ref_type == 'tag' && !github.event.release.prerelease && !github.event.release.draft))
     runs-on: ubuntu-latest
     environment: production
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check deployment target
+          fetch-depth: 0
+      - name: Verify the release tag and commit
+        if: github.event_name == 'release'
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Use a stable semantic version tag such as v1.2.3."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+            echo "::error::The release tag must point to a commit on main."
+            exit 1
+          fi
+      - name: Install Firebase authentication client
+        run: |
+          python3 -m venv "$RUNNER_TEMP/aipc-firebase"
+          "$RUNNER_TEMP/aipc-firebase/bin/python" -m pip install "google-auth[requests]==2.47.0"
+      - name: Verify Firebase authentication and Hosting site
         env:
           FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: |
-          python3 - <<'PY'
-          import json
-          import os
-          import sys
-
-          project = os.environ["FIREBASE_PROJECT_ID"]
-          try:
-              account = json.loads(os.environ["FIREBASE_SERVICE_ACCOUNT"])
-          except ValueError:
-              sys.exit("Set FIREBASE_SERVICE_ACCOUNT in the production environment.")
-          if not project or project == "norythia-2453c":
-              sys.exit("Set a separate Firebase project ID for AI Photo Coach.")
-          if not isinstance(account, dict) or account.get("project_id") != project:
-              sys.exit("The service account must belong to the AI Photo Coach project.")
-          PY
+        run: '"$RUNNER_TEMP/aipc-firebase/bin/python" tests/verify_firebase_access.py'
       - uses: FirebaseExtended/action-hosting-deploy@500ac625ca2dd40cbd15f7659af953801858032a # v0.11.0
+        if: github.event_name == 'release'
         with:
           channelId: live
           projectId: ${{ secrets.FIREBASE_PROJECT_ID }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           firebaseToolsVersion: 15.37.0
       - name: Check deployed Hosting site
+        if: github.event_name == 'release'
         env:
           FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
         run: |
