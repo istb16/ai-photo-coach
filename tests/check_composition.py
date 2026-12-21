@@ -11,7 +11,7 @@ from check_photo_privacy import FIXTURES, check_jpeg, download, load_photo
 
 def check_live_advice(page):
     advice = page.locator("#camera-advice")
-    frame = page.locator(".camera-frame")
+    frame = page.locator("#camera-crop")
     overlay = page.locator("#subject-frame")
     shutter = page.get_by_role("button", name="撮影する")
 
@@ -29,6 +29,9 @@ def check_live_advice(page):
     outer, inner = frame.bounding_box(), overlay.bounding_box()
     assert inner["x"] + inner["width"] / 2 > outer["x"] + outer["width"] * 0.65
     expect(shutter).to_be_enabled()
+    expect(page.locator("#camera-view")).to_have_attribute("aria-modal", "true")
+    full = page.locator(".camera-frame").bounding_box()
+    assert full["width"] >= 389 and full["height"] >= 843, full
 
     candidates(left)
     expect(advice).to_contain_text("カメラを少し左に")
@@ -114,6 +117,54 @@ def check_story_capture(page):
             assert high - low <= 4 and abs(low - source) <= 10, interior
 
 
+def check_landscape_capture(browser, url):
+    page = browser.new_page(viewport={"width": 844, "height": 390}, is_mobile=True, has_touch=True)
+    page.add_init_script("""
+        navigator.mediaDevices.getUserMedia = async ({video}) => {
+            window.requestedVideoWidth = video.width.ideal;
+            const canvas = document.createElement("canvas");
+            canvas.width = 2560;
+            canvas.height = 1440;
+            const ctx = canvas.getContext("2d");
+            const draw = () => {
+                ctx.fillStyle = "#103030";
+                ctx.fillRect(0, 0, 1280, 1440);
+                ctx.fillStyle = "#a09140";
+                ctx.fillRect(1280, 0, 1280, 1440);
+            };
+            draw();
+            const stream = canvas.captureStream(15);
+            const timer = setInterval(() => {
+                if (stream.getVideoTracks()[0].readyState === "ended") clearInterval(timer);
+                else draw();
+            }, 70);
+            return stream;
+        };
+    """)
+    assert page.goto(url).ok
+    page.get_by_role("button", name="カメラで撮る").click()
+    page.get_by_role("button", name="通常の写真に切り替える").click()
+    page.locator("#detection-enabled").uncheck()
+    page.get_by_role("button", name="カメラを開始").click()
+    expect(page.locator("#camera-capture-size")).to_have_text("2560 × 1440 px")
+    expect(page.locator("#camera-view")).to_have_attribute("aria-modal", "true")
+    assert page.evaluate("window.requestedVideoWidth") == 3840
+    page.get_by_role("button", name="撮影する").click()
+    expect(page.locator("#output-size")).to_have_text("JPEG · 2560 × 1440 px")
+    jpeg = download(page, "JPEGを保存")
+    check_jpeg(jpeg, (2560, 1440))
+    with Image.open(jpeg) as image:
+        assert image.getpixel((10, 10))[0] < 25
+        assert image.getpixel((2550, 1430))[0] > 150
+    modes = page.locator("#output-modes")
+    modes.get_by_text("フィード", exact=True).click()
+    check_jpeg(download(page, "JPEGを保存"), (1080, 1440))
+    modes.get_by_text("通常の写真", exact=True).click()
+    restored = download(page, "JPEGを保存")
+    assert restored.read_bytes() == jpeg.read_bytes()
+    page.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("url", nargs="?", default="http://127.0.0.1:3000/")
@@ -155,8 +206,9 @@ def main():
         check_live_advice(page)
         check_crop_advice(page)
         check_story_capture(page)
+        check_landscape_capture(browser, args.url)
         browser.close()
-    print("Passed: composition directions, ambiguity, low light, crop guidance and overlay-free story capture.")
+    print("Passed: full-screen camera, composition, clean story and full-resolution landscape capture.")
 
 
 if __name__ == "__main__":
