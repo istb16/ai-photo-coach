@@ -17,7 +17,7 @@
 
 - [無料配信と初回公開の確認](verification/free-release.md)
 - [写真の通信と書き出しの自動検証](verification/photo-privacy.md)
-- [iPhone 15 Proでの確認手順](verification/ai-photo-coach-iphone15pro-checklist.md)
+- [iPhone 15 Proで不具合を再現するための資料](verification/ai-photo-coach-iphone15pro-checklist.md)
 - [合成入力画像](verification/ai-photo-coach-iphone15pro-fixtures.zip)と[期待する書き出し画像](verification/ai-photo-coach-export-reference.zip)
 - [Instagramで比率を確かめるカード](verification/ai-photo-coach-instagram-cards.zip)
 - [導線の静止モック](verification/ai-photo-coach-storyboards.pdf)と[3モードの静止見本](verification/ai-photo-coach-output-modes.pdf)

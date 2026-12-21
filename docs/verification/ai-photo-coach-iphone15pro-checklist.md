@@ -1,10 +1,10 @@
 # ai-photo-coach iPhone 15 Pro・一人で行う確認手順
 
-ご自身一人で、普段のカメラと写真アプリを使う前提。公開前は、同じ候補版で以下の順に確認する。
+iPhone固有の問題が報告されたときに、同じバージョンで該当する操作を再現する資料。定例のリリース確認にはChromiumの自動テストを使う。 [公開手順](free-release.md)
 
 [合成画像8枚と記録表のZIP](ai-photo-coach-iphone15pro-fixtures.zip) · [静止モック](ai-photo-coach-storyboards.pdf) · [撮影アドバイスの反例](../history/ai-photo-coach-advice-review.md) · [実装前の仕様案](../history/ai-photo-coach-preimplementation.md)
 
-## 公開前の確認順と記録
+## 不具合の再現と記録
 
 開始時に、日付、候補版のコミットSHAと自動テストへのリンク、本人用HTTPSプレビューのURL、iOSとInstagramのバージョン、回線、充電の有無を記録する。結果は **合格・再確認・未確認** のいずれかを記入し、再確認が必要な場合は再現手順を一行残す。
 
