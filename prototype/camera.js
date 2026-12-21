@@ -12,7 +12,16 @@ const grid = document.querySelector("#camera-grid");
 const subjectFrame = document.querySelector("#subject-frame");
 const placeholder = document.querySelector("#camera-placeholder");
 const advice = document.querySelector("#camera-advice");
+const cameraSetup = document.querySelector("#camera-setup");
 const subjectMode = document.querySelector("#subject-mode");
+const compositionOptions = document.querySelector("#composition-options");
+const compositionIntent = document.querySelector("#composition-intent");
+const compositionTarget = document.querySelector("#composition-target");
+const landscapeLine = document.querySelector("#landscape-line");
+const objectPicker = document.querySelector("#object-picker");
+const objectMarker = document.querySelector("#object-marker");
+const objectHelp = document.querySelector("#object-pick-help");
+const clearObjectMarker = document.querySelector("#clear-object-marker");
 const detectionEnabled = document.querySelector("#detection-enabled");
 const detectionStatus = document.querySelector("#detection-status");
 const cameraFrame = video.closest(".camera-frame");
@@ -45,6 +54,8 @@ const messages = {
   down: "カメラを少し下に向けてください。",
   closer: "被写体が小さめに写っています。もう少し近づいてみてください。",
   edge: "被写体が枠の端にあります。全体を残すなら、少し引いてみてください。",
+  fullEdge: "人物が枠の上下端に近づいています。頭上と足元が入るよう、少し引いてみてください。",
+  marked: "目印は画面上に固定されます。枠を見ながら撮りたい位置を決めてください。",
   framed: "被写体が枠の中央付近に入っています。撮りたい位置でシャッターを押してください。",
   dark: "画面が暗めです。光のある方に向きを変えてみてください。",
   backlit: "画面の中央が周りより暗めです。見せたいものに光が当たる向きも試してみてください。",
@@ -64,8 +75,15 @@ let detectionBusy = false;
 let lastSentFrame = -Infinity;
 let receivedAt = -Infinity;
 let frameSentAt = -Infinity;
+let requestedCrop;
+let currentCrop;
 let detectedSubjects = [];
 let detectorTimeout;
+let genre = "auto";
+const intents = {};
+let objectPoint = null;
+let lastBoundary = null;
+let boundaryFrames = 0;
 
 function setAdvice(message) {
   if (advice.textContent !== message) advice.textContent = message;
@@ -80,6 +98,7 @@ function closeDetector() {
   lastSentFrame = -Infinity;
   receivedAt = -Infinity;
   frameSentAt = -Infinity;
+  requestedCrop = null;
   detectedSubjects = [];
 }
 
@@ -98,11 +117,13 @@ function startDetector() {
       clearTimeout(detectorTimeout);
       if (data.type === "ready") {
         detectorReady = true;
-        detectionStatus.textContent = "人物・料理の候補を端末内で検出します。";
+        detectionStatus.textContent = "人物・料理・スマホの候補を端末内で検出します。";
         checkFrame();
       } else if (data.type === "result") {
-        detectedSubjects = data.subjects;
-        receivedAt = frameSentAt;
+        if (requestedCrop === currentCrop) {
+          detectedSubjects = data.subjects;
+          receivedAt = frameSentAt;
+        }
         detectionBusy = false;
         checkFrame();
       } else if (data.type === "unavailable") {
@@ -119,24 +140,31 @@ function startDetector() {
   }
 }
 
-function updateDetection() {
-  closeDetector();
+function resetGuidance() {
   lastCue = "";
   lastSubject = null;
   consecutive = 0;
+  lastBoundary = null;
+  boundaryFrames = 0;
   showSubject(null);
+  landscapeLine.hidden = true;
+}
+
+function updateDetection() {
   detectionStatus.hidden = false;
-  subjectMode.hidden = !detectionEnabled.checked;
-  if (detectionEnabled.checked) {
-    startDetector();
-  } else {
+  if (!detectionEnabled.checked) {
+    closeDetector();
     detectionStatus.textContent = "自動検出はオフです。グリッドを見ながら撮影できます。";
+  } else if (genre === "landscape") {
+    closeDetector();
+    detectionStatus.textContent = "長く水平に続く境目があるとき、点線で示します。";
+  } else {
+    if (!detector) startDetector();
   }
 }
 
-function queueDetection(now) {
+function queueDetection(now, crop) {
   if (!detectorReady || detectionBusy || now - lastSentFrame < 800) return;
-  const crop = frameCrop();
   const scale = detectorSize / Math.max(crop[2], crop[3]);
   const width = Math.round(crop[2] * scale);
   const height = Math.round(crop[3] * scale);
@@ -150,6 +178,7 @@ function queueDetection(now) {
   detectionBusy = true;
   lastSentFrame = now;
   frameSentAt = now;
+  requestedCrop = currentCrop;
   detectorTimeout = setTimeout(() => {
     closeDetector();
     detectionStatus.textContent = "検出に時間がかかっています。グリッドを見ながら撮影できます。";
@@ -157,10 +186,13 @@ function queueDetection(now) {
   detector.postMessage({ type: "frame", buffer: data.buffer, content: { x, y, width, height } }, [data.buffer]);
 }
 
-function selectDetectedSubject(mode, now) {
+function selectDetectedSubject(now) {
   if (now - receivedAt > 2100) return null;
-  const relevant = detectedSubjects.filter(({ kind }) => mode === "auto"
-    || (mode === "person" ? kind === "person" : kind !== "person"));
+  const relevant = detectedSubjects.filter(({ kind }) => genre === "auto" || ({
+    person: kind === "person",
+    food: kind === "food" || kind === "dish",
+    object: kind === "phone",
+  })[genre]);
   const hasFood = relevant.some(({ kind }) => kind === "food");
   const ranked = relevant
     .filter(({ kind }) => !hasFood || kind !== "dish")
@@ -179,7 +211,12 @@ function stopCamera(message = messages.idle) {
   clearInterval(lightTimer);
   closeDetector();
   detectionStatus.hidden = true;
-  subjectMode.hidden = true;
+  cameraSetup.append(subjectMode);
+  objectPicker.hidden = true;
+  objectHelp.hidden = true;
+  compositionTarget.hidden = true;
+  currentCrop = null;
+  setObjectPoint(null);
   if (cameraStream) {
     for (const track of cameraStream.getTracks()) track.stop();
     cameraStream = null;
@@ -187,9 +224,7 @@ function stopCamera(message = messages.idle) {
   video.pause();
   video.srcObject = null;
   capturing = false;
-  lastCue = "";
-  lastSubject = null;
-  consecutive = 0;
+  resetGuidance();
   cameraStart.disabled = false;
   cameraStart.hidden = false;
   cameraStart.textContent = "カメラを開始";
@@ -289,6 +324,49 @@ function lightingState(pixels) {
   return "ready";
 }
 
+function syncCompositionOptions() {
+  const choices = compositionPresets[genre];
+  compositionOptions.hidden = !choices;
+  if (choices) {
+    compositionIntent.replaceChildren(...Object.entries(choices).map(([value, preset]) =>
+      new Option(preset.label, value, false, value === intents[genre])));
+  }
+  objectPicker.hidden = genre !== "object" || cameraStop.hidden;
+  objectHelp.hidden = objectPicker.hidden;
+  syncCompositionTarget();
+}
+
+function syncCompositionTarget() {
+  const intent = compositionIntent.value;
+  const preset = compositionPresets[genre]?.[intent];
+  compositionTarget.hidden = !preset || cameraStop.hidden;
+  compositionTarget.dataset.guide = genre === "person" && intent === "full" ? "full" : "";
+  compositionTarget.classList.toggle("target-x", preset?.x !== undefined);
+  compositionTarget.classList.toggle("target-y", preset?.y !== undefined);
+  compositionTarget.style.setProperty("--target-x", `${(preset?.x ?? 0.5) * 100}%`);
+  compositionTarget.style.setProperty("--target-y", `${(preset?.y ?? 0.5) * 100}%`);
+}
+
+function setObjectPoint(point) {
+  const clamp = (value) => Math.max(0, Math.min(1, value));
+  objectPoint = point ? { x: clamp(point.x), y: clamp(point.y) } : null;
+  objectMarker.hidden = !point;
+  clearObjectMarker.hidden = !point;
+  if (!point) return;
+  objectMarker.style.left = `${objectPoint.x * 100}%`;
+  objectMarker.style.top = `${objectPoint.y * 100}%`;
+}
+
+function showLandscapeBoundary(candidate) {
+  if (candidate === null || lastBoundary === null || Math.abs(candidate - lastBoundary) > 0.035) {
+    boundaryFrames = 0;
+  }
+  lastBoundary = candidate;
+  boundaryFrames += 1;
+  landscapeLine.hidden = candidate === null || boundaryFrames < 2;
+  if (!landscapeLine.hidden) landscapeLine.style.top = `${candidate * 100}%`;
+}
+
 function checkFrame() {
   if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth || !video.videoHeight) {
     shutter.disabled = true;
@@ -305,39 +383,51 @@ function checkFrame() {
   }
 
   try {
-    lightContext.drawImage(video, ...frameCrop(), 0, 0, sampleWidth, sampleHeight);
+    const crop = frameCrop();
+    const cropKey = crop.map(Math.round).join(",");
+    if (currentCrop !== cropKey) {
+      currentCrop = cropKey;
+      detectedSubjects = [];
+      receivedAt = -Infinity;
+      setObjectPoint(null);
+      resetGuidance();
+    }
+    lightContext.drawImage(video, ...crop, 0, 0, sampleWidth, sampleHeight);
     const pixels = lightContext.getImageData(0, 0, sampleWidth, sampleHeight).data;
     const lighting = lightingState(pixels);
     const now = performance.now();
-    if (lighting !== "dark") queueDetection(now);
-    const mode = subjectMode.querySelector(":checked").value;
+    const canDetect = detectionEnabled.checked && lighting !== "dark" && !objectPoint;
+    const intent = compositionIntent.value;
+    const preset = compositionPresets[genre]?.[intent];
     let subject = null;
-    if (detectionEnabled.checked && lighting !== "dark") {
-      subject = selectDetectedSubject(mode, now);
-      if (!subject && mode === "auto" && (!detectorReady || detectedSubjects.length === 0)) {
+    if (genre === "landscape") {
+      showLandscapeBoundary(canDetect ? horizontalBoundary(pixels, sampleWidth, sampleHeight) : null);
+    } else if (canDetect) {
+      queueDetection(now, crop);
+      subject = selectDetectedSubject(now);
+      if (!subject && genre === "auto" && (!detectorReady || detectedSubjects.length === 0)) {
         subject = findSubject(pixels, sampleWidth, sampleHeight);
       }
     }
-    const framing = framingCue(subject);
-    const needsMovement = framing !== "uncertain" && framing !== "framed";
-    const cue = detectionEnabled.checked && (needsMovement || lighting === "ready") ? framing : lighting;
-    if (cue !== lastCue || !nearbySubject(subject, lastSubject)) {
+    const framing = objectPoint ? "marked" : genreFramingCue(subject, genre, intent, preset);
+    const needsMovement = !["uncertain", "framed", "guide", "marked"].includes(framing);
+    const cue = lighting !== "ready" && !needsMovement ? lighting
+      : !preset && !detectionEnabled.checked ? "ready" : framing;
+    const nearby = subject?.kind === lastSubject?.kind && nearbySubject(subject, lastSubject);
+    if (cue !== lastCue || !nearby) {
       lastCue = cue;
       consecutive = 0;
-      showSubject(null);
-      setAdvice(messages.checking);
     }
+    if (!nearby) showSubject(null);
+    const subjectDisappeared = !subject && lastSubject;
     lastSubject = subject;
     consecutive += 1;
-    if (consecutive >= 2) {
+    if (consecutive >= 2 || subjectDisappeared) {
       showSubject(subject);
-      setAdvice(messages[cue]);
+      setAdvice(cue === "guide" ? preset.guide : messages[cue]);
     }
   } catch {
-    lastCue = "";
-    lastSubject = null;
-    consecutive = 0;
-    showSubject(null);
+    resetGuidance();
     setAdvice(messages.ready);
   }
 }
@@ -349,7 +439,7 @@ function showSubject(subject) {
   subjectFrame.style.top = `${subject.top * 100}%`;
   subjectFrame.style.width = `${subject.width * 100}%`;
   subjectFrame.style.height = `${subject.height * 100}%`;
-  subjectFrame.dataset.label = { person: "人物", food: "料理", dish: "食器" }[subject.kind] ?? "";
+  subjectFrame.dataset.label = { person: "人物", food: "料理", dish: "食器", phone: "スマホ" }[subject.kind] ?? "";
 }
 
 async function startCamera() {
@@ -393,6 +483,8 @@ async function startCamera() {
     cameraStop.hidden = false;
     setLiveCamera(true);
     updateCaptureSize();
+    advice.after(subjectMode);
+    syncCompositionOptions();
     updateDetection();
     setAdvice("映像を確認しています。");
     checkFrame();
@@ -476,17 +568,50 @@ cameraView.addEventListener("keydown", (event) => {
 });
 detectionEnabled.addEventListener("change", () => {
   if (!cameraStop.hidden) {
+    resetGuidance();
     updateDetection();
     checkFrame();
   }
 });
 shutter.addEventListener("click", takePhoto);
-subjectMode.addEventListener("change", () => {
-  consecutive = 0;
-  lastCue = "";
-  showSubject(null);
-  setAdvice(messages.checking);
+subjectMode.addEventListener("change", ({ target }) => {
+  if (target === compositionIntent) {
+    intents[genre] = target.value;
+    syncCompositionTarget();
+  } else {
+    genre = target.value;
+    setObjectPoint(null);
+    syncCompositionOptions();
+    if (!cameraStop.hidden) updateDetection();
+  }
+  if (cameraStop.hidden) return;
+  resetGuidance();
+  setAdvice(compositionPresets[genre]?.[compositionIntent.value]?.guide ?? messages.checking);
   checkFrame();
+});
+objectPicker.addEventListener("click", (event) => {
+  const bounds = objectPicker.getBoundingClientRect();
+  setObjectPoint(event.detail === 0 ? { x: 0.5, y: 0.5 } : {
+    x: (event.clientX - bounds.left) / bounds.width,
+    y: (event.clientY - bounds.top) / bounds.height,
+  });
+  resetGuidance();
+  setAdvice(messages.marked);
+});
+objectPicker.addEventListener("keydown", (event) => {
+  const moves = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  if (event.key === "Delete") {
+    setObjectPoint(null);
+    return;
+  }
+  const move = moves[event.key];
+  if (!move || !objectPoint) return;
+  event.preventDefault();
+  setObjectPoint({ x: objectPoint.x + move[0] * 0.04, y: objectPoint.y + move[1] * 0.04 });
+});
+clearObjectMarker.addEventListener("click", () => {
+  setObjectPoint(null);
+  objectPicker.focus({ preventScroll: true });
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && !cameraView.hidden) stopCamera("カメラを停止しました。続けるには再開してください。");

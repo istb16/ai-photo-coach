@@ -2,7 +2,11 @@ import * as ort from "./vendor/onnxruntime/ort.wasm.min.mjs";
 
 const modelSize = 416;
 const strides = [8, 16, 32, 64];
-const targetClasses = new Set([0, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55]);
+const targetClasses = new Map([
+  [0, "person"], [45, "dish"],
+  ...Array.from({ length: 10 }, (_, index) => [46 + index, "food"]),
+  [67, "phone"],
+]);
 const sampleCount = modelSize * modelSize;
 const channels = new Float32Array(sampleCount * 3);
 
@@ -68,7 +72,9 @@ function decode(outputs, content) {
           id = label;
         }
       }
-      if (!targetClasses.has(id) || confidence < (id === 45 ? 0.42 : 0.36)) continue;
+      const kind = targetClasses.get(id);
+      const minimumConfidence = kind === "phone" ? 0.48 : kind === "dish" ? 0.42 : 0.36;
+      if (!kind || confidence < minimumConfidence) continue;
 
       const x = (point % grid) * stride + (stride - 1) / 2;
       const y = Math.floor(point / grid) * stride + (stride - 1) / 2;
@@ -80,7 +86,7 @@ function decode(outputs, content) {
       const width = right - left;
       const height = bottom - top;
       if (width < 0.045 || height < 0.045 || width * height < 0.006) continue;
-      hits.push({ left, top, width, height, confidence, kind: id === 0 ? "person" : id === 45 ? "dish" : "food" });
+      hits.push({ left, top, width, height, confidence, kind });
     }
   }
 

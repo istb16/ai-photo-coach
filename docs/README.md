@@ -16,6 +16,7 @@
 ## 検証資料
 
 - [無料配信と初回公開の確認](verification/free-release.md)
+- [ライブ構図ガイドの基準とChromiumでの検証](verification/live-composition.md)
 - [写真の通信と書き出しの自動検証](verification/photo-privacy.md)
 - [iPhone 15 Proで不具合を再現するための資料](verification/ai-photo-coach-iphone15pro-checklist.md)
 - [合成入力画像](verification/ai-photo-coach-iphone15pro-fixtures.zip)と[期待する書き出し画像](verification/ai-photo-coach-export-reference.zip)

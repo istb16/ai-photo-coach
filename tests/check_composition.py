@@ -116,6 +116,92 @@ def check_story_capture(page):
             assert high - low <= 4 and abs(low - source) <= 10, interior
 
 
+def check_genre_advice(page):
+    advice = page.locator("#camera-advice")
+    guides = page.locator("#composition-target")
+    shutter = page.get_by_role("button", name="撮影する")
+    choice = page.get_by_label("構図", exact=True)
+    overlay = page.locator("#subject-frame")
+
+    def candidates(*subjects):
+        page.evaluate("(subjects) => { window.testSubjects = subjects; }", subjects)
+
+    person = {"left": 0.37, "top": 0.02, "width": 0.25, "height": 0.78, "kind": "person", "confidence": 0.95}
+    plate = {"left": 0.24, "top": 0.01, "width": 0.52, "height": 0.58, "kind": "dish", "confidence": 0.85}
+    phone = {"left": 0.61, "top": 0.25, "width": 0.18, "height": 0.45, "kind": "phone", "confidence": 0.88}
+    candidates(person, phone)
+    select_format(page, "story")
+    page.get_by_role("button", name="カメラで撮る").click()
+    page.get_by_role("button", name="カメラを開始").click()
+    page.get_by_text("人物", exact=True).click()
+    expect(guides).to_have_attribute("data-guide", "full")
+    expect(advice).to_contain_text("枠の上下端")
+    candidates({**person, "top": 0.1, "height": 0.89})
+    expect(advice).to_contain_text("少し引いて")
+    candidates({**person, "top": 0.14, "height": 0.65})
+    expect(advice).to_contain_text("頭を中央の列")
+    choice.select_option("upper")
+    expect(advice).to_contain_text("目元を上の三分割線")
+    choice.select_option("gaze")
+    expect(advice).to_contain_text("視線の先に余白")
+    expect(shutter).to_be_enabled()
+
+    candidates(plate)
+    page.get_by_text("料理", exact=True).click()
+    expect(advice).to_contain_text("被写体が枠の端")
+    expect(overlay).to_have_attribute("data-label", "食器")
+    choice.select_option("detail")
+    expect(advice).to_contain_text("高さや断面")
+    candidates({**plate, "left": 0.41, "width": 0.18, "height": 0.18, "kind": "food"})
+    expect(advice).to_contain_text("もう少し近づいて")
+    expect(overlay).to_have_attribute("data-label", "料理")
+
+    candidates(phone)
+    page.get_by_text("モノ撮り", exact=True).click()
+    expect(advice).to_contain_text("カメラを少し右に")
+    expect(overlay).to_have_attribute("data-label", "スマホ")
+    choice.select_option("right")
+    expect(advice).to_contain_text("左に余白")
+    candidates(phone, {**phone, "left": 0.21})
+    expect(overlay).to_be_hidden()
+
+    page.locator("#detection-enabled").uncheck()
+    expect(page.locator("#subject-mode")).to_be_visible()
+    picker = page.get_by_role("button", name="モノ撮りの目印を置く")
+    marker = page.locator("#object-marker")
+    picker.tap(position={"x": 100, "y": 140})
+    expect(marker).to_be_visible()
+    expect(advice).to_contain_text("目印は画面上に固定")
+    page.get_by_role("button", name="目印を解除").click()
+    expect(marker).to_be_hidden()
+    picker.press("Enter")
+    expect(marker).to_be_visible()
+    before = marker.evaluate("(element) => element.style.left")
+    picker.press("ArrowRight")
+    assert marker.evaluate("(element) => element.style.left") != before
+    picker.press("Delete")
+    expect(marker).to_be_hidden()
+    shutter.click()
+    check_jpeg(download(page, "JPEGを保存"), (1080, 1920))
+
+    # The same camera input is wider than a story or post. Auto guidance and the
+    # manual marker both use the region that will be captured in each format.
+    for mode, ratio in [("story", 9 / 16), ("feed", 3 / 4), ("original", 4 / 3)]:
+        select_format(page, mode)
+        page.get_by_role("button", name="カメラで撮る").click()
+        page.get_by_role("button", name="カメラを開始").click()
+        expect(shutter).to_be_enabled()
+        _, _, width, height = page.evaluate("frameCrop()")
+        assert abs(width / height - ratio) < 0.005, (mode, width, height)
+        outer = page.locator("#camera-crop").bounding_box()
+        picker_area = picker.bounding_box()
+        assert abs(picker_area["width"] / picker_area["height"] - ratio) < 0.005, (mode, picker_area)
+        assert abs(picker_area["width"] - outer["width"]) < 1, (mode, picker_area, outer)
+        expect(marker).to_be_hidden()
+        page.get_by_role("button", name="カメラを停止").click()
+        page.get_by_role("button", name="写真を整える").click()
+
+
 def check_landscape_capture(browser, url):
     page = browser.new_page(viewport={"width": 844, "height": 390}, is_mobile=True, has_touch=True)
     page.add_init_script("""
@@ -126,10 +212,25 @@ def check_landscape_capture(browser, url):
             canvas.height = 1440;
             const ctx = canvas.getContext("2d");
             const draw = () => {
-                ctx.fillStyle = "#103030";
-                ctx.fillRect(0, 0, 1280, 1440);
-                ctx.fillStyle = "#a09140";
-                ctx.fillRect(1280, 0, 1280, 1440);
+                ctx.fillStyle = "#6688a0";
+                ctx.fillRect(0, 0, 2560, 1440);
+                ctx.fillStyle = "#54552f";
+                ctx.beginPath();
+                ctx.moveTo(0, 890);
+                if (window.scene === "slope") ctx.lineTo(2560, 400);
+                else if (window.scene === "ridge") {
+                    ctx.lineTo(640, 500);
+                    ctx.lineTo(1280, 800);
+                    ctx.lineTo(1920, 470);
+                    ctx.lineTo(2560, 800);
+                } else ctx.lineTo(2560, 890);
+                ctx.lineTo(2560, 1440);
+                ctx.lineTo(0, 1440);
+                ctx.fill();
+                if (!window.scene) {
+                    ctx.fillStyle = "#af4e2a";
+                    ctx.fillRect(2250, 920, 310, 520);
+                }
             };
             draw();
             const stream = canvas.captureStream(15);
@@ -143,8 +244,25 @@ def check_landscape_capture(browser, url):
     assert page.goto(url).ok
     page.get_by_role("button", name="カメラで撮る").click()
     select_format(page, "original")
-    page.locator("#detection-enabled").uncheck()
+    page.get_by_text("風景", exact=True).click()
+    worker_requests = []
+    page.on("request", lambda request: worker_requests.append(request.url)
+            if request.url.endswith("/detector-worker.js") else None)
     page.get_by_role("button", name="カメラを開始").click()
+    boundary = page.locator("#landscape-line")
+    expect(boundary).to_be_visible()
+    assert not worker_requests
+    expect(page.locator("#camera-advice")).to_contain_text("空を広く")
+    page.get_by_label("構図", exact=True).select_option("ground")
+    expect(page.locator("#camera-advice")).to_contain_text("地上を広く")
+    page.get_by_label("構図", exact=True).select_option("reflection")
+    expect(page.locator("#camera-advice")).to_contain_text("水面の境目")
+    for scene in ("slope", "ridge"):
+        page.evaluate("(scene) => { window.scene = scene; }", scene)
+        expect(boundary).to_be_hidden()
+        expect(page.locator("#camera-advice")).to_contain_text("水面の境目")
+    page.evaluate("window.scene = null")
+    expect(boundary).to_be_visible()
     expect(page.locator("#camera-capture-size")).to_have_text("2560 × 1440 px")
     expect(page.locator("#camera-view")).to_have_attribute("aria-modal", "true")
     assert page.evaluate("window.requestedVideoWidth") == 3840
@@ -153,8 +271,9 @@ def check_landscape_capture(browser, url):
     jpeg = download(page, "JPEGを保存")
     check_jpeg(jpeg, (2560, 1440))
     with Image.open(jpeg) as image:
-        assert image.getpixel((10, 10))[0] < 25
-        assert image.getpixel((2550, 1430))[0] > 150
+        assert abs(image.getpixel((10, 10))[0] - 102) < 10
+        assert abs(image.getpixel((2550, 1430))[0] - 175) < 10
+        assert abs(image.getpixel((1200, 720))[0] - 102) < 10
     select_format(page, "feed")
     check_jpeg(download(page, "JPEGを保存"), (1080, 1440))
     select_format(page, "original")
@@ -204,6 +323,7 @@ def main():
         check_live_advice(page)
         check_crop_advice(page)
         check_story_capture(page)
+        check_genre_advice(page)
         check_landscape_capture(browser, args.url)
         browser.close()
     print("Passed: full-screen camera, composition, clean story and full-resolution landscape capture.")
