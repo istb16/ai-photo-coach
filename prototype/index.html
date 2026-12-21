@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
   <meta name="theme-color" content="#f4f4ed">
-  <title>AI撮影コーチ – フィード画像を整える</title>
+  <title>AI撮影コーチ – 撮影・写真編集</title>
   <link rel="icon" href="favicon.png" type="image/png">
   <link rel="stylesheet" href="styles.css">
   <script src="export-zip.js" defer></script>
@@ -34,31 +34,43 @@
       <button type="button" id="edit-mode" aria-pressed="true" aria-controls="editor-view">写真を整える</button>
       <button type="button" id="camera-mode" aria-pressed="false" aria-controls="camera-view">カメラで撮る</button>
     </nav>
+    <fieldset id="output-modes" class="output-modes">
+      <legend>写真の用途</legend>
+      <div class="options">
+        <label><input type="radio" name="purpose" value="original"><span>通常の写真</span></label>
+        <label><input type="radio" name="purpose" value="instagram" checked><span>Instagram</span></label>
+      </div>
+      <div id="instagram-options" class="instagram-options">
+        <fieldset>
+          <legend>Instagramの形式</legend>
+          <div class="options">
+            <label><input type="radio" name="instagram-format" value="post" checked><span>投稿</span></label>
+            <label><input type="radio" name="instagram-format" value="story"><span>ストーリー</span></label>
+          </div>
+        </fieldset>
+        <fieldset id="post-photos">
+          <legend>投稿する枚数</legend>
+          <div class="options">
+            <label><input type="radio" name="post-size" value="feed" checked><span>1枚</span></label>
+            <label><input type="radio" name="post-size" value="carousel"><span>複数枚</span></label>
+          </div>
+        </fieldset>
+        <fieldset id="feed-formats">
+          <legend>写真の比率</legend>
+          <div class="options">
+            <label><input type="radio" name="feed-format" value="3x4" checked><span>3:4</span></label>
+            <label><input type="radio" name="feed-format" value="4x5"><span>4:5</span></label>
+            <label><input type="radio" name="feed-format" value="square"><span>1:1</span></label>
+            <label><input type="radio" name="feed-format" value="landscape"><span>横長</span></label>
+          </div>
+        </fieldset>
+      </div>
+    </fieldset>
     <section id="editor-view" aria-labelledby="editor-title">
       <div class="page-heading">
-        <h1 id="editor-title" tabindex="-1">フィード用に写真を整える</h1>
+        <h1 id="editor-title" tabindex="-1">Instagram投稿用に写真を整える</h1>
         <p id="editor-description">縦長の枠に残したいものを確認し、投稿用のJPEGを保存できます。</p>
       </div>
-
-      <fieldset id="output-modes" class="output-modes">
-        <legend>保存形式</legend>
-        <div class="options">
-          <label><input type="radio" name="output" value="feed" checked><span>フィード</span></label>
-          <label><input type="radio" name="output" value="story"><span>ストーリー</span></label>
-          <label><input type="radio" name="output" value="carousel"><span>カルーセル</span></label>
-          <label><input type="radio" name="output" value="original"><span>通常の写真</span></label>
-        </div>
-      </fieldset>
-
-      <fieldset id="feed-formats" class="output-modes">
-        <legend>フィードの比率</legend>
-        <div class="options">
-          <label><input type="radio" name="feed-format" value="3x4" checked><span>3:4</span></label>
-          <label><input type="radio" name="feed-format" value="4x5"><span>4:5</span></label>
-          <label><input type="radio" name="feed-format" value="square"><span>1:1</span></label>
-          <label><input type="radio" name="feed-format" value="landscape"><span>横長</span></label>
-        </div>
-      </fieldset>
 
       <div class="workspace">
         <section class="stage" aria-labelledby="preview-title">
@@ -152,8 +164,8 @@
       <div class="page-heading camera-heading">
         <h1 id="camera-title" tabindex="-1">撮影ガイド</h1>
         <p class="camera-intro">枠を見ながら、好きなタイミングで撮影できます。</p>
-        <button type="button" id="camera-original" class="secondary">通常の写真に切り替える</button>
         <div class="camera-toolbar">
+          <button type="button" id="camera-start">カメラを開始</button>
           <button type="button" id="camera-stop" class="secondary" hidden>カメラを停止</button>
           <label class="detection-option">
             <input type="checkbox" id="detection-enabled" aria-describedby="detection-download" checked>
@@ -171,7 +183,6 @@
           </div>
           <div id="camera-placeholder" class="camera-placeholder">
             <span class="camera-mark" aria-hidden="true"></span>
-            <button type="button" id="camera-start">カメラを開始</button>
           </div>
         </div>
         <section class="camera-controls" aria-label="撮影の操作">

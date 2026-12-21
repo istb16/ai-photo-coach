@@ -30,6 +30,15 @@ def load_photo(page, archive, name, mime_type="image/jpeg"):
     })
 
 
+def select_format(page, mode):
+    choices = page.locator("#output-modes")
+    choices.get_by_text("通常の写真" if mode == "original" else "Instagram", exact=True).click()
+    if mode != "original":
+        choices.get_by_text("ストーリー" if mode == "story" else "投稿", exact=True).click()
+    if mode in {"feed", "carousel"}:
+        choices.get_by_text("1枚" if mode == "feed" else "複数枚", exact=True).click()
+
+
 def download(page, label):
     button = page.get_by_role("button", name=label, exact=True)
     expect(button).to_be_enabled()
@@ -106,10 +115,10 @@ def check_privacy(browser, url):
         expect(page.locator("#compare-after")).to_be_visible()
         page.get_by_role("button", name="比較を終える").click()
         expect(page.locator("#compare-photos")).to_be_hidden()
-        page.get_by_text("ストーリー", exact=True).click()
+        select_format(page, "story")
         page.get_by_label("ひとこと（任意）").fill("AIPC-PRIVATE-STORY")
         check_jpeg(download(page, "JPEGを保存"), (1080, 1920))
-        page.get_by_text("カルーセル", exact=True).click()
+        select_format(page, "carousel")
         load_photo(page, archive, GPS_PHOTO)
         expect(page.locator("#carousel-count")).to_contain_text("2 / 4枚")
         page.get_by_role("button", name="ZIPを準備").click()
@@ -117,7 +126,7 @@ def check_privacy(browser, url):
             assert result.namelist() == ["01.jpg", "02.jpg"]
             for name in result.namelist():
                 check_jpeg(BytesIO(result.read(name)), (1080, 1440))
-        page.get_by_text("ストーリー", exact=True).click()
+        select_format(page, "story")
         assert len(requests) == initial_requests, [r.url for r in requests[initial_requests:]]
 
     page.get_by_role("button", name="カメラで撮る").click()

@@ -7,7 +7,7 @@ from zipfile import ZipFile
 from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
-from check_photo_privacy import FIXTURES, check_jpeg, download, load_photo
+from check_photo_privacy import FIXTURES, check_jpeg, download, load_photo, select_format
 
 
 def jpeg_size(source):
@@ -28,7 +28,6 @@ def comparison_pixels(image):
 
 
 def check_comparison_restart(page, fixtures):
-    modes = page.locator("#output-modes")
     before = page.locator("#compare-before")
     after = page.locator("#compare-after")
     comparison = page.locator("#compare-photos")
@@ -41,9 +40,9 @@ def check_comparison_restart(page, fixtures):
     assert first["pixels"] != second["pixels"]
     assert comparison_pixels(before) == first
 
-    modes.get_by_text("ストーリー", exact=True).click()
+    select_format(page, "story")
     expect(comparison).to_be_hidden()
-    modes.get_by_text("フィード", exact=True).click()
+    select_format(page, "feed")
     expect(after).to_be_visible()
     assert comparison_pixels(before) == first and comparison_pixels(after) == second
 
@@ -65,8 +64,19 @@ def check_outputs(browser, url):
     page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
     assert page.goto(url).ok
     formats = page.locator("#feed-formats")
-    modes = page.locator("#output-modes")
     slider = page.get_by_role("slider")
+
+    select_format(page, "original")
+    expect(page.locator("#instagram-options")).to_be_hidden()
+    select_format(page, "story")
+    expect(page.locator("#instagram-options")).to_be_visible()
+    expect(page.locator("#post-photos")).to_be_hidden()
+    expect(formats).to_be_hidden()
+    select_format(page, "carousel")
+    expect(page.locator("#post-photos")).to_be_visible()
+    expect(formats).to_be_hidden()
+    select_format(page, "feed")
+    expect(formats).to_be_visible()
 
     with ZipFile(FIXTURES) as fixtures:
         load_photo(page, fixtures, "01-crop-movable.jpg")
@@ -88,15 +98,15 @@ def check_outputs(browser, url):
         expect(page.locator("#compare-before")).to_be_visible()
 
         original = download(page, "JPEGを保存").read_bytes()
-        modes.get_by_text("ストーリー", exact=True).click()
+        select_format(page, "story")
         empty_story = download(page, "JPEGを保存").read_bytes()
         page.get_by_label("ひとこと（任意）").fill("Story caption")
         story = download(page, "JPEGを保存").read_bytes()
         assert story != empty_story and jpeg_size(BytesIO(story)) == (1080, 1920)
-        modes.get_by_text("フィード", exact=True).click()
+        select_format(page, "feed")
         assert download(page, "JPEGを保存").read_bytes() == original
 
-        modes.get_by_text("カルーセル", exact=True).click()
+        select_format(page, "carousel")
         first = download(page, "この写真を保存").read_bytes()
         load_photo(page, fixtures, "03-orientation-6.jpg")
         expect(page.locator("#source-size")).to_have_text("1200 × 1600 px")
@@ -110,7 +120,7 @@ def check_outputs(browser, url):
             assert archive.read("02.jpg") == first
             assert jpeg_size(BytesIO(second)) == (1080, 1440)
 
-        modes.get_by_text("フィード", exact=True).click()
+        select_format(page, "feed")
         check_comparison_restart(page, fixtures)
 
     page.close()
@@ -137,20 +147,19 @@ def check_corner_colors(source, output_size, oriented_size):
 def check_export_orientation(browser, url):
     page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
     assert page.goto(url).ok
-    modes = page.locator("#output-modes")
     with ZipFile(FIXTURES) as fixtures:
         for filename, source_size in (
             ("03-orientation-6.jpg", (1200, 1600)), ("04-orientation-2.jpg", (1600, 1200)),
         ):
-            modes.get_by_text("フィード", exact=True).click()
+            select_format(page, "feed")
             load_photo(page, fixtures, filename)
             expect(page.locator("#source-size")).to_have_text(f"{source_size[0]} × {source_size[1]} px")
             page.get_by_text("写真全体を残す", exact=True).click()
             check_corner_colors(download(page, "JPEGを保存"), (1080, 1440), source_size)
-            modes.get_by_text("ストーリー", exact=True).click()
+            select_format(page, "story")
             check_corner_colors(download(page, "JPEGを保存"), (1080, 1920), source_size)
 
-        modes.get_by_text("カルーセル", exact=True).click()
+        select_format(page, "carousel")
         load_photo(page, fixtures, "03-orientation-6.jpg")
         expect(page.locator("#source-size")).to_have_text("1200 × 1600 px")
         page.get_by_role("button", name="2枚目を前へ").click()
@@ -191,7 +200,7 @@ def check_image_input_recovery(browser, url):
                 pixel = image.getpixel(point)
                 assert max(abs(a - b) for a, b in zip(pixel, expected)) <= 5, (point, pixel)
 
-        page.locator("#output-modes").get_by_text("カルーセル", exact=True).click()
+        select_format(page, "carousel")
         load_photo(page, fixtures, "03-orientation-6.jpg")
         expect(page.locator("#carousel-count")).to_contain_text("2 / 4枚")
         prepare = page.get_by_role("button", name="ZIPを準備", exact=True)
