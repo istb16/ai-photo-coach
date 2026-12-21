@@ -23,7 +23,10 @@ const objectMarker = document.querySelector("#object-marker");
 const objectHelp = document.querySelector("#object-pick-help");
 const clearObjectMarker = document.querySelector("#clear-object-marker");
 const detectionEnabled = document.querySelector("#detection-enabled");
+const detectionOption = detectionEnabled.closest("label");
+const detectionDownload = document.querySelector("#detection-download");
 const detectionStatus = document.querySelector("#detection-status");
+const objectModelNote = detectionDownload.textContent;
 const cameraFrame = video.closest(".camera-frame");
 const cropGuide = document.querySelector("#camera-crop");
 const captureSize = document.querySelector("#camera-capture-size");
@@ -151,8 +154,10 @@ function resetGuidance() {
 }
 
 function updateDetection() {
-  detectionStatus.hidden = false;
-  if (!detectionEnabled.checked) {
+  detectionStatus.hidden = genre === "plush";
+  if (genre === "plush") {
+    closeDetector();
+  } else if (!detectionEnabled.checked) {
     closeDetector();
     detectionStatus.textContent = "自動検出はオフです。グリッドを見ながら撮影できます。";
   } else if (genre === "landscape") {
@@ -331,7 +336,11 @@ function syncCompositionOptions() {
     compositionIntent.replaceChildren(...Object.entries(choices).map(([value, preset]) =>
       new Option(preset.label, value, false, value === intents[genre])));
   }
-  objectPicker.hidden = genre !== "object" || cameraStop.hidden;
+  const plush = genre === "plush";
+  detectionOption.hidden = plush;
+  detectionDownload.textContent = plush ? "ぬい撮りではガイド線と手動の目印を使います。" : objectModelNote;
+  objectPicker.hidden = (genre !== "object" && !plush) || cameraStop.hidden;
+  objectPicker.setAttribute("aria-label", plush ? "ぬいの目印を置く" : "モノ撮りの目印を置く");
   objectHelp.hidden = objectPicker.hidden;
   syncCompositionTarget();
 }
@@ -396,7 +405,7 @@ function checkFrame() {
     const pixels = lightContext.getImageData(0, 0, sampleWidth, sampleHeight).data;
     const lighting = lightingState(pixels);
     const now = performance.now();
-    const canDetect = detectionEnabled.checked && lighting !== "dark" && !objectPoint;
+    const canDetect = genre !== "plush" && detectionEnabled.checked && lighting !== "dark" && !objectPoint;
     const intent = compositionIntent.value;
     const preset = compositionPresets[genre]?.[intent];
     let subject = null;
@@ -409,7 +418,7 @@ function checkFrame() {
         subject = findSubject(pixels, sampleWidth, sampleHeight);
       }
     }
-    const framing = objectPoint ? "marked" : genreFramingCue(subject, genre, intent, preset);
+    const framing = objectPoint && genre === "object" ? "marked" : genreFramingCue(subject, genre, intent, preset);
     const needsMovement = !["uncertain", "framed", "guide", "marked"].includes(framing);
     const cue = lighting !== "ready" && !needsMovement ? lighting
       : !preset && !detectionEnabled.checked ? "ready" : framing;
@@ -596,7 +605,7 @@ objectPicker.addEventListener("click", (event) => {
     y: (event.clientY - bounds.top) / bounds.height,
   });
   resetGuidance();
-  setAdvice(messages.marked);
+  if (genre === "object") setAdvice(messages.marked);
 });
 objectPicker.addEventListener("keydown", (event) => {
   const moves = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };

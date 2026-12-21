@@ -232,6 +232,60 @@ def check_genre_advice(page):
         page.get_by_role("button", name="写真を整える").click()
 
 
+def check_plush_guides(page):
+    select_format(page, "story")
+    page.get_by_role("button", name="カメラで撮る").click()
+    detection = page.get_by_role("checkbox", name="自動検出", exact=True)
+    detection.check()
+    page.evaluate("""() => {
+        window.plushScene = true;
+        window.testSubjects = [
+            {left: 0.1, top: 0.2, width: 0.2, height: 0.3, kind: "person", confidence: 0.95},
+        ];
+    }""")
+    starts = page.evaluate("window.detectorStarts")
+    plush = page.get_by_text("ぬい撮り", exact=True)
+    plush.click()
+    expect(detection).to_be_hidden()
+    page.get_by_role("button", name="カメラを開始").click()
+    advice = page.locator("#camera-advice")
+    choice = page.get_by_label("構図", exact=True)
+    target = page.locator("#composition-target")
+    overlay = page.locator("#subject-frame")
+    expect(advice).to_contain_text("ぬいの目の高さ")
+    expect(target).to_be_visible()
+    assert page.evaluate("window.detectorStarts") == starts
+    expect(overlay).to_be_hidden()
+
+    choice.select_option(label="場所も見せる")
+    expect(advice).to_contain_text("看板や景色")
+    assert target.evaluate("(element) => parseFloat(element.style.getPropertyValue('--target-y'))") > 66
+    assert not target.evaluate("(element) => element.classList.contains('target-x')")
+    picker = page.get_by_role("button", name="ぬいの目印を置く")
+    picker.tap(position={"x": 100, "y": 140})
+    expect(page.locator("#object-marker")).to_be_visible()
+    expect(advice).to_contain_text("看板や景色")
+
+    page.get_by_text("自動", exact=True).click()
+    expect(detection).to_be_checked()
+    expect(overlay).to_be_visible()
+    plush.click()
+    expect(overlay).to_be_hidden()
+    expect(page.locator("#object-marker")).to_be_hidden()
+    expect(choice).to_have_value("place")
+    expect(page.locator("#editor-view")).to_be_hidden()
+    page.get_by_role("button", name="撮影する").click()
+    jpeg = download(page, "JPEGを保存")
+    check_jpeg(jpeg, (1080, 1920))
+    with Image.open(jpeg) as image:
+        plush_pixel = image.getpixel((260, 1400))
+        sign_pixel = image.getpixel((800, 420))
+        guide_pixel = image.getpixel((540, 1280))
+        assert plush_pixel[0] > plush_pixel[1] + 60, plush_pixel
+        assert sign_pixel[2] > sign_pixel[0] + 45, sign_pixel
+        assert abs(guide_pixel[0] - 178) < 10 and abs(guide_pixel[1] - 193) < 10, guide_pixel
+
+
 def check_landscape_capture(browser, url):
     page = browser.new_page(viewport={"width": 844, "height": 390}, is_mobile=True, has_touch=True)
     page.add_init_script("""
@@ -322,6 +376,7 @@ def main():
         page.add_init_script("""
             window.darkFrame = false;
             window.testSubjects = [];
+            window.detectorStarts = 0;
             navigator.mediaDevices.getUserMedia = async () => {
                 const canvas = document.createElement("canvas");
                 canvas.width = 800;
@@ -333,6 +388,12 @@ def main():
                     if (window.clippedFrame) {
                         ctx.fillStyle = "#ad3925";
                         ctx.fillRect(90, 120, 220, 360);
+                    }
+                    if (window.plushScene) {
+                        ctx.fillStyle = "#ad3925";
+                        ctx.fillRect(295, 340, 90, 145);
+                        ctx.fillStyle = "#305094";
+                        ctx.fillRect(430, 100, 100, 150);
                     }
                 };
                 draw();
@@ -346,6 +407,7 @@ def main():
             // The app still runs the real guidance logic. Only detector results are simulated.
             window.Worker = class extends EventTarget {
                 postMessage({type}) {
+                    if (type === "init") window.detectorStarts += 1;
                     const data = type === "init" ? {type: "ready"}
                         : {type: "result", subjects: window.testSubjects};
                     queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", {data})));
@@ -359,6 +421,7 @@ def main():
         check_crop_advice(page)
         check_story_capture(page)
         check_genre_advice(page)
+        check_plush_guides(page)
         check_landscape_capture(browser, args.url)
         browser.close()
     print("Passed: full-screen camera, composition, deliberate framing, clean story and full-resolution landscape capture.")
