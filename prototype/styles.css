@@ -414,6 +414,7 @@ body:has(.camera-live) { overflow: hidden; }
 .camera-live .subject-mode { margin: 5px 0; }
 .camera-live .subject-mode legend { color: #e4eee8; }
 .camera-live .subject-mode .options { justify-content: center; }
+.camera-live .subject-mode .options span { padding-inline: 9px; }
 .camera-live .composition-options { justify-content: center; }
 .camera-live #object-pick-help { margin: 4px 0; }
 .camera-live .subject-mode .options label:not(:has(:checked)) span { color: #24322d; }
