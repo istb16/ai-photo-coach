@@ -1,12 +1,43 @@
-"""Run the real detector worker on synthetic frames without camera permission."""
+"""Run the real detector worker offline without camera permission."""
 import argparse
+import base64
 import os
+from pathlib import Path
 from urllib.parse import urlsplit
 
+from PIL import Image
 from playwright.sync_api import sync_playwright
 
 
-def verify_runtime(browser, url):
+def verify_photo_detection(page):
+    fixtures = Path(__file__).with_name("fixtures") / "composition"
+    expected = {
+        "full-body.jpg": "person",
+        "pizza.jpg": "food",
+        "smartphone.jpg": "phone",
+        "phone-and-laptop.jpg": "phone",
+        "partial-phone.jpg": None,
+    }
+    for name, target in expected.items():
+        with Image.open(fixtures / name) as source:
+            photo = source.convert("RGBA")
+        x, y = (416 - photo.width) // 2, (416 - photo.height) // 2
+        frame = Image.new("RGBA", (416, 416), (0, 0, 0, 255))
+        frame.paste(photo, (x, y))
+        result = page.evaluate("""({data, content}) => {
+            const {buffer} = Uint8ClampedArray.from(atob(data), ch => ch.charCodeAt(0));
+            return window.sendDetectorFixture({type: "frame", buffer, content}, [buffer]);
+        }""", {
+            "data": base64.b64encode(frame.tobytes()).decode("ascii"),
+            "content": {"x": x, "y": y, "width": photo.width, "height": photo.height},
+        })
+        assert result["type"] == "result", (name, result)
+        matches = [subject for subject in result["subjects"] if subject["kind"] == (target or "phone")]
+        assert bool(matches) == bool(target), (name, target, result)
+        assert all(0 <= s["left"] < s["left"] + s["width"] <= 1 for s in matches), (name, matches)
+
+
+def verify_runtime(browser, url, check_photos):
     context = browser.new_context()
     requests = []
 
@@ -48,6 +79,8 @@ def verify_runtime(browser, url):
         }""", fill)
         assert result["type"] == "result" and isinstance(result.get("subjects"), list), result
 
+    if check_photos:
+        verify_photo_detection(page)
     assert len(requests) == requests_before_offline, requests[requests_before_offline:]
     assert all(urlsplit(request).netloc == urlsplit(url).netloc for request in requests), requests
     page.evaluate("window.detectorFixture.terminate()")
@@ -63,6 +96,6 @@ if __name__ == "__main__":
         engine = getattr(playwright, args.browser)
         executable = os.environ.get("CHROMIUM_PATH") if args.browser == "chromium" else None
         browser = engine.launch(executable_path=executable)
-        verify_runtime(browser, args.url)
+        verify_runtime(browser, args.url, args.browser == "chromium")
         browser.close()
-    print(f"{args.browser}: real detector initialization and two offline inferences passed.")
+    print(f"{args.browser}: real detector initialization and offline inference passed.")

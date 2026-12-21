@@ -31,5 +31,6 @@ jobs:
           for check in tests/check_*.py; do
             python3 "$check"
           done
+          python3 tests/verify_detector_runtime.py --browser chromium
           python3 tests/check_instagram_outputs.py --browser webkit
           python3 tests/verify_detector_runtime.py

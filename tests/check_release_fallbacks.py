@@ -38,7 +38,7 @@ def check_fallbacks(browser, url):
     detection.uncheck()
     page.get_by_role("button", name="カメラを開始").click()
     expect(page.locator("#detection-status")).to_contain_text("自動検出はオフ")
-    expect(page.locator("#subject-mode")).to_be_hidden()
+    expect(page.locator("#subject-mode")).to_be_visible()
     capture_and_edit(page)
     assert not worker_requests
 

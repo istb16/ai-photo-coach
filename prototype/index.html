@@ -172,14 +172,34 @@
             自動検出
           </label>
         </div>
-        <p id="detection-download" class="camera-note">人物や一部の料理を検出します。初回に配信元から約14 MBを取得し、映像は端末内で処理します。</p>
+        <p id="detection-download" class="camera-note">人物・一部の料理・スマホを検出します。初回に配信元から約14 MBを取得し、映像は端末内で処理します。</p>
+      </div>
+      <div id="camera-setup">
+        <fieldset id="subject-mode" class="subject-mode">
+          <legend>案内する被写体</legend>
+          <div class="options">
+            <label><input type="radio" name="subject" value="auto" checked><span>自動</span></label>
+            <label><input type="radio" name="subject" value="person"><span>人物</span></label>
+            <label><input type="radio" name="subject" value="food"><span>料理</span></label>
+            <label><input type="radio" name="subject" value="object"><span>モノ撮り</span></label>
+            <label><input type="radio" name="subject" value="landscape"><span>風景</span></label>
+          </div>
+          <div class="composition-options" id="composition-options" hidden>
+            <label for="composition-intent">構図</label>
+            <select id="composition-intent"></select>
+          </div>
+        </fieldset>
       </div>
       <div class="camera-layout">
         <div class="camera-frame">
           <video id="camera-video" autoplay muted playsinline aria-label="撮影する範囲"></video>
-          <div id="camera-crop" class="camera-crop" aria-hidden="true">
-            <div id="camera-grid" class="camera-grid" hidden></div>
-            <div id="subject-frame" class="subject-frame" hidden></div>
+          <div id="camera-crop" class="camera-crop">
+            <div id="camera-grid" class="camera-grid" aria-hidden="true" hidden></div>
+            <div id="composition-target" class="composition-target" aria-hidden="true" hidden></div>
+            <div id="landscape-line" class="landscape-line" aria-hidden="true" hidden></div>
+            <div id="subject-frame" class="subject-frame" aria-hidden="true" hidden></div>
+            <div id="object-marker" class="object-marker" aria-hidden="true" hidden></div>
+            <button type="button" id="object-picker" aria-label="モノ撮りの目印を置く" aria-describedby="object-pick-help" hidden></button>
           </div>
           <div id="camera-placeholder" class="camera-placeholder">
             <span class="camera-mark" aria-hidden="true"></span>
@@ -187,14 +207,8 @@
         </div>
         <section class="camera-controls" aria-label="撮影の操作">
           <p id="camera-advice" class="camera-advice" role="status" aria-live="polite"></p>
-          <fieldset id="subject-mode" class="subject-mode" hidden>
-            <legend>案内する被写体</legend>
-            <div class="options">
-              <label><input type="radio" name="subject" value="auto" checked><span>自動</span></label>
-              <label><input type="radio" name="subject" value="person"><span>人物</span></label>
-              <label><input type="radio" name="subject" value="food"><span>料理</span></label>
-            </div>
-          </fieldset>
+          <p id="object-pick-help" class="camera-note" hidden>映像をタップして目印を置けます。キーボードではEnterで置き、矢印キーで移動、Deleteで解除できます。</p>
+          <button type="button" id="clear-object-marker" class="secondary" hidden>目印を解除</button>
           <p id="detection-status" class="camera-note" role="status" hidden></p>
           <p class="camera-note camera-explanation">ブラウザの映像から静止画を作ります。撮影した画像は、保存する前に確認できます。</p>
           <div class="camera-actions">
