@@ -33,12 +33,16 @@ def check_live_advice(page):
     full = page.locator(".camera-frame").bounding_box()
     assert full["width"] >= 389 and full["height"] >= 843, full
 
+    # Moving the camera right brings the subject left toward the center, and vice versa.
+    centered = {**right, "left": 0.375}
+    candidates(centered)
+    expect(advice).to_contain_text("中央付近")
     candidates(left)
     expect(advice).to_contain_text("カメラを少し左に")
+    candidates(centered)
+    expect(advice).to_contain_text("中央付近")
     candidates({**right, "left": 0.41, "top": 0.4, "width": 0.18, "height": 0.2})
     expect(advice).to_contain_text("もう少し近づいて")
-    candidates({**right, "left": 0.375})
-    expect(advice).to_contain_text("中央付近")
 
     candidates(left, {**right, "kind": "food"})
     expect(advice).to_contain_text("主役の候補を絞れません")
@@ -53,7 +57,33 @@ def check_live_advice(page):
     expect(overlay).to_be_hidden()
     shutter.click()
     expect(page.locator("#editor-view")).to_be_visible()
-    check_jpeg(download(page, "JPEGを保存"), (1080, 1440))
+    jpeg = download(page, "JPEGを保存")
+    check_jpeg(jpeg, (1080, 1440))
+    with Image.open(jpeg) as image:
+        low, high = image.convert("L").getextrema()
+        assert 8 <= low <= high <= 24, (low, high)
+
+
+def check_deliberate_crop(page):
+    page.evaluate("""() => {
+        window.darkFrame = false;
+        window.clippedFrame = true;
+        window.testSubjects = [
+            {left: 0, top: 0.2, width: 0.3, height: 0.6, kind: "dish", confidence: 0.9},
+        ];
+    }""")
+    page.get_by_role("button", name="カメラで撮る").click()
+    page.get_by_role("button", name="カメラを開始").click()
+    expect(page.locator("#camera-advice")).to_contain_text("被写体が枠の端")
+    expect(page.locator("#editor-view")).to_be_hidden()
+    page.get_by_role("button", name="撮影する").click()
+    jpeg = download(page, "JPEGを保存")
+    check_jpeg(jpeg, (1080, 1440))
+    with Image.open(jpeg) as image:
+        clipped = image.getpixel((0, image.height // 2))
+        background = image.getpixel((image.width - 1, image.height // 2))
+        assert clipped[0] > clipped[1] + 60 and abs(background[0] - background[1]) < 25, (clipped, background)
+    page.evaluate("window.clippedFrame = false")
 
 
 def check_crop_advice(page):
@@ -300,6 +330,10 @@ def main():
                 const draw = () => {
                     ctx.fillStyle = window.darkFrame ? "#101010" : "#b2c1b5";
                     ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    if (window.clippedFrame) {
+                        ctx.fillStyle = "#ad3925";
+                        ctx.fillRect(90, 120, 220, 360);
+                    }
                 };
                 draw();
                 const stream = canvas.captureStream(30);
@@ -321,12 +355,13 @@ def main():
         """)
         assert page.goto(args.url).ok
         check_live_advice(page)
+        check_deliberate_crop(page)
         check_crop_advice(page)
         check_story_capture(page)
         check_genre_advice(page)
         check_landscape_capture(browser, args.url)
         browser.close()
-    print("Passed: full-screen camera, composition, clean story and full-resolution landscape capture.")
+    print("Passed: full-screen camera, composition, deliberate framing, clean story and full-resolution landscape capture.")
 
 
 if __name__ == "__main__":
