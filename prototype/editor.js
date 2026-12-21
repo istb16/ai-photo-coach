@@ -14,6 +14,8 @@ const position = document.querySelector("#position");
 const positionLabel = document.querySelector("#position-label");
 const positionHint = document.querySelector("#position-hint");
 const modes = document.querySelector("#output-modes");
+const instagramOptions = document.querySelector("#instagram-options");
+const postPhotos = document.querySelector("#post-photos");
 const feedFormats = document.querySelector("#feed-formats");
 const storyOptions = document.querySelector("#story-options");
 const storyTitle = document.querySelector("#story-title");
@@ -29,9 +31,9 @@ const maxPhotos = 4;
 const example = { url: "sample.jpg" };
 const secondExample = { url: "sample-second.jpg" };
 const presets = {
-  feed: { title: "フィード用に写真を整える", description: "投稿枠に残したいものを確認し、投稿用のJPEGを保存できます。" },
+  feed: { title: "Instagram投稿用に写真を整える", description: "投稿枠に残したいものを確認し、投稿用のJPEGを保存できます。" },
   story: { width: 1080, height: 1920, ratio: "9:16", title: "ストーリー用に写真を整える", description: "縦長の画面で写真の見せ方を選び、必要なら短い文字を添えられます。" },
-  carousel: { width: 1080, height: 1440, ratio: "3:4", title: "カルーセル用に写真を整える", description: "一枚目を選び、写真ごとに枠を調整して順番どおりに保存できます。" },
+  carousel: { width: 1080, height: 1440, ratio: "3:4", title: "Instagramの複数枚投稿を整える", description: "写真ごとに枠を調整し、スワイプして見せたい順番に並べて保存できます。" },
   original: { width: 4, height: 3, ratio: "元の比率", title: "通常の写真を保存する", description: "写真全体を元の比率で保存します。横向きで撮ると横長にできます。" },
 };
 const feedLayouts = {
@@ -144,6 +146,8 @@ function updateModeUI() {
   const layout = selectedLayout();
   document.querySelector("#editor-title").textContent = presets[mode].title;
   document.querySelector("#editor-description").textContent = presets[mode].description;
+  instagramOptions.hidden = mode === "original";
+  postPhotos.hidden = mode !== "feed" && mode !== "carousel";
   feedFormats.hidden = mode !== "feed";
   previewFrame.style.aspectRatio = String(selectedOutputRatio());
   document.querySelector("#preview-ratio").textContent = layout.ratio;
@@ -280,7 +284,7 @@ function addCarousel(sources, message = "") {
     preparedZip = null;
   }
   refreshCarousel();
-  const limited = added.length < sources.length ? `カルーセルに選べる写真は${maxPhotos}枚までです。` : "";
+  const limited = added.length < sources.length ? `複数枚投稿に選べる写真は${maxPhotos}枚までです。` : "";
   return loadActive(limited || message);
 }
 
@@ -494,9 +498,16 @@ input.addEventListener("change", () => {
   if (mode === "carousel") addCarousel(files.map((file) => ({ file })));
   else selectPhoto(files[0]);
 });
-modes.addEventListener("change", (event) => switchOutput(event.target.value));
-feedFormats.addEventListener("change", (event) => {
-  feedFormat = event.target.value;
+modes.addEventListener("change", ({ target }) => {
+  if (target.name !== "feed-format") {
+    const purpose = modes.querySelector('[name="purpose"]:checked').value;
+    const instagramFormat = modes.querySelector('[name="instagram-format"]:checked').value;
+    const postSize = modes.querySelector('[name="post-size"]:checked').value;
+    const instagramOutput = instagramFormat === "story" ? "story" : postSize;
+    switchOutput(purpose === "original" ? "original" : instagramOutput);
+    return;
+  }
+  feedFormat = target.value;
   updateModeUI();
   if (photo?.image.naturalWidth && !framing.disabled) {
     showStatus("");

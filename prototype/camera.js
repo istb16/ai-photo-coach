@@ -18,10 +18,9 @@ const detectionStatus = document.querySelector("#detection-status");
 const cameraFrame = video.closest(".camera-frame");
 const cropGuide = document.querySelector("#camera-crop");
 const captureSize = document.querySelector("#camera-capture-size");
-const originalCamera = document.querySelector("#camera-original");
 const cameraIntro = cameraView.querySelector(".camera-intro");
 const mobileCamera = matchMedia("(max-width: 730px), (pointer: coarse) and (max-height: 560px)");
-const cameraBackground = [document.querySelector(".site-header"), editMode.closest("nav")];
+const cameraBackground = [document.querySelector(".site-header"), editMode.closest("nav"), modes];
 const detectionFrame = document.createElement("canvas");
 const detectorSize = 416;
 detectionFrame.width = detectorSize;
@@ -192,8 +191,9 @@ function stopCamera(message = messages.idle) {
   lastSubject = null;
   consecutive = 0;
   cameraStart.disabled = false;
+  cameraStart.hidden = false;
   cameraStart.textContent = "カメラを開始";
-  originalCamera.hidden = mode === "original";
+  modes.disabled = exporting;
   cameraStop.hidden = true;
   captureSize.hidden = true;
   setLiveCamera(false);
@@ -224,20 +224,23 @@ function setCameraRatio(ratio) {
   cameraView.style.setProperty("--capture-ratio", String(ratio));
 }
 
+function syncCameraFormat() {
+  cameraView.classList.toggle("original-camera", mode === "original");
+  cameraView.classList.toggle("story-camera", mode === "story");
+  cameraIntro.textContent = mode === "original"
+    ? "通常の写真は映像全体を保存します。横長で撮るには、端末を横に構えてください。"
+    : "枠を見ながら、好きなタイミングで撮影できます。";
+  setCameraRatio(mode === "original" ? 4 / 3 : selectedOutputRatio());
+  video.setAttribute("aria-label", mode === "original" ? "映像全体を撮影する範囲" : `${selectedLayout().ratio}で撮影する範囲`);
+}
+
 function showCamera(open) {
   editorView.hidden = open;
   cameraView.hidden = !open;
   editMode.setAttribute("aria-pressed", String(!open));
   cameraMode.setAttribute("aria-pressed", String(open));
   if (open) {
-    cameraView.classList.toggle("original-camera", mode === "original");
-    cameraView.classList.toggle("story-camera", mode === "story");
-    originalCamera.hidden = mode === "original";
-    cameraIntro.textContent = mode === "original"
-      ? "通常の写真は映像全体を保存します。横長で撮るには、端末を横に構えてください。"
-      : "枠を見ながら、好きなタイミングで撮影できます。";
-    setCameraRatio(mode === "original" ? 4 / 3 : selectedOutputRatio());
-    video.setAttribute("aria-label", mode === "original" ? "映像全体を撮影する範囲" : `${selectedLayout().ratio}で撮影する範囲`);
+    syncCameraFormat();
   } else {
     stopCamera();
   }
@@ -357,6 +360,7 @@ async function startCamera() {
 
   const session = ++cameraSession;
   cameraStart.disabled = true;
+  modes.disabled = true;
   cameraStart.textContent = "カメラに接続中";
   setAdvice("カメラへのアクセスを許可してください。");
 
@@ -385,7 +389,7 @@ async function startCamera() {
     if (session !== cameraSession) return;
 
     placeholder.hidden = true;
-    originalCamera.hidden = true;
+    cameraStart.hidden = true;
     cameraStop.hidden = false;
     setLiveCamera(true);
     updateCaptureSize();
@@ -457,11 +461,8 @@ cameraStop.addEventListener("click", () => {
   stopCamera("カメラを停止しました。");
   cameraStart.focus();
 });
-originalCamera.addEventListener("click", () => {
-  modes.querySelector('[value="original"]').checked = true;
-  switchOutput("original");
-  showCamera(true);
-  cameraStart.focus();
+modes.addEventListener("change", () => {
+  if (!cameraView.hidden && cameraStop.hidden) syncCameraFormat();
 });
 video.addEventListener("resize", updateCaptureSize);
 window.addEventListener("resize", updateCaptureSize);

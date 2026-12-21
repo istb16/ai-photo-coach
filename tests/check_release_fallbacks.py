@@ -5,7 +5,7 @@ from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
 
-from check_photo_privacy import FIXTURES, check_jpeg, download, load_photo
+from check_photo_privacy import FIXTURES, check_jpeg, download, load_photo, select_format
 
 
 def start_camera(page):
@@ -120,7 +120,7 @@ def check_camera_recovery(browser, url):
     assert video.evaluate("video => video.srcObject === null")
     assert download(page, "JPEGを保存").read_bytes() == jpeg
 
-    page.locator("#output-modes").get_by_text("ストーリー", exact=True).click()
+    select_format(page, "story")
     page.evaluate('window.cameraPermission = "granted"')
     start_camera(page)
     page.get_by_role("button", name="カメラを停止").click()

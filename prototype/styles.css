@@ -233,8 +233,6 @@ legend, .position-controls label { font-size: 14px; font-weight: 700; }
 }
 .camera-placeholder .camera-mark, .camera-placeholder .camera-mark::after { border-color: #d4e5da; }
 .camera-placeholder .camera-mark { transform: scale(1.7); }
-.camera-placeholder button { color: #1c4236; background: #f1f5ee; border-color: #f1f5ee; }
-.camera-placeholder button:hover:not(:disabled) { background: #d8e6dc; color: #152f25; }
 .camera-grid {
   pointer-events: none;
   background:
@@ -249,8 +247,7 @@ legend, .position-controls label { font-size: 14px; font-weight: 700; }
 }
 .camera-advice { min-height: 3em; font-weight: 670; font-size: 14px; }
 .camera-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 9px 0; }
-.camera-toolbar { display: flex; align-items: center; gap: 14px; }
-#camera-original { margin-block-start: 8px; }
+.camera-toolbar { display: flex; align-items: center; gap: 14px; margin-block-start: 8px; }
 .camera-note { color: var(--muted); font-size: 12px; }
 .detection-option {
   display: inline-flex;
@@ -321,12 +318,11 @@ body:has(.camera-live) { overflow: hidden; }
   padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
   background: linear-gradient(#0b1712ed, #0b171200);
 }
-.camera-live .camera-toolbar { justify-content: space-between; }
+.camera-live .camera-toolbar { justify-content: space-between; margin-block-start: 0; }
 .camera-live #camera-stop { color: white; background: #0b1712c9; border-color: #ffffff80; }
 .camera-live #camera-stop:hover { background: #0b1712; }
 .camera-live .camera-heading h1,
 .camera-live .camera-intro,
-.camera-live #camera-original,
 .camera-live #detection-download,
 .camera-live .camera-explanation { display: none; }
 .camera-live .camera-controls {
@@ -378,6 +374,19 @@ body:has(.camera-live) { overflow: hidden; }
   margin: 0 0 16px;
 }
 .output-modes .options span { padding-inline: 15px; }
+.instagram-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 18px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.instagram-options fieldset { margin: 0; }
+.instagram-options .options { margin-top: 4px; }
+.instagram-options .options span { padding-inline: 11px; }
 .preview-frame.is-story, .story-camera .camera-frame { aspect-ratio: 9 / 16; }
 .preview-frame.is-story { width: min(100%, 255px); }
 .story-camera:not(.camera-live) .camera-frame { max-width: 282px; }

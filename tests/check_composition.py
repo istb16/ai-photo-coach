@@ -6,7 +6,7 @@ from zipfile import ZipFile
 from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
-from check_photo_privacy import FIXTURES, check_jpeg, download, load_photo
+from check_photo_privacy import FIXTURES, check_jpeg, download, load_photo, select_format
 
 
 def check_live_advice(page):
@@ -100,8 +100,7 @@ def check_crop_advice(page):
 
 
 def check_story_capture(page):
-    modes = page.locator("#output-modes")
-    modes.get_by_text("ストーリー", exact=True).click()
+    select_format(page, "story")
     page.evaluate("window.darkFrame = false")
     page.get_by_role("button", name="カメラで撮る").click()
     page.get_by_role("button", name="カメラを開始").click()
@@ -143,7 +142,7 @@ def check_landscape_capture(browser, url):
     """)
     assert page.goto(url).ok
     page.get_by_role("button", name="カメラで撮る").click()
-    page.get_by_role("button", name="通常の写真に切り替える").click()
+    select_format(page, "original")
     page.locator("#detection-enabled").uncheck()
     page.get_by_role("button", name="カメラを開始").click()
     expect(page.locator("#camera-capture-size")).to_have_text("2560 × 1440 px")
@@ -156,10 +155,9 @@ def check_landscape_capture(browser, url):
     with Image.open(jpeg) as image:
         assert image.getpixel((10, 10))[0] < 25
         assert image.getpixel((2550, 1430))[0] > 150
-    modes = page.locator("#output-modes")
-    modes.get_by_text("フィード", exact=True).click()
+    select_format(page, "feed")
     check_jpeg(download(page, "JPEGを保存"), (1080, 1440))
-    modes.get_by_text("通常の写真", exact=True).click()
+    select_format(page, "original")
     restored = download(page, "JPEGを保存")
     assert restored.read_bytes() == jpeg.read_bytes()
     page.close()
