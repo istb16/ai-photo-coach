@@ -32,6 +32,7 @@ const presets = {
   feed: { title: "フィード用に写真を整える", description: "投稿枠に残したいものを確認し、投稿用のJPEGを保存できます。" },
   story: { width: 1080, height: 1920, ratio: "9:16", title: "ストーリー用に写真を整える", description: "縦長の画面で写真の見せ方を選び、必要なら短い文字を添えられます。" },
   carousel: { width: 1080, height: 1440, ratio: "3:4", title: "カルーセル用に写真を整える", description: "一枚目を選び、写真ごとに枠を調整して順番どおりに保存できます。" },
+  original: { width: 4, height: 3, ratio: "元の比率", title: "通常の写真を保存する", description: "写真全体を元の比率で保存します。横向きで撮ると横長にできます。" },
 };
 const feedLayouts = {
   "3x4": { width: 1080, height: 1440, ratio: "3:4" },
@@ -49,6 +50,7 @@ let singleSource = null;
 let feedFormat = "3x4";
 const feedSettings = new Map();
 let storySettings = { ...defaultFraming("contain"), title: "" };
+const originalSettings = defaultFraming("contain");
 let carouselStarted = false;
 let selectedEntry = null;
 const entries = [];
@@ -69,6 +71,7 @@ function showStatus(message, error = false) {
 function settings() {
   if (mode === "carousel") return selectedEntry;
   if (mode === "story") return storySettings;
+  if (mode === "original") return originalSettings;
   if (!feedSettings.has(feedFormat)) feedSettings.set(feedFormat, defaultFraming("cover"));
   return feedSettings.get(feedFormat);
 }
@@ -77,8 +80,18 @@ function activeSource() {
   return mode === "carousel" ? selectedEntry?.source : singleSource;
 }
 
+function originalDimensions(width, height) {
+  // Bound the canvas allocation on mobile WebKit while keeping supported camera frames intact.
+  const scale = Math.min(1, 4096 / Math.max(width, height));
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
 function selectedLayout() {
-  return mode === "feed" ? feedLayouts[feedFormat] : presets[mode];
+  if (mode === "feed") return feedLayouts[feedFormat];
+  if (mode !== "original" || !photo?.image.naturalWidth) return presets[mode];
+
+  const { naturalWidth: width, naturalHeight: height } = photo.image;
+  return { ...originalDimensions(width, height), ratio: "元の比率" };
 }
 
 function selectedOutputRatio() {
@@ -134,7 +147,10 @@ function updateModeUI() {
   feedFormats.hidden = mode !== "feed";
   previewFrame.style.aspectRatio = String(selectedOutputRatio());
   document.querySelector("#preview-ratio").textContent = layout.ratio;
-  document.querySelector("#output-size").textContent = `JPEG · ${layout.width} × ${layout.height} px`;
+  document.querySelector("#output-size").textContent = mode === "original"
+    ? "JPEG · 寸法は写真を選んで確認"
+    : `JPEG · ${layout.width} × ${layout.height} px`;
+  framing.hidden = mode === "original";
   previewFrame.classList.toggle("is-story", mode === "story");
   storyOptions.hidden = mode !== "story";
   storyTitle.value = storySettings.title;
@@ -219,6 +235,7 @@ async function loadActive(message = "") {
   canvas.hidden = true;
   emptyPreview.hidden = false;
   sourceSize.hidden = true;
+  if (mode === "original") document.querySelector("#output-size").textContent = "JPEG · 寸法は写真を選んで確認";
   photoCoach.refresh();
 
   const source = activeSource();
@@ -267,12 +284,12 @@ function addCarousel(sources, message = "") {
   return loadActive(limited || message);
 }
 
-function selectPhoto(file, message = "") {
+function selectPhoto(file, message = "", cameraJPEG = false) {
   if (mode === "carousel") {
     const sources = file ? [{ file }] : entries.length ? [secondExample] : [example, secondExample];
     return addCarousel(sources, message);
   }
-  singleSource = file ? { file } : example;
+  singleSource = file ? { file, cameraJPEG } : example;
   feedSettings.clear();
   storySettings = { ...defaultFraming("contain"), title: "" };
   storyTitle.value = "";
@@ -333,7 +350,7 @@ function drawOutput(drawing, target, image, layout, config) {
   }
 }
 
-function encode(target) {
+function encode(target, quality = 0.92) {
   return new Promise((resolve, reject) => {
     target.toBlob((blob) => {
       if (!blob || blob.type !== "image/jpeg") {
@@ -341,7 +358,7 @@ function encode(target) {
       } else {
         resolve(blob);
       }
-    }, "image/jpeg", 0.92);
+    }, "image/jpeg", quality);
   });
 }
 
@@ -355,6 +372,14 @@ function render() {
   const ratio = layout.width / layout.height;
   const sourceRatio = image.naturalWidth / image.naturalHeight;
   const wider = sourceRatio > ratio;
+  const original = mode === "original";
+  const source = activeSource();
+  const preserveCameraJPEG = original && source.cameraJPEG
+    && image.naturalWidth === layout.width && image.naturalHeight === layout.height;
+  if (original) {
+    previewFrame.style.aspectRatio = String(ratio);
+    document.querySelector("#output-size").textContent = `JPEG · ${layout.width} × ${layout.height} px`;
+  }
 
   positionControls.hidden = config.fit !== "cover" || Math.abs(sourceRatio - ratio) < 0.0001;
   positionLabel.textContent = wider ? "枠の位置（左右）" : "枠の位置（上下）";
@@ -367,7 +392,7 @@ function render() {
   if (mode === "feed" && feedFormat !== "3x4") name = `ai-photo-coach-feed-${feedFormat}.jpg`;
   encodeTimer = setTimeout(async () => {
     try {
-      const blob = await encode(canvas);
+      const blob = preserveCameraJPEG ? source.file : await encode(canvas, original ? 0.97 : 0.92);
       if (revision !== renderId) return;
 
       prepared = new File([blob], name, { type: "image/jpeg" });

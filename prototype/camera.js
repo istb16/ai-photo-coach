@@ -15,6 +15,13 @@ const advice = document.querySelector("#camera-advice");
 const subjectMode = document.querySelector("#subject-mode");
 const detectionEnabled = document.querySelector("#detection-enabled");
 const detectionStatus = document.querySelector("#detection-status");
+const cameraFrame = video.closest(".camera-frame");
+const cropGuide = document.querySelector("#camera-crop");
+const captureSize = document.querySelector("#camera-capture-size");
+const originalCamera = document.querySelector("#camera-original");
+const cameraIntro = cameraView.querySelector(".camera-intro");
+const mobileCamera = matchMedia("(max-width: 730px), (pointer: coarse) and (max-height: 560px)");
+const cameraBackground = [document.querySelector(".site-header"), editMode.closest("nav")];
 const detectionFrame = document.createElement("canvas");
 const detectorSize = 416;
 detectionFrame.width = detectorSize;
@@ -93,10 +100,12 @@ function startDetector() {
       if (data.type === "ready") {
         detectorReady = true;
         detectionStatus.textContent = "人物・料理の候補を端末内で検出します。";
+        checkFrame();
       } else if (data.type === "result") {
         detectedSubjects = data.subjects;
         receivedAt = frameSentAt;
         detectionBusy = false;
+        checkFrame();
       } else if (data.type === "unavailable") {
         useGrid();
       }
@@ -184,7 +193,10 @@ function stopCamera(message = messages.idle) {
   consecutive = 0;
   cameraStart.disabled = false;
   cameraStart.textContent = "カメラを開始";
+  originalCamera.hidden = mode === "original";
   cameraStop.hidden = true;
+  captureSize.hidden = true;
+  setLiveCamera(false);
   shutter.disabled = true;
   shutter.hidden = true;
   grid.hidden = true;
@@ -193,16 +205,39 @@ function stopCamera(message = messages.idle) {
   setAdvice(message);
 }
 
+function setLiveCamera(live) {
+  const fullscreen = live && mobileCamera.matches;
+  cameraView.classList.toggle("camera-live", fullscreen);
+  for (const element of cameraBackground) element.inert = fullscreen;
+  if (fullscreen) {
+    cameraView.setAttribute("role", "dialog");
+    cameraView.setAttribute("aria-modal", "true");
+  } else {
+    cameraView.removeAttribute("role");
+    cameraView.removeAttribute("aria-modal");
+  }
+}
+
+function setCameraRatio(ratio) {
+  frameRatio = ratio;
+  cameraFrame.style.aspectRatio = String(ratio);
+  cameraView.style.setProperty("--capture-ratio", String(ratio));
+}
+
 function showCamera(open) {
   editorView.hidden = open;
   cameraView.hidden = !open;
   editMode.setAttribute("aria-pressed", String(!open));
   cameraMode.setAttribute("aria-pressed", String(open));
   if (open) {
-    frameRatio = selectedOutputRatio();
-    cameraView.classList.toggle("story-camera", frameRatio === 9 / 16);
-    video.closest(".camera-frame").style.aspectRatio = String(frameRatio);
-    video.setAttribute("aria-label", `${selectedLayout().ratio}で撮影する範囲`);
+    cameraView.classList.toggle("original-camera", mode === "original");
+    cameraView.classList.toggle("story-camera", mode === "story");
+    originalCamera.hidden = mode === "original";
+    cameraIntro.textContent = mode === "original"
+      ? "通常の写真は映像全体を保存します。横長で撮るには、端末を横に構えてください。"
+      : "枠を見ながら、好きなタイミングで撮影できます。";
+    setCameraRatio(mode === "original" ? 4 / 3 : selectedOutputRatio());
+    video.setAttribute("aria-label", mode === "original" ? "映像全体を撮影する範囲" : `${selectedLayout().ratio}で撮影する範囲`);
   } else {
     stopCamera();
   }
@@ -210,6 +245,15 @@ function showCamera(open) {
 }
 
 function frameCrop() {
+  if (mode === "original") return [0, 0, video.videoWidth, video.videoHeight];
+  if (cameraView.classList.contains("camera-live")) {
+    const frame = cameraFrame.getBoundingClientRect();
+    const guide = cropGuide.getBoundingClientRect();
+    const scale = Math.max(frame.width / video.videoWidth, frame.height / video.videoHeight);
+    const width = Math.min(video.videoWidth, guide.width / scale);
+    const height = Math.min(video.videoHeight, guide.height / scale);
+    return [(video.videoWidth - width) / 2, (video.videoHeight - height) / 2, width, height];
+  }
   return coverFrame(video.videoWidth, video.videoHeight, frameRatio);
 }
 
@@ -282,7 +326,7 @@ function checkFrame() {
     }
     lastSubject = subject;
     consecutive += 1;
-    if (consecutive >= 3) {
+    if (consecutive >= 2) {
       showSubject(subject);
       setAdvice(messages[cue]);
     }
@@ -321,8 +365,8 @@ async function startCamera() {
       audio: false,
       video: {
         facingMode: { ideal: "environment" },
-        width: { ideal: 1920 },
-        height: { ideal: 1080 },
+        width: { ideal: mode === "original" ? 3840 : 1920 },
+        height: { ideal: mode === "original" ? 2160 : 1080 },
         frameRate: { ideal: 24, max: 30 },
       },
     });
@@ -341,10 +385,14 @@ async function startCamera() {
     if (session !== cameraSession) return;
 
     placeholder.hidden = true;
+    originalCamera.hidden = true;
     cameraStop.hidden = false;
+    setLiveCamera(true);
+    updateCaptureSize();
     updateDetection();
     setAdvice("映像を確認しています。");
     checkFrame();
+    (shutter.disabled ? cameraStop : shutter).focus({ preventScroll: true });
     lightTimer = setInterval(checkFrame, 280);
   } catch (error) {
     if (session !== cameraSession) return;
@@ -353,6 +401,14 @@ async function startCamera() {
       : "カメラを開始できませんでした。もう一度試すか、既存の写真を選んでください。";
     stopCamera(message);
   }
+}
+
+function updateCaptureSize() {
+  if (mode !== "original" || !cameraStream || !video.videoWidth || !video.videoHeight) return;
+  setCameraRatio(video.videoWidth / video.videoHeight);
+  const size = originalDimensions(video.videoWidth, video.videoHeight);
+  captureSize.textContent = `${size.width} × ${size.height} px`;
+  captureSize.hidden = false;
 }
 
 async function takePhoto() {
@@ -364,14 +420,16 @@ async function takePhoto() {
 
   const capture = document.createElement("canvas");
   const crop = frameCrop();
-  capture.width = Math.max(1, Math.round(crop[2]));
-  capture.height = Math.max(1, Math.round(crop[3]));
+  const size = mode === "original" ? originalDimensions(crop[2], crop[3])
+    : { width: Math.max(1, Math.round(crop[2])), height: Math.max(1, Math.round(crop[3])) };
+  capture.width = size.width;
+  capture.height = size.height;
 
   let blob = null;
   try {
     const drawing = capture.getContext("2d", { alpha: false });
     drawing.drawImage(video, ...crop, 0, 0, capture.width, capture.height);
-    blob = await new Promise((resolve) => capture.toBlob(resolve, "image/jpeg", 0.94));
+    blob = await new Promise((resolve) => capture.toBlob(resolve, "image/jpeg", mode === "original" ? 0.97 : 0.94));
   } catch {
     // A stopped stream may no longer provide the frame the user saw.
   } finally {
@@ -388,14 +446,33 @@ async function takePhoto() {
   }
 
   showCamera(false);
-  await selectPhoto(blob, "撮影した写真です。枠を確認してから保存できます。");
+  await selectPhoto(blob, mode === "original" ? "撮影した写真です。寸法を確認してから保存できます。" : "撮影した写真です。枠を確認してから保存できます。", mode === "original");
 }
 
 setAdvice(messages.idle);
 editMode.addEventListener("click", () => showCamera(false));
 cameraMode.addEventListener("click", () => showCamera(true));
 cameraStart.addEventListener("click", startCamera);
-cameraStop.addEventListener("click", () => stopCamera("カメラを停止しました。"));
+cameraStop.addEventListener("click", () => {
+  stopCamera("カメラを停止しました。");
+  cameraStart.focus();
+});
+originalCamera.addEventListener("click", () => {
+  modes.querySelector('[value="original"]').checked = true;
+  switchOutput("original");
+  showCamera(true);
+  cameraStart.focus();
+});
+video.addEventListener("resize", updateCaptureSize);
+window.addEventListener("resize", updateCaptureSize);
+mobileCamera.addEventListener("change", () => {
+  if (cameraStop.hidden) return;
+  setLiveCamera(true);
+  updateCaptureSize();
+});
+cameraView.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && cameraView.classList.contains("camera-live")) cameraStop.click();
+});
 detectionEnabled.addEventListener("change", () => {
   if (!cameraStop.hidden) {
     updateDetection();

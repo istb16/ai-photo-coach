@@ -126,7 +126,7 @@ const photoCoach = (() => {
   }
 
   function refresh() {
-    const single = mode !== "carousel";
+    const single = mode === "feed" || mode === "story";
     const source = single ? activeSource() : null;
     const hasImage = single && Boolean(photo?.image.naturalWidth);
     if (source !== sourceInPicker || !hasImage) {

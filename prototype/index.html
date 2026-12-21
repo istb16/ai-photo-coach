@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
   <meta name="theme-color" content="#f4f4ed">
   <title>AI撮影コーチ – フィード画像を整える</title>
@@ -41,11 +41,12 @@
       </div>
 
       <fieldset id="output-modes" class="output-modes">
-        <legend>投稿先</legend>
+        <legend>保存形式</legend>
         <div class="options">
           <label><input type="radio" name="output" value="feed" checked><span>フィード</span></label>
           <label><input type="radio" name="output" value="story"><span>ストーリー</span></label>
           <label><input type="radio" name="output" value="carousel"><span>カルーセル</span></label>
+          <label><input type="radio" name="output" value="original"><span>通常の写真</span></label>
         </div>
       </fieldset>
 
@@ -148,20 +149,26 @@
     </section>
 
     <section id="camera-view" aria-labelledby="camera-title" hidden>
-      <div class="page-heading">
+      <div class="page-heading camera-heading">
         <h1 id="camera-title" tabindex="-1">撮影ガイド</h1>
-        <p>投稿の比率に合わせた枠を見ながら、好きなタイミングで撮影できます。</p>
-        <label class="detection-option">
-          <input type="checkbox" id="detection-enabled" aria-describedby="detection-download" checked>
-          被写体の自動検出を使う
-        </label>
+        <p class="camera-intro">枠を見ながら、好きなタイミングで撮影できます。</p>
+        <button type="button" id="camera-original" class="secondary">通常の写真に切り替える</button>
+        <div class="camera-toolbar">
+          <button type="button" id="camera-stop" class="secondary" hidden>カメラを停止</button>
+          <label class="detection-option">
+            <input type="checkbox" id="detection-enabled" aria-describedby="detection-download" checked>
+            自動検出
+          </label>
+        </div>
         <p id="detection-download" class="camera-note">人物や一部の料理を検出します。初回に配信元から約14 MBを取得し、映像は端末内で処理します。</p>
       </div>
       <div class="camera-layout">
         <div class="camera-frame">
           <video id="camera-video" autoplay muted playsinline aria-label="撮影する範囲"></video>
-          <div id="camera-grid" class="camera-grid" aria-hidden="true" hidden></div>
-          <div id="subject-frame" class="subject-frame" aria-hidden="true" hidden></div>
+          <div id="camera-crop" class="camera-crop" aria-hidden="true">
+            <div id="camera-grid" class="camera-grid" hidden></div>
+            <div id="subject-frame" class="subject-frame" hidden></div>
+          </div>
           <div id="camera-placeholder" class="camera-placeholder">
             <span class="camera-mark" aria-hidden="true"></span>
             <button type="button" id="camera-start">カメラを開始</button>
@@ -169,10 +176,6 @@
         </div>
         <section class="camera-controls" aria-label="撮影の操作">
           <p id="camera-advice" class="camera-advice" role="status" aria-live="polite"></p>
-          <div class="camera-actions">
-            <button type="button" id="shutter" disabled hidden>撮影する</button>
-            <button type="button" id="camera-stop" class="secondary" hidden>カメラを停止</button>
-          </div>
           <fieldset id="subject-mode" class="subject-mode" hidden>
             <legend>案内する被写体</legend>
             <div class="options">
@@ -182,7 +185,11 @@
             </div>
           </fieldset>
           <p id="detection-status" class="camera-note" role="status" hidden></p>
-          <p class="camera-note">ブラウザの映像から静止画を作ります。撮影した画像は、保存する前に確認できます。</p>
+          <p class="camera-note camera-explanation">ブラウザの映像から静止画を作ります。撮影した画像は、保存する前に確認できます。</p>
+          <div class="camera-actions">
+            <span id="camera-capture-size" class="camera-note" hidden></span>
+            <button type="button" id="shutter" disabled hidden>撮影する</button>
+          </div>
         </section>
       </div>
     </section>

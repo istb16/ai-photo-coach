@@ -34,7 +34,7 @@ def check_fallbacks(browser, url):
     assert not worker_requests
 
     page.get_by_role("button", name="カメラで撮る").click()
-    detection = page.get_by_role("checkbox", name="被写体の自動検出を使う")
+    detection = page.get_by_role("checkbox", name="自動検出", exact=True)
     detection.uncheck()
     page.get_by_role("button", name="カメラを開始").click()
     expect(page.locator("#detection-status")).to_contain_text("自動検出はオフ")
@@ -110,7 +110,7 @@ def check_camera_recovery(browser, url):
 
     page.evaluate('window.cameraPermission = "pending"')
     camera.click()
-    page.get_by_role("checkbox", name="被写体の自動検出を使う").uncheck()
+    page.get_by_role("checkbox", name="自動検出", exact=True).uncheck()
     start.click()
     expect(page.get_by_role("button", name="カメラに接続中")).to_be_disabled()
     edit.click()

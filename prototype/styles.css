@@ -20,7 +20,7 @@ button:focus-visible, input:focus-visible, .options label:has(:focus-visible) {
 }
 .shell { max-width: 1040px; margin-inline: auto; padding-inline: 24px; }
 
-.site-header { border-bottom: 1px solid var(--border); }
+.site-header { border-bottom: 1px solid var(--border); padding-block-start: env(safe-area-inset-top); }
 .header-content {
   position: relative;
 }
@@ -221,7 +221,8 @@ legend, .position-controls label { font-size: 14px; font-weight: 700; }
   height: 100%;
   object-fit: cover;
 }
-.camera-placeholder, .camera-grid { position: absolute; inset: 0; }
+.camera-placeholder, .camera-crop, .camera-grid { position: absolute; inset: 0; }
+.camera-crop { pointer-events: none; }
 .camera-placeholder {
   display: flex;
   flex-direction: column;
@@ -248,6 +249,8 @@ legend, .position-controls label { font-size: 14px; font-weight: 700; }
 }
 .camera-advice { min-height: 3em; font-weight: 670; font-size: 14px; }
 .camera-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 9px 0; }
+.camera-toolbar { display: flex; align-items: center; gap: 14px; }
+#camera-original { margin-block-start: 8px; }
 .camera-note { color: var(--muted); font-size: 12px; }
 .detection-option {
   display: inline-flex;
@@ -280,6 +283,85 @@ legend, .position-controls label { font-size: 14px; font-weight: 700; }
   margin-bottom: 10px;
 }
 #detection-status:not([hidden]) { margin: 6px 0 9px; }
+
+body:has(.camera-live) { overflow: hidden; }
+.camera-live {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  height: 100dvh;
+  overflow: hidden;
+  background: #101916;
+  color: white;
+}
+.camera-live .camera-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  border-radius: 0;
+  background: #101916;
+}
+.camera-live.original-camera video { object-fit: contain; }
+.camera-live .camera-crop {
+  inset: 50% auto auto 50%;
+  width: min(100%, calc(100dvh * var(--capture-ratio)));
+  aspect-ratio: var(--capture-ratio);
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 145vmax #09140e80;
+  outline: 1px solid #ffffffa6;
+  outline-offset: -1px;
+}
+.camera-live .camera-heading {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  margin: 0;
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+  background: linear-gradient(#0b1712ed, #0b171200);
+}
+.camera-live .camera-toolbar { justify-content: space-between; }
+.camera-live #camera-stop { color: white; background: #0b1712c9; border-color: #ffffff80; }
+.camera-live #camera-stop:hover { background: #0b1712; }
+.camera-live .camera-heading h1,
+.camera-live .camera-intro,
+.camera-live #camera-original,
+.camera-live #detection-download,
+.camera-live .camera-explanation { display: none; }
+.camera-live .camera-controls {
+  position: absolute;
+  inset: auto 0 0;
+  border: 0;
+  border-radius: 0;
+  padding: 8px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: linear-gradient(#0b171200, #0b1712eb 28%);
+  text-align: center;
+}
+.camera-live .camera-advice { min-height: 0; text-shadow: 0 1px 4px #000; }
+.camera-live .camera-note { color: #e4eee8; }
+.camera-live .subject-mode { margin: 5px 0; }
+.camera-live .subject-mode legend { color: #e4eee8; }
+.camera-live .subject-mode .options { justify-content: center; }
+.camera-live .subject-mode .options label:not(:has(:checked)) span { color: #24322d; }
+.camera-live #detection-status:not([hidden]) { margin: 4px 0; }
+.camera-live .camera-actions { justify-content: center; align-items: center; margin: 6px 0 0; }
+.camera-live #shutter {
+  min-height: 56px;
+  color: #15372c;
+  background: #f4f8f3;
+  border-color: #f4f8f3;
+  border-radius: 999px;
+}
+@media (orientation: landscape) {
+  .camera-live .camera-controls {
+    inset-inline-start: auto;
+    width: min(46vw, 350px);
+    text-align: right;
+    background: linear-gradient(135deg, transparent, #0b1712eb 40%);
+  }
+  .camera-live .camera-actions, .camera-live .subject-mode .options { justify-content: flex-end; }
+}
 .subject-frame[data-label]:not([data-label=""])::before {
   content: attr(data-label);
   position: absolute;
@@ -298,7 +380,7 @@ legend, .position-controls label { font-size: 14px; font-weight: 700; }
 .output-modes .options span { padding-inline: 15px; }
 .preview-frame.is-story, .story-camera .camera-frame { aspect-ratio: 9 / 16; }
 .preview-frame.is-story { width: min(100%, 255px); }
-.story-camera .camera-frame { max-width: 282px; }
+.story-camera:not(.camera-live) .camera-frame { max-width: 282px; }
 .story-caption { margin-top: 18px; }
 .story-caption label { display: block; margin-bottom: 7px; font-size: 14px; font-weight: 700; }
 .story-caption input {
