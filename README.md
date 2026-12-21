@@ -20,7 +20,7 @@ python3 serve.py
 - 指定範囲の見切れを確認して枠を移動する、または余白で全体を収める。
 - 同じ投稿比率で、最初に選んだ写真と次に選んだ写真を比較する。
 
-Chromiumで試作を確認しています。iPhone 15 ProのSafari実機とInstagram投稿後の表示は、公開版を判断するための確認項目です。[最新の設計](docs/DESIGN.md) · [資料の案内](docs/README.md) · [Issueの登録内容](docs/BACKLOG.md)
+リリースの動作確認はChromiumの自動テストを基準にします。端末固有の問題は、見つかった時点で個別の不具合Issueとして扱います。[最新の設計](docs/DESIGN.md) · [資料の案内](docs/README.md) · [Issueの登録内容](docs/BACKLOG.md)
 
 ## データと認証情報
 
