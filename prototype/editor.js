@@ -26,7 +26,7 @@ const save = document.querySelector("#save");
 const share = document.querySelector("#share");
 const bundle = document.querySelector("#bundle");
 
-const context = canvas.getContext("2d", { alpha: false });
+const context = canvas.getContext("2d");
 const maxPhotos = 4;
 const example = { url: "sample.jpg" };
 const secondExample = { url: "sample-second.jpg" };
@@ -239,6 +239,7 @@ async function loadActive(message = "") {
   canvas.hidden = true;
   emptyPreview.hidden = false;
   sourceSize.hidden = true;
+  photoAdjustments.refresh(null, null);
   if (mode === "original") document.querySelector("#output-size").textContent = "JPEG · 寸法は写真を選んで確認";
   photoCoach.refresh();
 
@@ -317,7 +318,7 @@ function coverFrame(width, height, ratio, offset = 0.5) {
   return [(width - cropWidth) * offset, (height - cropHeight) * offset, cropWidth, cropHeight];
 }
 
-function drawOutput(drawing, target, image, layout, config) {
+function drawOutput(drawing, target, image, layout, config, adjustments) {
   if (target.width !== layout.width) target.width = layout.width;
   if (target.height !== layout.height) target.height = layout.height;
   const { width, height } = target;
@@ -328,19 +329,25 @@ function drawOutput(drawing, target, image, layout, config) {
   const top = !cover && title ? 325 : 0;
   const bottom = !cover && title ? 200 : 0;
 
-  drawing.fillStyle = "#f4efe5";
-  drawing.fillRect(0, 0, width, height);
+  drawing.clearRect(0, 0, width, height);
   drawing.imageSmoothingQuality = "high";
+  let crop = [0, 0, sourceWidth, sourceHeight];
+  let destination = [0, 0, width, height];
   if (cover) {
-    const crop = coverFrame(sourceWidth, sourceHeight, width / height, config.position / 100);
-    drawing.drawImage(image, ...crop, 0, 0, width, height);
+    crop = coverFrame(sourceWidth, sourceHeight, width / height, config.position / 100);
   } else {
     const photoArea = height - top - bottom;
     const scale = Math.min(width / sourceWidth, photoArea / sourceHeight);
     const drawWidth = sourceWidth * scale;
     const drawHeight = sourceHeight * scale;
-    drawing.drawImage(image, (width - drawWidth) / 2, top + (photoArea - drawHeight) / 2, drawWidth, drawHeight);
+    destination = [(width - drawWidth) / 2, top + (photoArea - drawHeight) / 2, drawWidth, drawHeight];
   }
+  photoAdjustments.draw(drawing, image, crop, destination, adjustments);
+  drawing.save();
+  drawing.globalCompositeOperation = "destination-over";
+  drawing.fillStyle = "#f4efe5";
+  drawing.fillRect(0, 0, width, height);
+  drawing.restore();
 
   if (title) {
     drawing.font = '600 58px -apple-system, "Hiragino Sans", system-ui, sans-serif';
@@ -378,7 +385,9 @@ function render() {
   const wider = sourceRatio > ratio;
   const original = mode === "original";
   const source = activeSource();
+  const adjustments = photoAdjustments.get(source);
   const preserveCameraJPEG = original && source.cameraJPEG
+    && !adjustments.angle && !adjustments.brightness
     && image.naturalWidth === layout.width && image.naturalHeight === layout.height;
   if (original) {
     previewFrame.style.aspectRatio = String(ratio);
@@ -389,7 +398,8 @@ function render() {
   positionLabel.textContent = wider ? "枠の位置（左右）" : "枠の位置（上下）";
   positionHint.textContent = wider ? "左端から右端の間で枠を動かせます。" : "上端から下端の間で枠を動かせます。";
 
-  drawOutput(context, canvas, image, layout, config);
+  drawOutput(context, canvas, image, layout, config, adjustments);
+  photoAdjustments.refresh(source, image);
   photoCoach.refresh();
   let name = `ai-photo-coach-${mode}.jpg`;
   if (mode === "carousel") name = `${numberName(entries.indexOf(selectedEntry))}.jpg`;
@@ -440,6 +450,13 @@ function changeLayout() {
   render();
 }
 
+function changePhotoAdjustments() {
+  if (mode === "carousel") preparedZip = null;
+  updateBundleButton();
+  showStatus("");
+  render();
+}
+
 async function prepareCarousel() {
   if (exporting || entries.length < 2) return;
   if (preparedZip) {
@@ -452,6 +469,7 @@ async function prepareCarousel() {
   invalidateOutput();
   requestId += 1;
   releasePhoto();
+  photoAdjustments.refresh(null, null);
   const cameraModeButton = document.querySelector("#camera-mode");
   for (const control of [modes, carouselControls, framing, pick, sample, position, cameraModeButton]) {
     control.disabled = true;
@@ -459,7 +477,7 @@ async function prepareCarousel() {
   updateBundleButton();
 
   const working = document.createElement("canvas");
-  const drawing = working.getContext("2d", { alpha: false });
+  const drawing = working.getContext("2d");
   const files = [];
   let failed = false;
   try {
@@ -468,7 +486,7 @@ async function prepareCarousel() {
       const resource = openImage(entry.source);
       try {
         await resource.image.decode();
-        drawOutput(drawing, working, resource.image, presets.carousel, entry);
+        drawOutput(drawing, working, resource.image, presets.carousel, entry, photoAdjustments.get(entry.source));
         const blob = await encode(working);
         files.push(new File([blob], `${numberName(files.length)}.jpg`, { type: "image/jpeg" }));
       } finally {

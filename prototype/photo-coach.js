@@ -16,6 +16,11 @@ const photoCoach = (() => {
   const before = document.querySelector("#compare-before");
   const after = document.querySelector("#compare-after");
   const afterFigure = document.querySelector("#after-figure");
+  const contourToggle = document.querySelector("#toggle-contours");
+  const contourPanel = document.querySelector("#contour-comparison");
+  const contourNote = document.querySelector("#contour-note");
+  const contoursBefore = document.querySelector("#contours-before");
+  const contoursAfter = document.querySelector("#contours-after");
   const ranges = new WeakMap();
   const references = new Map();
 
@@ -25,6 +30,8 @@ const photoCoach = (() => {
   let recommended = null;
   let shownAfter = null;
   let afterUrl = null;
+  let contoursOpen = false;
+  let contourPair = "";
 
   const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
 
@@ -125,6 +132,60 @@ const photoCoach = (() => {
     shownAfter = file;
   }
 
+  function drawContours(image, target, width, height) {
+    target.width = width;
+    target.height = height;
+    const context = target.getContext("2d", { willReadFrequently: true });
+    context.drawImage(image, 0, 0, width, height);
+    const data = context.getImageData(0, 0, width, height);
+    const pixels = data.data;
+    const luma = new Float32Array(width * height);
+    for (let i = 0; i < luma.length; i += 1) {
+      luma[i] = pixels[4 * i] * 0.2126 + pixels[4 * i + 1] * 0.7152 + pixels[4 * i + 2] * 0.0722;
+    }
+    pixels.fill(0);
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const i = y * width + x;
+        const interior = x > 0 && x < width - 1 && y > 0 && y < height - 1;
+        const magnitude = interior ? Math.hypot(luma[i + 1] - luma[i - 1], luma[i + width] - luma[i - width]) : 0;
+        const value = Math.max(24, Math.min(255, (magnitude - 20) * 3));
+        pixels.fill(value, 4 * i, 4 * i + 3);
+        pixels[4 * i + 3] = 255;
+      }
+    }
+    context.putImageData(data, 0, 0);
+  }
+
+  async function refreshContours() {
+    contourToggle.hidden = !afterUrl;
+    contourPanel.hidden = !afterUrl || !contoursOpen;
+    contourToggle.setAttribute("aria-expanded", String(!contourPanel.hidden));
+    contourToggle.textContent = contoursOpen ? "輪郭比較を閉じる" : "輪郭を比べる";
+    if (contourPanel.hidden) {
+      contourPair = "";
+      return;
+    }
+    const pair = before.src + " " + afterUrl;
+    if (contourPair === pair) return;
+    contourPair = pair;
+    contoursBefore.hidden = contoursAfter.hidden = true;
+    contourNote.textContent = "輪郭を表示しています。";
+    try {
+      await Promise.all([before.decode(), after.decode()]);
+      if (contourPair !== pair) return;
+      const ratio = 240 / Math.max(before.naturalWidth, before.naturalHeight);
+      const width = Math.max(1, Math.round(before.naturalWidth * ratio));
+      const height = Math.max(1, Math.round(before.naturalHeight * ratio));
+      drawContours(before, contoursBefore, width, height);
+      drawContours(after, contoursAfter, width, height);
+      contoursBefore.hidden = contoursAfter.hidden = false;
+      contourNote.textContent = "同じ投稿枠を同じ大きさで表示しています。白い線は明暗の境目です。模様やノイズにも線が出ます。";
+    } catch {
+      if (contourPair === pair) contourNote.textContent = "輪郭を表示できませんでした。写真の比較は引き続き使えます。";
+    }
+  }
+
   function refresh() {
     const single = mode === "feed" || mode === "story";
     const source = single ? activeSource() : null;
@@ -137,9 +198,15 @@ const photoCoach = (() => {
     const reference = references.get(comparisonKey());
     const second = reference && reference.source !== source ? prepared : null;
     panel.hidden = !hasImage && !reference;
-    markArea.disabled = !hasImage || !drawing;
+    const straightened = hasImage && photoAdjustments.get(source).angle !== 0;
+    markArea.disabled = !hasImage || !drawing || straightened;
     clearArea.hidden = !hasImage || !ranges.has(source);
-    updateAdvice(hasImage ? ranges.get(source) : null);
+    if (straightened && !picker.hidden) closePicker();
+    updateAdvice(hasImage && !straightened ? ranges.get(source) : null);
+    if (straightened) {
+      advice.hidden = false;
+      advice.textContent = "水平補正中の見切れは仕上がりで確認できます。範囲指定を使うには水平補正を0°に戻してください。";
+    }
     drawPicker();
 
     markBefore.disabled = !hasImage || !prepared;
@@ -147,9 +214,14 @@ const photoCoach = (() => {
     clearBefore.hidden = !reference;
     comparison.hidden = !reference;
     afterFigure.hidden = !second;
-    if (reference) before.src = reference.url;
+    if (reference) {
+      if (before.getAttribute("src") !== reference.url) before.src = reference.url;
+    }
     else before.removeAttribute("src");
     updateAfter(second);
+    if (!reference) contoursOpen = false;
+    refreshContours();
+    photoAdjustments.refreshObservation();
     guide.textContent = second
       ? "同じ投稿比率で、残したいものや写り方の違いを見比べられます。"
       : "最初の一枚を指定してから、次の写真を選ぶかカメラで撮ってください。";
@@ -241,6 +313,10 @@ const photoCoach = (() => {
     markBefore.focus();
     refresh();
   });
+  contourToggle.addEventListener("click", () => {
+    contoursOpen = !contoursOpen;
+    refreshContours();
+  });
 
   function dispose() {
     references.forEach(({ url }) => URL.revokeObjectURL(url));
@@ -249,5 +325,5 @@ const photoCoach = (() => {
     closePicker();
   }
 
-  return { refresh, dispose };
+  return { refresh, dispose, selectedRange: () => ranges.get(sourceInPicker) };
 })();

@@ -505,4 +505,10 @@ body:has(.camera-live) { overflow: hidden; }
 .compare-photos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 10px; }
 .compare-photos figure { margin: 0; }
 .compare-photos img { display: block; width: 100%; border-radius: 6px; background: #f4efe5; }
+.compare-photos canvas { display: block; width: 100%; border-radius: 6px; }
+.adjustment-sliders { display: grid; gap: 8px; margin-top: 12px; }
+.adjustment-sliders input { width: 100%; accent-color: var(--accent); }
+.adjustment-sliders output { margin-inline-start: 8px; font-variant-numeric: tabular-nums; }
+.adjustment-sliders p { margin-top: 0; }
+#level-line-preview { display: block; max-width: 100%; height: auto; margin-top: 8px; border-radius: 6px; cursor: crosshair; }
 .compare-photos figcaption { margin-block: 5px; color: var(--muted); font-size: 12px; }
