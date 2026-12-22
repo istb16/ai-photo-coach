@@ -14,7 +14,7 @@ FIXTURES = Path(__file__).resolve().parents[1] / "docs/verification/ai-photo-coa
 GPS_PHOTO = "06-AIPC-DUMMY-GPS-ORIGINAL.jpg"
 PAGE_ASSETS = {
     "/", "/index.html", "/favicon.png", "/styles.css", "/export-zip.js",
-    "/photo-coach.js", "/editor.js", "/composition.js", "/camera.js",
+    "/photo-coach.js", "/photo-adjustments.js", "/editor.js", "/composition.js", "/camera.js",
 }
 DETECTOR_ASSETS = {
     "/detector-worker.js", "/models/nanodet-416-int8.onnx",
@@ -113,6 +113,11 @@ def check_privacy(browser, url):
         page.get_by_role("button", name="最初の一枚にする").click()
         load_photo(page, archive, "01-crop-movable.jpg")
         expect(page.locator("#compare-after")).to_be_visible()
+        page.get_by_role("button", name="輪郭を比べる").click()
+        expect(page.locator("#contours-after")).to_be_visible()
+        page.locator("#photo-adjustments summary").click()
+        page.locator("#brightness").press("End")
+        check_jpeg(download(page, "JPEGを保存"), (1080, 1440))
         page.get_by_role("button", name="比較を終える").click()
         expect(page.locator("#compare-photos")).to_be_hidden()
         select_format(page, "story")

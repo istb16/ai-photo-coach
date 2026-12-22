@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="styles.css">
   <script src="export-zip.js" defer></script>
   <script src="photo-coach.js" defer></script>
+  <script src="photo-adjustments.js" defer></script>
   <script src="editor.js" defer></script>
   <script src="composition.js" defer></script>
   <script src="camera.js" defer></script>
@@ -121,6 +122,26 @@
             <input type="text" id="story-title" maxlength="40" placeholder="海辺の午後">
           </div>
 
+          <details id="photo-adjustments" class="photo-coach" hidden>
+            <summary>明るさ・水平を調整</summary>
+            <div class="adjustment-sliders">
+              <label for="brightness">明るさ <output id="brightness-value" for="brightness">0</output></label>
+              <input type="range" id="brightness" min="-30" max="30" value="0">
+              <p id="brightness-observation"></p>
+              <label for="straighten">水平補正 <output id="straighten-value" for="straighten">0°</output></label>
+              <input type="range" id="straighten" min="-15" max="15" step="0.1" value="0" aria-describedby="straighten-notice">
+              <p id="straighten-notice" role="status" hidden>傾きを補正すると写真の周囲が切れます。仕上がりを確認してから保存してください。</p>
+            </div>
+            <div class="coach-actions">
+              <button type="button" class="secondary" id="pick-level-line" aria-expanded="false">水平にしたい線を指定</button>
+              <button type="button" class="secondary" id="reset-adjustments" disabled>明るさと水平を元に戻す</button>
+            </div>
+            <div id="level-line-picker" hidden>
+              <p id="level-line-help" role="status">水平にしたい線の両端を選んでください。角度はスライダーでも調整できます。</p>
+              <canvas id="level-line-preview" role="img" aria-label="水平にしたい線を選ぶ元の写真" aria-describedby="level-line-help"></canvas>
+            </div>
+          </details>
+
           <details id="photo-coach" class="photo-coach" hidden>
             <summary>見切れ・撮り直しを確認</summary>
             <div class="coach-actions">
@@ -143,6 +164,14 @@
               <div class="compare-photos" id="compare-photos" hidden>
                 <figure><img id="compare-before" alt="最初に選んだ写真の仕上がり"><figcaption>最初の写真</figcaption></figure>
                 <figure id="after-figure" hidden><img id="compare-after" alt="次に選んだ写真の仕上がり"><figcaption>次の写真</figcaption></figure>
+              </div>
+              <button type="button" class="secondary" id="toggle-contours" aria-expanded="false" hidden>輪郭を比べる</button>
+              <div id="contour-comparison" hidden>
+                <p id="contour-note" role="status"></p>
+                <div class="compare-photos">
+                  <figure><canvas id="contours-before" role="img" aria-label="最初の写真の輪郭"></canvas><figcaption>最初の写真</figcaption></figure>
+                  <figure><canvas id="contours-after" role="img" aria-label="次の写真の輪郭"></canvas><figcaption>次の写真</figcaption></figure>
+                </div>
               </div>
             </div>
           </details>
