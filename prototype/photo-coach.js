@@ -219,6 +219,7 @@ const photoCoach = (() => {
     }
     else before.removeAttribute("src");
     updateAfter(second);
+    comparisonCard.refresh(single ? comparisonKey() : null, source, hasImage && prepared, reference);
     if (!reference) contoursOpen = false;
     refreshContours();
     photoAdjustments.refreshObservation();
@@ -301,7 +302,12 @@ const photoCoach = (() => {
     if (!prepared || mode === "carousel") return;
     const previous = references.get(comparisonKey());
     if (previous) URL.revokeObjectURL(previous.url);
-    references.set(comparisonKey(), { source: activeSource(), url: URL.createObjectURL(prepared) });
+    const { fit, position } = settings();
+    const source = activeSource();
+    references.set(comparisonKey(), {
+      source, url: URL.createObjectURL(prepared),
+      cardPhoto: comparisonCard.capture(photo.image, { fit, position }, photoAdjustments.get(source)),
+    });
     refresh();
     showStatus("最初の一枚に指定しました。次の写真を選ぶか、カメラで撮影してください。");
   });
