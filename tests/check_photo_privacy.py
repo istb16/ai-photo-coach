@@ -15,6 +15,7 @@ GPS_PHOTO = "06-AIPC-DUMMY-GPS-ORIGINAL.jpg"
 PAGE_ASSETS = {
     "/", "/index.html", "/favicon.png", "/styles.css", "/export-zip.js",
     "/photo-coach.js", "/photo-adjustments.js", "/comparison-card.js", "/editor.js", "/composition.js", "/camera.js",
+    "/photo-practice.js",
 }
 DETECTOR_ASSETS = {
     "/detector-worker.js", "/models/nanodet-416-int8.onnx",

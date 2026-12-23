@@ -470,8 +470,8 @@ async function prepareCarousel() {
   requestId += 1;
   releasePhoto();
   photoAdjustments.refresh(null, null);
-  const cameraModeButton = document.querySelector("#camera-mode");
-  for (const control of [modes, carouselControls, framing, pick, sample, position, cameraModeButton]) {
+  const navigation = [document.querySelector("#camera-mode"), document.querySelector("#practice-mode")];
+  for (const control of [modes, carouselControls, framing, pick, sample, position, ...navigation]) {
     control.disabled = true;
   }
   updateBundleButton();
@@ -500,7 +500,7 @@ async function prepareCarousel() {
     working.width = 0;
     working.height = 0;
     exporting = false;
-    for (const control of [modes, carouselControls, position, cameraModeButton]) control.disabled = false;
+    for (const control of [modes, carouselControls, position, ...navigation]) control.disabled = false;
     updateModeUI();
     await loadActive(failed ? "" : "ZIPの準備ができました。「ZIPを保存」を押してください。");
     if (failed) showStatus(`${Math.min(files.length + 1, entries.length)}枚目から先を準備できませんでした。写真を確認して、もう一度試してください。`, true);
