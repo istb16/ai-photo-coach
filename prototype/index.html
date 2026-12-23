@@ -11,6 +11,7 @@
   <script src="export-zip.js" defer></script>
   <script src="photo-coach.js" defer></script>
   <script src="photo-adjustments.js" defer></script>
+  <script src="comparison-card.js" defer></script>
   <script src="editor.js" defer></script>
   <script src="composition.js" defer></script>
   <script src="camera.js" defer></script>
@@ -173,6 +174,26 @@
                   <figure><canvas id="contours-after" role="img" aria-label="次の写真の輪郭"></canvas><figcaption>次の写真</figcaption></figure>
                 </div>
               </div>
+            </div>
+          </details>
+
+          <details id="comparison-card" class="photo-coach comparison-card" hidden>
+            <summary>比較カードを作る</summary>
+            <div class="card-fields">
+              <label for="card-kind">比較の種類</label>
+              <select id="card-kind">
+                <option value="retake">撮り直し（最初と次の写真）</option>
+                <option value="edit">画像編集（明るさ・水平）</option>
+              </select>
+              <p id="card-retake-help" hidden>撮り直しは「最初の一枚にする」を押してから、次の写真を選ぶか撮影してください。</p>
+              <label for="card-note">試したこと（任意）</label>
+              <input type="text" id="card-note" maxlength="60" placeholder="例　窓側から光を当てた">
+            </div>
+            <p id="card-status" role="status"></p>
+            <canvas id="card-preview" role="img" aria-label="比較カードの仕上がり" hidden></canvas>
+            <div class="coach-actions">
+              <button type="button" id="save-card" disabled>カードを保存</button>
+              <button type="button" id="share-card" class="secondary" hidden>カードを共有</button>
             </div>
           </details>
 

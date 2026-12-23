@@ -512,3 +512,17 @@ body:has(.camera-live) { overflow: hidden; }
 .adjustment-sliders p { margin-top: 0; }
 #level-line-preview { display: block; max-width: 100%; height: auto; margin-top: 8px; border-radius: 6px; cursor: crosshair; }
 .compare-photos figcaption { margin-block: 5px; color: var(--muted); font-size: 12px; }
+.comparison-card { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 14px; }
+.card-fields { display: grid; gap: 7px; margin-top: 12px; }
+.card-fields select, .card-fields input {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 6px 10px;
+  color: inherit;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+}
+#card-preview { display: block; width: 100%; height: auto; margin-top: 10px; border: 1px solid var(--border); border-radius: 8px; }
