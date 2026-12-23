@@ -48,7 +48,7 @@ def check_live_advice(page):
     expect(advice).to_contain_text("主役の候補を絞れません")
     expect(overlay).to_be_hidden()
     expect(shutter).to_be_enabled()
-    page.get_by_text("料理", exact=True).click()
+    page.locator("#subject-mode").get_by_text("料理", exact=True).click()
     expect(advice).to_contain_text("カメラを少し右に")
     expect(overlay).to_have_attribute("data-label", "料理")
 
@@ -163,7 +163,7 @@ def check_genre_advice(page):
     select_format(page, "story")
     page.get_by_role("button", name="カメラで撮る").click()
     page.get_by_role("button", name="カメラを開始").click()
-    page.get_by_text("人物", exact=True).click()
+    page.locator("#subject-mode").get_by_text("人物", exact=True).click()
     expect(guides).to_have_attribute("data-guide", "full")
     expect(advice).to_contain_text("枠の上下端")
     candidates({**person, "top": 0.1, "height": 0.89})
@@ -177,7 +177,7 @@ def check_genre_advice(page):
     expect(shutter).to_be_enabled()
 
     candidates(plate)
-    page.get_by_text("料理", exact=True).click()
+    page.locator("#subject-mode").get_by_text("料理", exact=True).click()
     expect(advice).to_contain_text("被写体が枠の端")
     expect(overlay).to_have_attribute("data-label", "食器")
     choice.select_option("detail")
@@ -187,7 +187,7 @@ def check_genre_advice(page):
     expect(overlay).to_have_attribute("data-label", "料理")
 
     candidates(phone)
-    page.get_by_text("モノ撮り", exact=True).click()
+    page.locator("#subject-mode").get_by_text("モノ撮り", exact=True).click()
     expect(advice).to_contain_text("カメラを少し右に")
     expect(overlay).to_have_attribute("data-label", "スマホ")
     choice.select_option("right")
@@ -244,7 +244,7 @@ def check_plush_guides(page):
         ];
     }""")
     starts = page.evaluate("window.detectorStarts")
-    plush = page.get_by_text("ぬい撮り", exact=True)
+    plush = page.locator("#subject-mode").get_by_text("ぬい撮り", exact=True)
     plush.click()
     expect(detection).to_be_hidden()
     page.get_by_role("button", name="カメラを開始").click()
@@ -266,7 +266,7 @@ def check_plush_guides(page):
     expect(page.locator("#object-marker")).to_be_visible()
     expect(advice).to_contain_text("看板や景色")
 
-    page.get_by_text("自動", exact=True).click()
+    page.locator("#subject-mode").get_by_text("自動", exact=True).click()
     expect(detection).to_be_checked()
     expect(overlay).to_be_visible()
     plush.click()
@@ -328,7 +328,7 @@ def check_landscape_capture(browser, url):
     assert page.goto(url).ok
     page.get_by_role("button", name="カメラで撮る").click()
     select_format(page, "original")
-    page.get_by_text("風景", exact=True).click()
+    page.locator("#subject-mode").get_by_text("風景", exact=True).click()
     worker_requests = []
     page.on("request", lambda request: worker_requests.append(request.url)
             if request.url.endswith("/detector-worker.js") else None)

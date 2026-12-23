@@ -2,8 +2,10 @@
 
 const editorView = document.querySelector("#editor-view");
 const cameraView = document.querySelector("#camera-view");
+const practiceView = document.querySelector("#practice-view");
 const editMode = document.querySelector("#edit-mode");
 const cameraMode = document.querySelector("#camera-mode");
+const practiceMode = document.querySelector("#practice-mode");
 const cameraStart = document.querySelector("#camera-start");
 const cameraStop = document.querySelector("#camera-stop");
 const shutter = document.querySelector("#shutter");
@@ -274,17 +276,20 @@ function syncCameraFormat() {
   video.setAttribute("aria-label", mode === "original" ? "映像全体を撮影する範囲" : `${selectedLayout().ratio}で撮影する範囲`);
 }
 
-function showCamera(open) {
-  editorView.hidden = open;
-  cameraView.hidden = !open;
-  editMode.setAttribute("aria-pressed", String(!open));
-  cameraMode.setAttribute("aria-pressed", String(open));
-  if (open) {
+function showView(view) {
+  editorView.hidden = view !== "editor";
+  cameraView.hidden = view !== "camera";
+  practiceView.hidden = view !== "practice";
+  modes.hidden = view === "practice";
+  editMode.setAttribute("aria-pressed", String(view === "editor"));
+  cameraMode.setAttribute("aria-pressed", String(view === "camera"));
+  practiceMode.setAttribute("aria-pressed", String(view === "practice"));
+  if (view === "camera") {
     syncCameraFormat();
   } else {
     stopCamera();
   }
-  document.querySelector(open ? "#camera-title" : "#editor-title").focus();
+  document.querySelector(`#${view}-title`).focus();
 }
 
 function frameCrop() {
@@ -550,13 +555,14 @@ async function takePhoto() {
     return;
   }
 
-  showCamera(false);
+  showView("editor");
   await selectPhoto(blob, mode === "original" ? "撮影した写真です。寸法を確認してから保存できます。" : "撮影した写真です。枠を確認してから保存できます。", mode === "original");
 }
 
 setAdvice(messages.idle);
-editMode.addEventListener("click", () => showCamera(false));
-cameraMode.addEventListener("click", () => showCamera(true));
+editMode.addEventListener("click", () => showView("editor"));
+cameraMode.addEventListener("click", () => showView("camera"));
+practiceMode.addEventListener("click", () => showView("practice"));
 cameraStart.addEventListener("click", startCamera);
 cameraStop.addEventListener("click", () => {
   stopCamera("カメラを停止しました。");

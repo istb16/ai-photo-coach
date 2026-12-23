@@ -15,6 +15,7 @@
   <script src="editor.js" defer></script>
   <script src="composition.js" defer></script>
   <script src="camera.js" defer></script>
+  <script src="photo-practice.js" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -32,9 +33,10 @@
   </header>
 
   <main class="shell">
-    <nav class="mode-switch" aria-label="画像の取り込み方法">
+    <nav class="mode-switch" aria-label="機能を選ぶ">
       <button type="button" id="edit-mode" aria-pressed="true" aria-controls="editor-view">写真を整える</button>
       <button type="button" id="camera-mode" aria-pressed="false" aria-controls="camera-view">カメラで撮る</button>
+      <button type="button" id="practice-mode" aria-pressed="false" aria-controls="practice-view">撮影の傾向</button>
     </nav>
     <fieldset id="output-modes" class="output-modes">
       <legend>写真の用途</legend>
@@ -265,6 +267,43 @@
           <div class="camera-actions">
             <span id="camera-capture-size" class="camera-note" hidden></span>
             <button type="button" id="shutter" disabled hidden>撮影する</button>
+          </div>
+        </section>
+      </div>
+    </section>
+    <section id="practice-view" aria-labelledby="practice-title" hidden>
+      <div class="page-heading">
+        <h1 id="practice-title" tabindex="-1">撮影の傾向と次の練習</h1>
+        <p>選んだ写真の明るさ・色・被写体の位置を見比べます。最大12枚まで、結果はこのページを開いている間だけ表示します。</p>
+      </div>
+      <div class="practice-layout">
+        <section class="controls" aria-labelledby="practice-photos">
+          <h2 id="practice-photos">選んだ写真</h2>
+          <div class="input-actions">
+            <input type="file" id="practice-input" accept="image/*,.heic,.heif" multiple hidden>
+            <button type="button" id="practice-add">写真を追加</button>
+            <button type="button" id="practice-clear" class="secondary" hidden>すべて取り除く</button>
+          </div>
+          <p id="practice-count" role="status"></p>
+          <p id="practice-period"></p>
+          <ul id="practice-list" class="practice-list" hidden></ul>
+        </section>
+        <section class="controls" aria-labelledby="practice-results-title">
+          <h2 id="practice-results-title">この写真から分かること</h2>
+          <p id="practice-limits">写真を選ぶと、傾向と練習が表示されます。</p>
+          <ul id="practice-summary" class="practice-summary" hidden></ul>
+          <div id="practice-exercise" class="practice-exercise" hidden>
+            <h3>次に試すこと</h3>
+            <p id="practice-task"></p>
+            <label for="practice-genre">練習で撮るもの</label>
+            <select id="practice-genre">
+              <option value="object">スマホ・小物</option>
+              <option value="person">人物</option>
+              <option value="food">料理</option>
+              <option value="plush">ぬい撮り</option>
+              <option value="landscape">風景</option>
+            </select>
+            <button type="button" id="practice-camera">撮影ガイドを開く</button>
           </div>
         </section>
       </div>
