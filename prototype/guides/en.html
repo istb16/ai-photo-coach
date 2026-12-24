@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; frame-src 'none'; form-action 'none'; base-uri 'none'">
   <title>Phone Photography Guide for Cafés, Travel and Portraits</title>
   <meta name="description" content="Try three practical phone photography tips for cafés, travel and full-body portraits. Choose a frame for regular photos, Instagram feed posts or Stories.">
   <link rel="canonical" href="https://aipc.tk3.biz/guides/en.html">
@@ -17,6 +17,8 @@
   <link rel="icon" href="/favicon.png" type="image/png">
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/guides/guides.css">
+  <meta name="guide-analytics-origin" content="">
+  <script src="/guides/analytics.js" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -73,6 +75,12 @@
         <a href="/">Edit a photo</a>
       </div>
       <p class="guide-note">The camera and editor use Japanese labels. Start the camera with <span lang="ja">カメラを開始</span> and press the shutter yourself. Photos and capture details stay separate from this guide.</p>
+    </section>
+
+    <section id="guide-analytics" class="guide-analytics" aria-labelledby="guide-analytics-title" hidden>
+      <h2 id="guide-analytics-title">Guide analytics</h2>
+      <p>If you allow analytics, Google Analytics receives usage information such as this guide’s URL and language, and receives your IP address when the browser connects. It receives no photos or capture details. You can change your choice here at any time. <a href="https://policies.google.com/technologies/partner-sites">How Google uses data</a></p>
+      <button type="button" data-enable="Allow analytics" data-disable="Turn off analytics" data-frame-title="Guide analytics">Allow analytics</button>
     </section>
   </main>
 </body>
