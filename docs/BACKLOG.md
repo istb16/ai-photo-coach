@@ -4,10 +4,6 @@
 
 ## 基本機能
 
-### B1 定例のiPhone 15 Pro実機確認（終了）
-
-定例の実機確認を終了した。未実施項目は、端末固有の問題が報告されたときの再現資料として参照できる。 [GitHub Issue #1](https://github.com/istb16/ai-photo-coach/issues/1) · [再現資料](verification/ai-photo-coach-iphone15pro-checklist.md)
-
 ### B2 構図案内と見切れ・撮り直し比較の使いやすさを検証する
 
 [GitHub Issue #2](https://github.com/istb16/ai-photo-coach/issues/2)
@@ -104,7 +100,7 @@ Chromiumでモデルの準備中・処理中も撮影できることを検証し
 
 - [ ] 個別に調整でき、後から色合わせを解除できる。
 - [ ] 肌の色や意図した照明の色を確認し、過度な補正を避ける。
-- [ ] 原本を順に処理し、対応枚数・メモリ・途中の失敗を実機で確認する。
+- [ ] Chromiumで原本の逐次処理、大きい画像、途中の失敗からの復帰を確認する。
 
 ### E6 思い出レシートの拡張を検証する
 

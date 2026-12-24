@@ -9,6 +9,7 @@ const compositionPresets = {
   food: {
     plate: { label: "皿全体", guide: "真上から、皿の全体を中央に入れる構図を試してみましょう。", x: 0.5, y: 0.5 },
     detail: { label: "高さ・断面", guide: "少し斜めから、高さや断面が見える位置を探してみましょう。", x: 0.5 },
+    thirds: { label: "左寄せ", guide: "料理を左の三分割線に寄せ、右に余白を残しましょう。", x: 1 / 3 },
   },
   object: {
     center: { label: "中央", guide: "モノの形が見えるよう、中央に置いて周りに余白を残しましょう。", x: 0.5 },

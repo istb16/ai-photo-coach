@@ -193,16 +193,23 @@ function queueDetection(now, crop) {
   detector.postMessage({ type: "frame", buffer: data.buffer, content: { x, y, width, height } }, [data.buffer]);
 }
 
-function selectDetectedSubject(now) {
+function selectDetectedSubject(now, intent) {
   if (now - receivedAt > 2100) return null;
   const relevant = detectedSubjects.filter(({ kind }) => genre === "auto" || ({
     person: kind === "person",
     food: kind === "food" || kind === "dish",
     object: kind === "phone",
   })[genre]);
-  const hasFood = relevant.some(({ kind }) => kind === "food");
-  const ranked = relevant
-    .filter(({ kind }) => !hasFood || kind !== "dish")
+  const food = relevant.filter(({ kind }) => kind === "food");
+  const matchingDishes = genre === "food" && intent === "plate" ? relevant.filter((dish) =>
+    dish.kind === "dish" && food.some((candidate) => {
+      const x = candidate.left + candidate.width / 2;
+      const y = candidate.top + candidate.height / 2;
+      return x >= dish.left && x <= dish.left + dish.width && y >= dish.top && y <= dish.top + dish.height;
+    })) : [];
+  const candidates = matchingDishes.length ? matchingDishes
+    : food.length ? relevant.filter(({ kind }) => kind !== "dish") : relevant;
+  const ranked = candidates
     .map((candidate) => ({
       candidate,
       rank: candidate.confidence + 0.28 * Math.sqrt(candidate.width * candidate.height)
@@ -285,7 +292,7 @@ function showView(view) {
   cameraMode.setAttribute("aria-pressed", String(view === "camera"));
   practiceMode.setAttribute("aria-pressed", String(view === "practice"));
   if (view === "camera") {
-    syncCameraFormat();
+    if (!cameraStream) syncCameraFormat();
   } else {
     stopCamera();
   }
@@ -418,7 +425,7 @@ function checkFrame() {
       showLandscapeBoundary(canDetect ? horizontalBoundary(pixels, sampleWidth, sampleHeight) : null);
     } else if (canDetect) {
       queueDetection(now, crop);
-      subject = selectDetectedSubject(now);
+      subject = selectDetectedSubject(now, intent);
       if (!subject && genre === "auto" && (!detectorReady || detectedSubjects.length === 0)) {
         subject = findSubject(pixels, sampleWidth, sampleHeight);
       }

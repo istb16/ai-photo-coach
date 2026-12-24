@@ -136,6 +136,10 @@ def check_story_capture(page):
     page.get_by_role("button", name="カメラを開始").click()
     expect(page.locator("#camera-grid")).to_be_visible()
     expect(page.locator("#subject-frame")).to_be_visible()
+    frame_width = page.locator(".camera-frame").bounding_box()["width"]
+    crop_width = page.locator("#camera-crop").bounding_box()["width"]
+    assert abs(frame_width - page.viewport_size["width"]) < 1
+    assert abs(crop_width - frame_width) < 1
     page.get_by_role("button", name="撮影する").click()
     jpeg = download(page, "JPEGを保存")
     check_jpeg(jpeg, (1080, 1920))
@@ -176,13 +180,12 @@ def check_genre_advice(page):
     expect(advice).to_contain_text("視線の先に余白")
     expect(shutter).to_be_enabled()
 
-    candidates(plate)
+    food = {**plate, "left": 0.41, "top": 0.3, "width": 0.18, "height": 0.18, "kind": "food"}
+    candidates(plate, food)
     page.locator("#subject-mode").get_by_text("料理", exact=True).click()
     expect(advice).to_contain_text("被写体が枠の端")
     expect(overlay).to_have_attribute("data-label", "食器")
     choice.select_option("detail")
-    expect(advice).to_contain_text("高さや断面")
-    candidates({**plate, "left": 0.41, "width": 0.18, "height": 0.18, "kind": "food"})
     expect(advice).to_contain_text("もう少し近づいて")
     expect(overlay).to_have_attribute("data-label", "料理")
 
@@ -286,8 +289,9 @@ def check_plush_guides(page):
         assert abs(guide_pixel[0] - 178) < 10 and abs(guide_pixel[1] - 193) < 10, guide_pixel
 
 
-def check_landscape_capture(browser, url):
-    page = browser.new_page(viewport={"width": 844, "height": 390}, is_mobile=True, has_touch=True)
+def check_landscape_capture(browser, url, mobile=True):
+    width, height = (844, 390) if mobile else (1200, 820)
+    page = browser.new_page(viewport={"width": width, "height": height}, is_mobile=mobile, has_touch=mobile)
     page.add_init_script("""
         navigator.mediaDevices.getUserMedia = async ({video}) => {
             window.requestedVideoWidth = video.width.ideal;
@@ -333,6 +337,11 @@ def check_landscape_capture(browser, url):
     page.on("request", lambda request: worker_requests.append(request.url)
             if request.url.endswith("/detector-worker.js") else None)
     page.get_by_role("button", name="カメラを開始").click()
+    expect(page.locator("#camera-capture-size")).to_have_text("2560 × 1440 px")
+    if not mobile:
+        page.get_by_role("button", name="カメラで撮る").click()
+        box = page.locator(".camera-frame").bounding_box()
+        assert abs(box["width"] / box["height"] - 16 / 9) < 0.01, box
     boundary = page.locator("#landscape-line")
     expect(boundary).to_be_visible()
     assert not worker_requests
@@ -348,7 +357,8 @@ def check_landscape_capture(browser, url):
     page.evaluate("window.scene = null")
     expect(boundary).to_be_visible()
     expect(page.locator("#camera-capture-size")).to_have_text("2560 × 1440 px")
-    expect(page.locator("#camera-view")).to_have_attribute("aria-modal", "true")
+    if mobile:
+        expect(page.locator("#camera-view")).to_have_attribute("aria-modal", "true")
     assert page.evaluate("window.requestedVideoWidth") == 3840
     page.get_by_role("button", name="撮影する").click()
     expect(page.locator("#output-size")).to_have_text("JPEG · 2560 × 1440 px")
@@ -423,6 +433,7 @@ def main():
         check_genre_advice(page)
         check_plush_guides(page)
         check_landscape_capture(browser, args.url)
+        check_landscape_capture(browser, args.url, mobile=False)
         browser.close()
     print("Passed: full-screen camera, composition, deliberate framing, clean story and full-resolution landscape capture.")
 

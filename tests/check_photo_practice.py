@@ -9,9 +9,10 @@ from PIL import Image, ImageDraw
 from playwright.sync_api import expect, sync_playwright
 
 
-def photo(name, size, day=None, color=(71, 24, 20)):
+def photo(name, size, day=None, color=(71, 24, 20), subject=(130, 85, 60)):
     image = Image.new("RGB", size, color)
-    ImageDraw.Draw(image).rectangle((size[0] // 3, size[1] // 3, size[0] * 2 // 3, size[1] * 2 // 3), fill=(130, 85, 60))
+    if subject is not None:
+        ImageDraw.Draw(image).rectangle((size[0] // 3, size[1] // 3, size[0] * 2 // 3, size[1] * 2 // 3), fill=subject)
     with BytesIO() as output:
         image.save(output, format="JPEG")
         encoded = output.getvalue()
@@ -81,6 +82,22 @@ def check_practice(page, url):
     expect(limits).to_contain_text("同じ向き")
     expect(page.locator("#practice-list li")).to_have_count(12)
     expect(page.get_by_role("button", name="写真を追加", exact=True)).to_be_disabled()
+
+    clear = page.get_by_role("button", name="すべて取り除く")
+    clear.click()
+    upload.set_input_files([photo(f"green-{i}.jpg", (128, 128), color=(20, 170, 55), subject=None) for i in range(3)])
+    expect(count).to_have_text("選択 3 / 12枚 · 分析済み 3枚")
+    expect(summary).to_contain_text("赤系が多め 0枚、青系が多め 0枚")
+    expect(page.locator("#practice-task")).to_contain_text("少し引いて")
+
+    clear.click()
+    upload.set_input_files([photo(f"center-{i}.jpg", (128, 128), color=(170, 186, 178), subject=(35, 32, 25)) for i in range(3)])
+    expect(page.locator("#practice-task")).to_contain_text("三分割線の近く")
+    for genre, composition in [("object", "left"), ("person", "upper"), ("food", "thirds"), ("plush", "place"), ("landscape", "sky")]:
+        page.get_by_label("練習で撮るもの").select_option(genre)
+        page.get_by_role("button", name="撮影ガイドを開く").click()
+        expect(page.locator("#composition-intent")).to_have_value(composition)
+        page.get_by_role("button", name="撮影の傾向").click()
     assert requests == before, requests[len(before):]
     assert page.evaluate("() => localStorage.length === 0 && sessionStorage.length === 0")
     assert page.evaluate("async () => (await indexedDB.databases()).length === 0")
