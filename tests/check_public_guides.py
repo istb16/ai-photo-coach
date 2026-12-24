@@ -1,7 +1,12 @@
 """Verify public guide discovery and first actions in Chromium."""
 import argparse
+import json
+from mimetypes import guess_type
 import os
 from pathlib import Path
+from runpy import run_path
+from shutil import copyfile
+from tempfile import TemporaryDirectory
 from urllib.parse import parse_qs, urlsplit
 from xml.etree import ElementTree
 
@@ -14,9 +19,11 @@ LANGUAGES = {
     "ja": ("English", "カメラで試す", "撮影済みの写真を整える", ("通常の写真", "投稿", "1枚", "複数枚", "ストーリー")),
     "en": ("日本語", "Try the camera", "Edit a photo", ("Regular photo", "Feed post", "one photo", "multiple photos", "Story")),
 }
-ANALYTICS_ORIGIN = "https://guide-metrics.test"
-ANALYTICS_SITE = Path(__file__).resolve().parents[1] / "analytics-site"
-GUIDE_ASSETS = {"/favicon.png", "/styles.css", "/guides/guides.css", "/guides/analytics.js"}
+PROJECT_ID = "aipc-analytics-test"
+ANALYTICS_ORIGIN = f"https://{PROJECT_ID}.web.app"
+METRICS_PATH = "/guides/metrics.html"
+ROOT = Path(__file__).resolve().parents[1]
+GUIDE_ASSETS = {"/favicon.png", "/styles.css", "/guides/guides.css", "/guides/analytics.js", "/production-host.js"}
 
 
 def check_metadata(page, language):
@@ -53,9 +60,9 @@ def check_guide_flow(page, origin):
         expect(page.locator(".guide-scene")).to_have_count(3)
         assert page.locator("form, input, iframe").count() == 0
         expect(page.locator("#guide-analytics")).to_be_hidden()
-        scripts = page.locator("script")
-        expect(scripts).to_have_count(1)
-        expect(scripts).to_have_attribute("src", "/guides/analytics.js")
+        assert page.locator("script").evaluate_all("scripts => scripts.map(script => script.getAttribute('src'))") == [
+            "/production-host.js", "/guides/analytics.js",
+        ]
         assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
         for label in formats:
             expect(page.locator("dl")).to_contain_text(label)
@@ -95,7 +102,7 @@ def check_guide_flow(page, origin):
 
 
 
-def check_analytics(context, origin):
+def check_analytics(context, release):
     google = []
     gtm_fixture = """
         let isolated = false;
@@ -113,30 +120,31 @@ def check_analytics(context, origin):
         google.append(request)
         route.fulfill(status=200, content_type="application/javascript", body=gtm_fixture)
 
-    def enabled_guide(route):
-        response = route.fetch()
-        html = response.text().replace("frame-src 'none';", f"frame-src {ANALYTICS_ORIGIN};")
-        html = html.replace('name="guide-analytics-origin" content=""',
-                            f'name="guide-analytics-origin" content="{ANALYTICS_ORIGIN}"')
-        route.fulfill(response=response, body=html)
+    hosting = json.loads((ROOT / "firebase.json").read_text(encoding="utf-8"))["hosting"]
 
-    context.route(f"{origin}/guides/*.html", enabled_guide)
-    context.route(f"{ANALYTICS_ORIGIN}/", lambda route: route.fulfill(
-        status=200,
-        content_type="text/html",
-        headers={"Content-Security-Policy": f"frame-ancestors {origin}"},
-        path=ANALYTICS_SITE / "index.html",
-    ))
-    context.route(f"{ANALYTICS_ORIGIN}/analytics.js", lambda route: route.fulfill(
-        status=200, content_type="application/javascript", path=ANALYTICS_SITE / "analytics.js",
-    ))
+    def firebase_site(route):
+        path = urlsplit(route.request.url).path
+        relative = path.lstrip("/") or "index.html"
+        file = release / relative
+        if not file.is_file():
+            file = ROOT / "prototype" / relative
+        headers = {
+            header["key"]: header["value"]
+            for rule in hosting["headers"] if rule["source"] in ("**", path)
+            for header in rule["headers"]
+        }
+        route.fulfill(status=200, content_type=guess_type(file.name)[0], headers=headers, path=file)
+
+    alternate = f"https://{PROJECT_ID}.firebaseapp.com"
+    for host in (PRODUCTION, ANALYTICS_ORIGIN, alternate):
+        context.route(f"{host}/**", firebase_site)
     context.route("https://www.googletagmanager.com/**", intercept)
     page = context.new_page()
-    page.goto(origin + "/guides/ja.html", wait_until="networkidle")
+    page.goto(PRODUCTION + "/guides/ja.html", wait_until="networkidle")
     expect(page.locator("iframe")).to_have_count(0)
     assert not google
     page.get_by_role("button", name="計測を許可").click()
-    expect(page.locator("iframe")).to_have_attribute("src", ANALYTICS_ORIGIN + "/#ja")
+    expect(page.locator("iframe")).to_have_attribute("src", ANALYTICS_ORIGIN + METRICS_PATH + "#ja")
     frame = page.locator("iframe").element_handle().content_frame()
     frame.wait_for_function("window.analyticsFixture?.isolated === true")
     proof = frame.evaluate("window.analyticsFixture")
@@ -157,7 +165,7 @@ def check_analytics(context, origin):
 
     page.get_by_role("link", name="English", exact=True).click()
     expect(page.get_by_role("button", name="Turn off analytics")).to_be_visible()
-    expect(page.locator("iframe")).to_have_attribute("src", ANALYTICS_ORIGIN + "/#en")
+    expect(page.locator("iframe")).to_have_attribute("src", ANALYTICS_ORIGIN + METRICS_PATH + "#en")
     page.wait_for_load_state("networkidle")
     assert len(google) == 2
     page.get_by_role("button", name="Turn off analytics").click()
@@ -166,9 +174,9 @@ def check_analytics(context, origin):
     expect(page.get_by_role("button", name="Allow analytics")).to_be_visible()
     assert len(google) == 2
 
-    page.goto(ANALYTICS_ORIGIN + "/#ja", wait_until="networkidle")
+    page.goto(ANALYTICS_ORIGIN + METRICS_PATH + "#ja", wait_until="networkidle")
     assert len(google) == 2
-    page.goto(origin + "/guides/ja.html", wait_until="networkidle")
+    page.goto(PRODUCTION + "/guides/ja.html", wait_until="networkidle")
     with page.expect_request("https://www.googletagmanager.com/gtm.js?id=GTM-N58XT89Z"):
         page.get_by_role("button", name="計測を許可").click()
     page.wait_for_load_state("networkidle")
@@ -178,7 +186,26 @@ def check_analytics(context, origin):
     page.wait_for_load_state("networkidle")
     expect(page.locator('iframe, script[src*="analytics"]')).to_have_count(0)
     assert len(google) == 3
+
+    page.goto(ANALYTICS_ORIGIN + "/index.html#camera", wait_until="networkidle")
+    page.wait_for_url(PRODUCTION + "/index.html#camera")
+    expect(page.locator("#camera-start")).to_be_visible()
+    page.goto(alternate + GUIDE_PATHS["en"], wait_until="networkidle")
+    page.wait_for_url(PRODUCTION + GUIDE_PATHS["en"])
+    expect(page.get_by_role("button", name="Turn off analytics")).to_be_visible()
+    page.wait_for_load_state("networkidle")
+    assert len(google) == 4
     page.close()
+
+
+def staged_release(release):
+    release.mkdir(exist_ok=True)
+    (release / "guides").mkdir()
+    for name in ("index.html", "guides/metrics.html", *(path.lstrip("/") for path in GUIDE_PATHS.values())):
+        copyfile(ROOT / "prototype" / name, release / name)
+    configure = run_path(str(ROOT / "scripts/configure_guide_analytics.py"))["configure"]
+    configure(release, PROJECT_ID)
+    return release
 
 
 def check_sitemap(page, origin):
@@ -204,6 +231,7 @@ if __name__ == "__main__":
         page = context.new_page()
         check_guide_flow(page, origin)
         check_sitemap(page, origin)
-        check_analytics(page.context, origin)
+        with TemporaryDirectory() as directory:
+            check_analytics(page.context, staged_release(Path(directory)))
         browser.close()
     print("Passed: bilingual guides, static requests, search metadata, analytics consent and manual camera/editor entry in Chromium.")

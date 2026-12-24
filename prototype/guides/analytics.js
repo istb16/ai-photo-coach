@@ -1,6 +1,6 @@
 const analyticsOrigin = document.querySelector('meta[name="guide-analytics-origin"]').content;
 
-if (analyticsOrigin && analyticsOrigin !== location.origin) {
+if (analyticsOrigin && location.origin === "https://aipc.tk3.biz") {
   const analyticsControls = document.querySelector("#guide-analytics");
   const analyticsToggle = analyticsControls.querySelector("button");
   const consentKey = "aipc-guide-analytics-v1";
@@ -19,7 +19,7 @@ if (analyticsOrigin && analyticsOrigin !== location.origin) {
     if (enabled && !analyticsFrame) {
       const language = document.documentElement.lang === "en" ? "en" : "ja";
       analyticsFrame = document.createElement("iframe");
-      analyticsFrame.src = `${analyticsOrigin}/#${language}`;
+      analyticsFrame.src = `${analyticsOrigin}/guides/metrics.html#${language}`;
       analyticsFrame.setAttribute("sandbox", "allow-scripts allow-same-origin");
       analyticsFrame.referrerPolicy = "no-referrer";
       analyticsFrame.title = analyticsToggle.dataset.frameTitle;
