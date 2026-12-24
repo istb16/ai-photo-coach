@@ -17,6 +17,7 @@
   <script src="composition.js" defer></script>
   <script src="camera.js" defer></script>
   <script src="photo-practice.js" defer></script>
+  <script src="memory-receipt.js" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -38,6 +39,7 @@
       <button type="button" id="edit-mode" aria-pressed="true" aria-controls="editor-view">写真を整える</button>
       <button type="button" id="camera-mode" aria-pressed="false" aria-controls="camera-view">カメラで撮る</button>
       <button type="button" id="practice-mode" aria-pressed="false" aria-controls="practice-view">撮影の傾向</button>
+      <button type="button" id="receipt-mode" aria-pressed="false" aria-controls="receipt-view">思い出レシート</button>
     </nav>
     <fieldset id="output-modes" class="output-modes">
       <legend>写真の用途</legend>
@@ -332,6 +334,46 @@
               <option value="landscape">風景</option>
             </select>
             <button type="button" id="practice-camera">撮影ガイドを開く</button>
+          </div>
+        </section>
+      </div>
+    </section>
+    <section id="receipt-view" aria-labelledby="receipt-title" hidden>
+      <div class="page-heading">
+        <h1 id="receipt-title" tabindex="-1">思い出レシート</h1>
+        <p>写真・日付・テーマ色を一枚にまとめます。写真は最大4枚まで選べます。</p>
+      </div>
+      <div class="receipt-layout">
+        <section class="controls" aria-labelledby="receipt-photos">
+          <h2 id="receipt-photos">写真と文面</h2>
+          <div class="input-actions">
+            <input id="receipt-input" type="file" accept="image/*,.heic,.heif" multiple hidden>
+            <button type="button" id="receipt-add">レシートに写真を追加</button>
+          </div>
+          <p id="receipt-count" role="status"></p>
+          <ul id="receipt-list" class="receipt-list" hidden></ul>
+          <div class="receipt-fields" id="receipt-fields" hidden>
+            <label for="receipt-date">レシートの日付（任意）</label>
+            <input id="receipt-date" type="text" maxlength="48" aria-describedby="receipt-date-help">
+            <p id="receipt-date-help"></p>
+            <button type="button" id="receipt-use-date" class="secondary" hidden>写真の撮影日を使う</button>
+            <div class="receipt-color-row">
+              <label for="receipt-color">テーマ色</label>
+              <input id="receipt-color" type="color" value="#31534a">
+              <button type="button" id="receipt-use-color" class="secondary">写真の色に戻す</button>
+            </div>
+            <label for="receipt-note">思い出のメモ（任意）</label>
+            <textarea id="receipt-note" maxlength="72" rows="3"></textarea>
+          </div>
+          <button type="button" id="receipt-cancel" class="secondary">レシートをやめる</button>
+        </section>
+        <section class="controls" aria-labelledby="receipt-preview-title">
+          <h2 id="receipt-preview-title">仕上がり</h2>
+          <p id="receipt-status" role="status">写真を選ぶと、ここにレシートが表示されます。</p>
+          <canvas id="receipt-preview" role="img" aria-label="思い出レシートの仕上がり" hidden></canvas>
+          <div class="output-actions">
+            <button type="button" id="receipt-save" disabled>レシートを保存</button>
+            <button type="button" id="receipt-share" class="secondary" hidden>レシートを共有</button>
           </div>
         </section>
       </div>

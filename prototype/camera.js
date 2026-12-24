@@ -3,9 +3,11 @@
 const editorView = document.querySelector("#editor-view");
 const cameraView = document.querySelector("#camera-view");
 const practiceView = document.querySelector("#practice-view");
+const receiptView = document.querySelector("#receipt-view");
 const editMode = document.querySelector("#edit-mode");
 const cameraMode = document.querySelector("#camera-mode");
 const practiceMode = document.querySelector("#practice-mode");
+const receiptMode = document.querySelector("#receipt-mode");
 const cameraStart = document.querySelector("#camera-start");
 const cameraStop = document.querySelector("#camera-stop");
 const shutter = document.querySelector("#shutter");
@@ -287,10 +289,12 @@ function showView(view) {
   editorView.hidden = view !== "editor";
   cameraView.hidden = view !== "camera";
   practiceView.hidden = view !== "practice";
-  modes.hidden = view === "practice";
+  receiptView.hidden = view !== "receipt";
+  modes.hidden = view === "practice" || view === "receipt";
   editMode.setAttribute("aria-pressed", String(view === "editor"));
   cameraMode.setAttribute("aria-pressed", String(view === "camera"));
   practiceMode.setAttribute("aria-pressed", String(view === "practice"));
+  receiptMode.setAttribute("aria-pressed", String(view === "receipt"));
   if (view === "camera") {
     if (!cameraStream) syncCameraFormat();
   } else {
@@ -570,6 +574,7 @@ setAdvice(messages.idle);
 editMode.addEventListener("click", () => showView("editor"));
 cameraMode.addEventListener("click", () => showView("camera"));
 practiceMode.addEventListener("click", () => showView("practice"));
+receiptMode.addEventListener("click", () => showView("receipt"));
 cameraStart.addEventListener("click", startCamera);
 cameraStop.addEventListener("click", () => {
   stopCamera("カメラを停止しました。");
