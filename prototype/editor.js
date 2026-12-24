@@ -115,6 +115,12 @@ function updateBundleButton() {
   bundle.textContent = exporting ? "ZIPを準備中" : preparedZip ? "ZIPを保存" : "ZIPを準備";
 }
 
+function invalidateCarousel() {
+  preparedZip = null;
+  carouselDesign.clearCollage();
+  updateBundleButton();
+}
+
 function invalidateOutput() {
   renderId += 1;
   clearTimeout(encodeTimer);
@@ -193,7 +199,7 @@ function renderCarousel() {
     function move(direction) {
       const next = index + direction;
       [entries[index], entries[next]] = [entries[next], entries[index]];
-      preparedZip = null;
+      invalidateCarousel();
       refreshCarousel();
       loadActive();
       carouselList.children[next]?.querySelector(".photo-choice")?.focus();
@@ -206,7 +212,7 @@ function renderCarousel() {
     const remove = button("削除", () => {
       entries.splice(index, 1);
       if (selectedEntry === entry) selectedEntry = entries[Math.min(index, entries.length - 1)] ?? null;
-      preparedZip = null;
+      invalidateCarousel();
       refreshCarousel();
       loadActive();
       (carouselList.querySelector('[aria-pressed="true"]') ?? pick).focus();
@@ -233,6 +239,7 @@ async function loadActive(message = "") {
   const selection = ++requestId;
   invalidateOutput();
   releasePhoto();
+  carouselDesign.refresh();
   framing.disabled = true;
   storyTitle.disabled = true;
   positionControls.hidden = true;
@@ -280,9 +287,11 @@ function addCarousel(sources, message = "") {
   const added = sources.slice(0, maxPhotos - entries.length);
   if (added.length) {
     const start = entries.length;
-    for (const source of added) entries.push({ source, ...defaultFraming("contain") });
+    for (const source of added) {
+      entries.push({ source, ...defaultFraming("contain"), layout: "plain", caption: "", matchStrength: 60 });
+    }
     selectedEntry = entries[start];
-    preparedZip = null;
+    invalidateCarousel();
   }
   refreshCarousel();
   const limited = added.length < sources.length ? `複数枚投稿に選べる写真は${maxPhotos}枚までです。` : "";
@@ -318,10 +327,11 @@ function coverFrame(width, height, ratio, offset = 0.5) {
   return [(width - cropWidth) * offset, (height - cropHeight) * offset, cropWidth, cropHeight];
 }
 
-function drawOutput(drawing, target, image, layout, config, adjustments) {
+function drawOutput(drawing, target, image, layout, config, adjustments, options = {}) {
   if (target.width !== layout.width) target.width = layout.width;
   if (target.height !== layout.height) target.height = layout.height;
   const { width, height } = target;
+  const [left, offset, frameWidth, frameHeight] = options.frame ?? [0, 0, width, height];
   const sourceWidth = image.naturalWidth;
   const sourceHeight = image.naturalHeight;
   const cover = config.fit === "cover";
@@ -332,17 +342,18 @@ function drawOutput(drawing, target, image, layout, config, adjustments) {
   drawing.clearRect(0, 0, width, height);
   drawing.imageSmoothingQuality = "high";
   let crop = [0, 0, sourceWidth, sourceHeight];
-  let destination = [0, 0, width, height];
+  let destination = [left, offset, frameWidth, frameHeight];
   if (cover) {
-    crop = coverFrame(sourceWidth, sourceHeight, width / height, config.position / 100);
+    crop = coverFrame(sourceWidth, sourceHeight, frameWidth / frameHeight, config.position / 100);
   } else {
-    const photoArea = height - top - bottom;
-    const scale = Math.min(width / sourceWidth, photoArea / sourceHeight);
+    const photoArea = frameHeight - top - bottom;
+    const scale = Math.min(frameWidth / sourceWidth, photoArea / sourceHeight);
     const drawWidth = sourceWidth * scale;
     const drawHeight = sourceHeight * scale;
-    destination = [(width - drawWidth) / 2, top + (photoArea - drawHeight) / 2, drawWidth, drawHeight];
+    destination = [left + (frameWidth - drawWidth) / 2, offset + top + (photoArea - drawHeight) / 2, drawWidth, drawHeight];
   }
   photoAdjustments.draw(drawing, image, crop, destination, adjustments);
+  if (options.tone) carouselDesign.apply(drawing, destination, options.tone);
   drawing.save();
   drawing.globalCompositeOperation = "destination-over";
   drawing.fillStyle = "#f4efe5";
@@ -398,7 +409,12 @@ function render() {
   positionLabel.textContent = wider ? "枠の位置（左右）" : "枠の位置（上下）";
   positionHint.textContent = wider ? "左端から右端の間で枠を動かせます。" : "上端から下端の間で枠を動かせます。";
 
-  drawOutput(context, canvas, image, layout, config, adjustments);
+  if (mode === "carousel") {
+    carouselDesign.drawSlide(context, canvas, image, config);
+    carouselDesign.refresh();
+  } else {
+    drawOutput(context, canvas, image, layout, config, adjustments);
+  }
   photoAdjustments.refresh(source, image);
   photoCoach.refresh();
   let name = `ai-photo-coach-${mode}.jpg`;
@@ -444,26 +460,25 @@ function changeLayout() {
   config.fit = framing.querySelector(":checked")?.value ?? config.fit;
   config.position = position.valueAsNumber;
   if (mode === "story") storySettings.title = storyTitle.value;
-  if (mode === "carousel") preparedZip = null;
-  updateBundleButton();
+  if (mode === "carousel") invalidateCarousel();
   showStatus("");
   render();
 }
 
 function changePhotoAdjustments() {
-  if (entries.some(({ source }) => source === activeSource())) preparedZip = null;
-  updateBundleButton();
+  if (entries.some(({ source }) => source === activeSource())) invalidateCarousel();
   showStatus("");
   render();
 }
 
-async function prepareCarousel() {
+async function prepareCarousel(collage = false) {
   if (exporting || entries.length < 2) return;
-  if (preparedZip) {
+  if (!collage && preparedZip) {
     downloadFile(preparedZip, "ai-photo-coach-carousel.zip");
     showStatus("ZIPの保存を開始しました。");
     return;
   }
+  if (collage) carouselDesign.clearCollage();
 
   exporting = true;
   invalidateOutput();
@@ -479,31 +494,41 @@ async function prepareCarousel() {
   const working = document.createElement("canvas");
   const drawing = working.getContext("2d");
   const files = [];
+  let completed = 0;
   let failed = false;
   try {
+    const collageDrawing = collage ? carouselDesign.collageContext() : null;
     for (const entry of entries) {
-      showStatus(`${files.length + 1} / ${entries.length}枚目を準備しています。`);
+      showStatus(`${completed + 1} / ${entries.length}枚目を準備しています。`);
       const resource = openImage(entry.source);
       try {
         await resource.image.decode();
-        drawOutput(drawing, working, resource.image, presets.carousel, entry, photoAdjustments.get(entry.source));
-        const blob = await encode(working);
-        files.push(new File([blob], `${numberName(files.length)}.jpg`, { type: "image/jpeg" }));
+        carouselDesign.drawSlide(drawing, working, resource.image, entry);
+        if (collageDrawing) {
+          carouselDesign.drawCollageTile(collageDrawing, working, completed);
+        } else {
+          const blob = await encode(working);
+          files.push(new File([blob], `${numberName(completed)}.jpg`, { type: "image/jpeg" }));
+        }
+        completed += 1;
       } finally {
         releaseImage(resource);
       }
     }
-    preparedZip = await createImageZip(files);
+    if (collage) carouselDesign.finishCollage(await encode(carouselDesign.collagePreview));
+    else preparedZip = await createImageZip(files);
   } catch {
     failed = true;
+    if (collage) carouselDesign.clearCollage();
   } finally {
     working.width = 0;
     working.height = 0;
     exporting = false;
     for (const control of [modes, carouselControls, position, ...navigation]) control.disabled = false;
     updateModeUI();
-    await loadActive(failed ? "" : "ZIPの準備ができました。「ZIPを保存」を押してください。");
-    if (failed) showStatus(`${Math.min(files.length + 1, entries.length)}枚目から先を準備できませんでした。写真を確認して、もう一度試してください。`, true);
+    const ready = collage ? "コラージュができました。仕上がりを確認して保存できます。" : "ZIPの準備ができました。「ZIPを保存」を押してください。";
+    await loadActive(failed ? "" : ready);
+    if (failed) showStatus(`${Math.min(completed + 1, entries.length)}枚目から先を準備できませんでした。写真を確認して、もう一度試してください。`, true);
   }
 }
 
@@ -536,7 +561,7 @@ modes.addEventListener("change", ({ target }) => {
 framing.addEventListener("change", changeLayout);
 position.addEventListener("input", changeLayout);
 storyTitle.addEventListener("input", changeLayout);
-bundle.addEventListener("click", prepareCarousel);
+bundle.addEventListener("click", () => prepareCarousel());
 
 save.addEventListener("click", () => {
   if (!prepared) return;
