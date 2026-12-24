@@ -63,7 +63,7 @@ def check_design(page):
     expect(strength).to_have_value("100")
     layout = page.get_by_label("この写真のレイアウト")
     layout.select_option("magazine")
-    page.get_by_label("雑誌風のひとこと（任意）").fill("カフェの朝")
+    page.get_by_label("雑誌風のキャプション（任意）").fill("カフェの朝")
     magazine = download(page, save)
     with Image.open(magazine) as image:
         assert abs(image.getpixel((28, 100))[0] - 244) <= 3
