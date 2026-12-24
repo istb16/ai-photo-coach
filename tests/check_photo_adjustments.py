@@ -2,11 +2,12 @@
 import argparse
 from io import BytesIO
 import os
+from zipfile import ZipFile
 
 from PIL import Image, ImageDraw
 from playwright.sync_api import expect, sync_playwright
 
-from check_photo_privacy import check_jpeg, download
+from check_photo_privacy import check_jpeg, download, select_format
 
 
 def fixture(second=False):
@@ -78,6 +79,28 @@ def check_adjustments(page):
     expect(right).to_be_hidden()
 
 
+def check_zip_after_single_edit(page):
+    page.locator("#photo-input").set_input_files(fixture())
+    expect(page.get_by_role("button", name="JPEGを保存")).to_be_enabled()
+    select_format(page, "carousel")
+    page.locator("#photo-input").set_input_files(fixture(second=True))
+    page.get_by_role("button", name="ZIPを準備").click()
+    with ZipFile(download(page, "ZIPを保存")) as bundle:
+        original_first, original_second = bundle.read("01.jpg"), bundle.read("02.jpg")
+    select_format(page, "feed")
+    expect(page.get_by_role("button", name="JPEGを保存")).to_be_enabled()
+    page.locator("#brightness").press("End")
+    expect(page.locator("#brightness")).to_have_value("30")
+    select_format(page, "carousel")
+    page.get_by_role("button", name="1枚目・表紙", exact=True).click()
+    adjusted = download(page, "この写真を保存").read_bytes()
+    assert adjusted != original_first
+    page.get_by_role("button", name="ZIPを準備").click()
+    with ZipFile(download(page, "ZIPを保存")) as bundle:
+        assert bundle.read("01.jpg") == adjusted
+        assert bundle.read("02.jpg") == original_second
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("url", nargs="?", default="http://127.0.0.1:3000/")
@@ -87,5 +110,6 @@ if __name__ == "__main__":
         page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
         assert page.goto(args.url).ok
         check_adjustments(page)
+        check_zip_after_single_edit(page)
         browser.close()
     print("Chromium: brightness adjustment, manual leveling, reset and contour comparison passed.")

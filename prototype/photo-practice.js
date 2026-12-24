@@ -68,8 +68,9 @@ function observePracticePhoto(image, preview) {
   const pixels = context.getImageData(0, 0, base, base).data;
   let luma = 0;
   let opacity = 0;
-  let warmth = 0;
   let colored = 0;
+  let redArea = 0;
+  let blueArea = 0;
   for (let i = 0; i < pixels.length; i += 4) {
     const red = pixels[i];
     const green = pixels[i + 1];
@@ -77,13 +78,18 @@ function observePracticePhoto(image, preview) {
     const alpha = pixels[i + 3] / 255;
     luma += alpha * (0.2126 * red + 0.7152 * green + 0.0722 * blue);
     opacity += alpha;
-    if (Math.max(red, green, blue) - Math.min(red, green, blue) >= 45) {
-      warmth += alpha * (red - blue);
-      colored += alpha;
-    }
+    const peak = Math.max(red, green, blue);
+    const chroma = peak - Math.min(red, green, blue);
+    if (chroma < 45) continue;
+    colored += alpha;
+    // Hue in sixths of the color wheel. Green pixels do not vote red or blue.
+    const hue = peak === red ? ((green - blue) / chroma + 6) % 6
+      : peak === green ? 2 + (blue - red) / chroma : 4 + (red - green) / chroma;
+    if (hue <= 0.5 || hue >= 5.5) redArea += alpha;
+    if (hue >= 3.25 && hue <= 4.5) blueArea += alpha;
   }
-  const colorBias = colored / opacity >= 0.15 ? warmth / colored : 0;
-  const color = !opacity ? "unknown" : colorBias > 24 ? "warm" : colorBias < -24 ? "cool" : "other";
+  const color = !opacity ? "unknown" : colored < opacity * 0.15 ? "other"
+    : redArea >= colored * 0.6 ? "warm" : blueArea >= colored * 0.6 ? "cool" : "other";
   const subject = opacity >= base * base * 0.98 ? findSubject(pixels, base, base) : null;
   const x = subject ? subject.left + subject.width / 2 : null;
   const position = x === null ? "unknown" : x < 1 / 3 ? "left" : x > 2 / 3 ? "right" : "center";
@@ -115,10 +121,12 @@ function observePracticePhoto(image, preview) {
   const items = [];
   let processing = false;
   let notice = "";
+  let thirdsExercise = false;
 
   const shapes = { portrait: "縦長", landscape: "横長", square: "正方形に近い" };
   const colors = { warm: "赤系が多め", cool: "青系が多め", other: "赤・青の偏りが小さい", unknown: "色不明" };
   const positions = { left: "左寄り", center: "中央", right: "右寄り", unknown: "判定を保留" };
+  const thirdsIntents = { object: "left", person: "upper", food: "thirds", plush: "place", landscape: "sky" };
 
   function entry(file) {
     const item = { file, information: null, failed: false };
@@ -182,6 +190,7 @@ function observePracticePhoto(image, preview) {
 
   function refresh() {
     const analyzed = items.flatMap(({ information }) => information ? [information] : []);
+    thirdsExercise = false;
     const total = analyzed.length;
     const failed = items.filter(({ failed }) => failed).length;
     const waiting = items.length - total - failed;
@@ -229,6 +238,7 @@ function observePracticePhoto(image, preview) {
     if (total >= 3 && dark / total >= 0.6) {
       task.textContent = `暗めの写真が${dark}枚あります。同じ被写体を、今の向きと光が当たる向きで一枚ずつ撮り、見え方を比べてみましょう。`;
     } else if (centered >= 3 && centered / Math.max(1, total - unknown) >= 2 / 3) {
+      thirdsExercise = true;
       task.textContent = `中央に位置の候補がある写真が${centered}枚あります。同じ被写体を、次は三分割線の近くに置いて一枚撮ってみましょう。`;
     } else if (total >= 3 && Math.max(warm, cool) / total >= 0.6) {
       task.textContent = `${warm > cool ? "赤系" : "青系"}が多めの写真が${Math.max(warm, cool)}枚あります。同じ被写体で、背景の色だけ変えて一枚撮ってみましょう。`;
@@ -259,6 +269,10 @@ function observePracticePhoto(image, preview) {
     const subject = subjectMode.querySelector(`[value="${genreSelect.value}"]`);
     subject.checked = true;
     subject.dispatchEvent(new Event("change", { bubbles: true }));
+    if (thirdsExercise) {
+      compositionIntent.value = thirdsIntents[genreSelect.value];
+      compositionIntent.dispatchEvent(new Event("change", { bubbles: true }));
+    }
     showView("camera");
   });
   refresh();

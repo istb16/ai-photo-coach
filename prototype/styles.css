@@ -488,7 +488,7 @@ body:has(.camera-live) { overflow: hidden; }
 #carousel-list .photo-choice[aria-pressed="true"] { background: #e7f0e8; border-color: var(--accent); }
 @media (max-width: 730px) {
   .preview-frame.is-story { width: min(100%, 172px); }
-  .story-camera .camera-frame { width: min(100%, 250px, 36svh); }
+  .story-camera:not(.camera-live) .camera-frame { width: min(100%, 250px, 36svh); }
 }
 
 .photo-coach { margin-top: 22px; border-top: 1px solid var(--border); padding-top: 15px; }

@@ -451,7 +451,7 @@ function changeLayout() {
 }
 
 function changePhotoAdjustments() {
-  if (mode === "carousel") preparedZip = null;
+  if (entries.some(({ source }) => source === activeSource())) preparedZip = null;
   updateBundleButton();
   showStatus("");
   render();
