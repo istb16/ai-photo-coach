@@ -45,6 +45,11 @@ jobs:
           FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: '"$RUNNER_TEMP/aipc-firebase/bin/python" tests/verify_firebase_access.py'
+      - name: Configure the optional guide analytics origin
+        if: github.event_name == 'release'
+        env:
+          GUIDE_ANALYTICS_ORIGIN: ${{ vars.GUIDE_ANALYTICS_ORIGIN }}
+        run: python3 scripts/configure_guide_analytics.py
       - uses: FirebaseExtended/action-hosting-deploy@500ac625ca2dd40cbd15f7659af953801858032a # v0.11.0
         if: github.event_name == 'release'
         with:

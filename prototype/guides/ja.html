@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; frame-src 'none'; form-action 'none'; base-uri 'none'">
   <title>スマホ撮影ガイド｜カフェ・旅行・友達の撮り方</title>
   <meta name="description" content="カフェの料理、旅先の風景、友達の全身写真をスマホで撮るコツ。構図の作例を見て、通常の写真・Instagram投稿・ストーリーに合う枠を選べます。">
   <link rel="canonical" href="https://aipc.tk3.biz/guides/ja.html">
@@ -17,6 +17,8 @@
   <link rel="icon" href="/favicon.png" type="image/png">
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/guides/guides.css">
+  <meta name="guide-analytics-origin" content="">
+  <script src="/guides/analytics.js" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -73,6 +75,12 @@
         <a href="/">撮影済みの写真を整える</a>
       </div>
       <p class="guide-note">カメラは開始ボタンを押してから起動します。シャッターは手動です。選んだ写真や撮影情報はガイドページに渡りません。</p>
+    </section>
+
+    <section id="guide-analytics" class="guide-analytics" aria-labelledby="guide-analytics-title" hidden>
+      <h2 id="guide-analytics-title">ガイドのアクセス計測</h2>
+      <p>許可すると、Google AnalyticsにこのガイドのURL・言語などが送信され、通信先にはIPアドレスが伝わります。写真や撮影情報は共有しません。設定はここでいつでも変更できます。 <a href="https://policies.google.com/technologies/partner-sites">Googleによるデータの使用</a></p>
+      <button type="button" data-enable="計測を許可" data-disable="計測を停止" data-frame-title="ガイドのアクセス計測">計測を許可</button>
     </section>
   </main>
 </body>

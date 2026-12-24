@@ -104,3 +104,12 @@
 @media (max-width: 700px) {
   .guide-scenes { grid-template-columns: 1fr; }
 }
+
+.guide-analytics {
+  max-width: 68ch;
+  margin-block-start: 24px;
+  padding-block-start: 16px;
+  border-top: 1px solid var(--border);
+}
+.guide-analytics p { color: var(--muted); font-size: .875rem; margin-block: 6px 12px; }
+.guide-analytics button { min-height: 44px; }

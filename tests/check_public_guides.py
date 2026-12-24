@@ -1,7 +1,8 @@
 """Verify public guide discovery and first actions in Chromium."""
 import argparse
 import os
-from urllib.parse import urlsplit
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 from xml.etree import ElementTree
 
 from playwright.sync_api import expect, sync_playwright
@@ -13,7 +14,9 @@ LANGUAGES = {
     "ja": ("English", "カメラで試す", "撮影済みの写真を整える", ("通常の写真", "投稿", "1枚", "複数枚", "ストーリー")),
     "en": ("日本語", "Try the camera", "Edit a photo", ("Regular photo", "Feed post", "one photo", "multiple photos", "Story")),
 }
-GUIDE_ASSETS = {"/favicon.png", "/styles.css", "/guides/guides.css"}
+ANALYTICS_ORIGIN = "https://guide-metrics.test"
+ANALYTICS_SITE = Path(__file__).resolve().parents[1] / "analytics-site"
+GUIDE_ASSETS = {"/favicon.png", "/styles.css", "/guides/guides.css", "/guides/analytics.js"}
 
 
 def check_metadata(page, language):
@@ -48,7 +51,11 @@ def check_guide_flow(page, origin):
         assert page.url == origin + GUIDE_PATHS[language]
         check_metadata(page, language)
         expect(page.locator(".guide-scene")).to_have_count(3)
-        assert page.locator("script, form, input, iframe").count() == 0
+        assert page.locator("form, input, iframe").count() == 0
+        expect(page.locator("#guide-analytics")).to_be_hidden()
+        scripts = page.locator("script")
+        expect(scripts).to_have_count(1)
+        expect(scripts).to_have_attribute("src", "/guides/analytics.js")
         assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
         for label in formats:
             expect(page.locator("dl")).to_contain_text(label)
@@ -87,6 +94,93 @@ def check_guide_flow(page, origin):
     assert not errors, errors
 
 
+
+def check_analytics(context, origin):
+    google = []
+    gtm_fixture = """
+        let isolated = false;
+        try { parent.document.title; } catch (error) { isolated = error.name === "SecurityError"; }
+        window.analyticsFixture = {
+          isolated,
+          origin: self.origin,
+          referrer: document.referrer,
+          layer: dataLayer.map(entry => entry.event ? entry.event : Array.from(entry)),
+        };
+    """
+
+    def intercept(route):
+        request = route.request
+        google.append(request)
+        route.fulfill(status=200, content_type="application/javascript", body=gtm_fixture)
+
+    def enabled_guide(route):
+        response = route.fetch()
+        html = response.text().replace("frame-src 'none';", f"frame-src {ANALYTICS_ORIGIN};")
+        html = html.replace('name="guide-analytics-origin" content=""',
+                            f'name="guide-analytics-origin" content="{ANALYTICS_ORIGIN}"')
+        route.fulfill(response=response, body=html)
+
+    context.route(f"{origin}/guides/*.html", enabled_guide)
+    context.route(f"{ANALYTICS_ORIGIN}/", lambda route: route.fulfill(
+        status=200,
+        content_type="text/html",
+        headers={"Content-Security-Policy": f"frame-ancestors {origin}"},
+        path=ANALYTICS_SITE / "index.html",
+    ))
+    context.route(f"{ANALYTICS_ORIGIN}/analytics.js", lambda route: route.fulfill(
+        status=200, content_type="application/javascript", path=ANALYTICS_SITE / "analytics.js",
+    ))
+    context.route("https://www.googletagmanager.com/**", intercept)
+    page = context.new_page()
+    page.goto(origin + "/guides/ja.html", wait_until="networkidle")
+    expect(page.locator("iframe")).to_have_count(0)
+    assert not google
+    page.get_by_role("button", name="計測を許可").click()
+    expect(page.locator("iframe")).to_have_attribute("src", ANALYTICS_ORIGIN + "/#ja")
+    frame = page.locator("iframe").element_handle().content_frame()
+    frame.wait_for_function("window.analyticsFixture?.isolated === true")
+    proof = frame.evaluate("window.analyticsFixture")
+    assert proof["origin"] == ANALYTICS_ORIGIN and proof["referrer"] == ""
+    assert proof["layer"][0][2] == {
+        "analytics_storage": "denied",
+        "ad_storage": "denied",
+        "ad_user_data": "denied",
+        "ad_personalization": "denied",
+    }
+    fields = proof["layer"][1][1]
+    assert fields["page_location"] == PRODUCTION + GUIDE_PATHS["ja"]
+    assert fields["page_referrer"] == "" and fields["language"] == "ja"
+    assert len(google) == 1 and google[0].method == "GET"
+    tag_url = urlsplit(google[0].url)
+    assert tag_url.path == "/gtm.js" and parse_qs(tag_url.query) == {"id": ["GTM-N58XT89Z"]}
+    assert "referer" not in google[0].all_headers()
+
+    page.get_by_role("link", name="English", exact=True).click()
+    expect(page.get_by_role("button", name="Turn off analytics")).to_be_visible()
+    expect(page.locator("iframe")).to_have_attribute("src", ANALYTICS_ORIGIN + "/#en")
+    page.wait_for_load_state("networkidle")
+    assert len(google) == 2
+    page.get_by_role("button", name="Turn off analytics").click()
+    expect(page.locator("iframe")).to_have_count(0)
+    page.reload(wait_until="networkidle")
+    expect(page.get_by_role("button", name="Allow analytics")).to_be_visible()
+    assert len(google) == 2
+
+    page.goto(ANALYTICS_ORIGIN + "/#ja", wait_until="networkidle")
+    assert len(google) == 2
+    page.goto(origin + "/guides/ja.html", wait_until="networkidle")
+    with page.expect_request("https://www.googletagmanager.com/gtm.js?id=GTM-N58XT89Z"):
+        page.get_by_role("button", name="計測を許可").click()
+    page.wait_for_load_state("networkidle")
+    assert len(google) == 3
+    page.get_by_role("link", name="カメラで試す").click()
+    expect(page.locator("#camera-start")).to_be_visible()
+    page.wait_for_load_state("networkidle")
+    expect(page.locator('iframe, script[src*="analytics"]')).to_have_count(0)
+    assert len(google) == 3
+    page.close()
+
+
 def check_sitemap(page, origin):
     robots = page.request.get(origin + "/robots.txt")
     assert robots.ok and f"Sitemap: {PRODUCTION}/sitemap.xml" in robots.text()
@@ -106,8 +200,10 @@ if __name__ == "__main__":
             executable_path=os.environ.get("CHROMIUM_PATH"),
             args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
         )
-        page = browser.new_page(viewport={"width": 360, "height": 800}, is_mobile=True, has_touch=True)
+        context = browser.new_context(viewport={"width": 360, "height": 800}, is_mobile=True, has_touch=True)
+        page = context.new_page()
         check_guide_flow(page, origin)
         check_sitemap(page, origin)
+        check_analytics(page.context, origin)
         browser.close()
-    print("Passed: bilingual guides, static requests, search metadata and manual camera/editor entry in Chromium.")
+    print("Passed: bilingual guides, static requests, search metadata, analytics consent and manual camera/editor entry in Chromium.")
