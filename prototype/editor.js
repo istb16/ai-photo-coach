@@ -485,7 +485,7 @@ async function prepareCarousel(collage = false) {
   requestId += 1;
   releasePhoto();
   photoAdjustments.refresh(null, null);
-  const navigation = [document.querySelector("#camera-mode"), document.querySelector("#practice-mode")];
+  const navigation = [cameraMode, practiceMode, receiptMode];
   for (const control of [modes, carouselControls, framing, pick, sample, position, ...navigation]) {
     control.disabled = true;
   }
