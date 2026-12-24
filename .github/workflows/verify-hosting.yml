@@ -32,7 +32,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
       - name: Install browser test dependencies
         run: |
           python3 -m venv "$RUNNER_TEMP/aipc-hosting"
@@ -41,5 +41,5 @@ jobs:
           "$RUNNER_TEMP/aipc-hosting/bin/python" -m playwright install --with-deps chromium
       - name: Verify Hosting with a local demo project
         run: |
-          npx --yes firebase-tools@15.37.0 emulators:exec --only hosting --project demo-ai-photo-coach \
+          npx --yes firebase-tools@16.0.1 emulators:exec --only hosting --project demo-ai-photo-coach \
             'python3 tests/check_hosting.py http://127.0.0.1:5000 && python3 tests/check_photo_privacy.py http://127.0.0.1:5000'
