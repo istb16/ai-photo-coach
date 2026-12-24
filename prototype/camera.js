@@ -644,3 +644,5 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden && !cameraView.hidden) stopCamera("カメラを停止しました。続けるには再開してください。");
 });
 window.addEventListener("pagehide", () => stopCamera());
+
+if (window.location.hash === "#camera") showView("camera");
