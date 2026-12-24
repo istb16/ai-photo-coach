@@ -486,6 +486,21 @@ body:has(.camera-live) { overflow: hidden; }
 #carousel-list button { padding-inline: 9px; }
 #carousel-list .photo-choice { flex: 1 0 78px; text-align: left; }
 #carousel-list .photo-choice[aria-pressed="true"] { background: #e7f0e8; border-color: var(--accent); }
+.carousel-design-fields { display: grid; gap: 5px; margin-block: 12px; }
+.carousel-design-fields select, #slide-caption {
+  width: 100%;
+  min-height: 42px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+.carousel-design-fields .coach-actions { margin-top: 0; }
+#match-strength { width: 100%; accent-color: var(--accent); }
+#match-value { margin-inline-start: 8px; font-variant-numeric: tabular-nums; }
+#collage-preview { display: block; width: min(100%, 310px); height: auto; margin-block: 10px; border: 1px solid var(--border); border-radius: 8px; }
 @media (max-width: 730px) {
   .preview-frame.is-story { width: min(100%, 172px); }
   .story-camera:not(.camera-live) .camera-frame { width: min(100%, 250px, 36svh); }
