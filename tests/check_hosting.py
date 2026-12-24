@@ -29,6 +29,13 @@ def check_hosting(origin):
     assert root["X-Content-Type-Options"] == "nosniff"
     assert "no-cache" in {value.strip() for value in root.get("Cache-Control", "").split(",")}
 
+    assert root["Content-Security-Policy"] == "frame-ancestors 'none'"
+    assert head(origin, "/index.html")["Content-Security-Policy"] == "frame-ancestors 'none'"
+    metrics = head(origin, "/guides/metrics.html")
+    assert metrics["Content-Security-Policy"] == "frame-ancestors https://aipc.tk3.biz"
+    assert "noindex" in metrics["X-Robots-Tag"]
+    assert metrics["Referrer-Policy"] == "no-referrer"
+
     worker = head(origin, "/detector-worker.js")
     policy = {directive.strip() for directive in worker["Content-Security-Policy"].split(";")}
     assert {"default-src 'none'", "connect-src 'self'", "script-src 'self' 'wasm-unsafe-eval'"} <= policy

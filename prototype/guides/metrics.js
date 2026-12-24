@@ -1,5 +1,6 @@
 // Only the consented guide embed starts the container.
-if (window.parent !== window && ["#ja", "#en"].includes(location.hash)) {
+const permittedMetricsOrigin = document.querySelector('meta[name="guide-analytics-origin"]').content;
+if (location.origin === permittedMetricsOrigin && window.parent !== window && ["#ja", "#en"].includes(location.hash)) {
   const locale = location.hash.slice(1);
   window.dataLayer = window.dataLayer || [];
   window.gtag = function gtag() {
