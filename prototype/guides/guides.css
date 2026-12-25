@@ -116,7 +116,7 @@
 }
 
 @media (max-width: 350px) {
-  .guide-entry a { padding-inline: 12px; }
+  .guide-actions.guide-entry a { padding-inline: 12px; }
 }
 
 .guide-analytics {
