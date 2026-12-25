@@ -53,6 +53,8 @@ Linux版Playwright WebKitでも、合成写真の読み込み、トリミング�
 - Playwrightを用意し、`python tests/check_release_fallbacks.py <HTTPSルートURL>` で既存写真の編集、検出オフ、読込中、取得失敗時の手動撮影を確認する。通信と書き出しも同じ配信先で確認する。 [Issue #4](https://github.com/istb16/ai-photo-coach/issues/4)
 - 配信後に撮影や保存を妨げる問題が見つかった場合は、Firebase Hostingのリリース履歴から直前の正常な版へ戻す。初回公開で戻せる版がなければ、該当サイトの配信を止め、修正版を確認する。 [Firebaseのロールバック](https://firebase.google.com/docs/hosting/manage-hosting-resources#roll-back)
 
+正式リリース後のワークフローは、Firebaseの標準ドメインと `aipc.tk3.biz` の両方でHTTPヘッダーと配信ファイルを確認する。公開直後のチェックが失敗した場合は5秒、10秒、20秒の間隔で再確認する。最後まで条件を満たさなければジョブは失敗する。
+
 Firebase HostingのエミュレーターとChromiumで、ヘッダー、存在しないファイルの404、検出オフ・読み込み待ち・取得失敗時の手動撮影、写真処理中の追加通信がないことを確認した。本番配信の判断にこれらの自動テストを使う。
 
 ## 初版の紹介文

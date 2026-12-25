@@ -57,9 +57,24 @@ jobs:
           projectId: ${{ secrets.FIREBASE_PROJECT_ID }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           firebaseToolsVersion: 16.0.1
-      - name: Check deployed Hosting site
+      - name: Check deployed Hosting on both domains
         if: github.event_name == 'release'
+        timeout-minutes: 5
         env:
           FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
         run: |
-          python3 tests/check_hosting.py "https://${FIREBASE_PROJECT_ID}.web.app"
+          check_origin() {
+            local origin="$1"
+            local label="$2"
+            for delay in 5 10 20; do
+              if python3 tests/check_hosting.py "$origin"; then
+                return 0
+              fi
+              echo "Hosting check for $label failed; retrying in ${delay}s."
+              sleep "$delay"
+            done
+            python3 tests/check_hosting.py "$origin"
+          }
+
+          check_origin "https://${FIREBASE_PROJECT_ID}.web.app" "the Firebase domain"
+          check_origin "https://aipc.tk3.biz" "the custom domain"
