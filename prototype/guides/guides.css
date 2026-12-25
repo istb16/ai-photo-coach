@@ -87,6 +87,7 @@
 }
 
 .guide-output { max-width: 68ch; }
+.guide-output h2 + p { margin-block-end: 16px; }
 .guide-output dl { display: grid; gap: 6px; margin: 0 0 20px; }
 .guide-output dt { font-weight: 700; }
 .guide-output dd { margin: 0 0 8px; color: var(--muted); line-height: 1.55; }

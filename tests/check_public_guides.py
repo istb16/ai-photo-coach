@@ -26,6 +26,27 @@ ROOT = Path(__file__).resolve().parents[1]
 GUIDE_ASSETS = {"/favicon.png", "/styles.css", "/guides/guides.css", "/guides/analytics.js", "/production-host.js"}
 
 
+def check_share_image(page, origin):
+    image = page.locator('meta[property="og:image"]').get_attribute("content")
+    assert image.startswith(PRODUCTION + "/"), image
+    response = page.request.get(origin + urlsplit(image).path)
+    assert response.ok and response.headers["content-type"] == "image/png"
+    # A PNG stores its width and height in bytes 16-24.
+    size = [int.from_bytes(response.body()[start:start + 4], "big") for start in (16, 20)]
+    for name, value in zip(("width", "height"), size):
+        expect(page.locator(f'meta[property="og:image:{name}"]')).to_have_attribute("content", str(value))
+    assert page.locator('meta[property="og:image:alt"]').get_attribute("content")
+    expect(page.locator('meta[name="twitter:card"]')).to_have_attribute("content", "summary_large_image")
+
+
+def check_home_metadata(page, origin):
+    assert page.goto(origin + "/", wait_until="networkidle").ok
+    expect(page.locator('link[rel="canonical"]')).to_have_attribute("href", PRODUCTION + "/")
+    expect(page.locator('meta[property="og:url"]')).to_have_attribute("content", PRODUCTION + "/")
+    assert page.locator('meta[name="description"]').get_attribute("content")
+    check_share_image(page, origin)
+
+
 def check_metadata(page, language):
     expect(page.locator("html")).to_have_attribute("lang", language)
     canonical = PRODUCTION + GUIDE_PATHS[language]
@@ -34,6 +55,7 @@ def check_metadata(page, language):
     assert page.locator('meta[name="description"]').get_attribute("content")
     for alternate, path in GUIDE_PATHS.items():
         expect(page.locator(f'link[rel="alternate"][hreflang="{alternate}"]')).to_have_attribute("href", PRODUCTION + path)
+    expect(page.locator('link[rel="alternate"][hreflang="x-default"]')).to_have_attribute("href", PRODUCTION + GUIDE_PATHS["en"])
 
 
 def check_guide_flow(page, origin):
@@ -97,6 +119,8 @@ def check_guide_flow(page, origin):
         assert page.evaluate("window.cameraRequests") == 1
         page.locator("#shutter").click()
         expect(page.locator("#preview")).to_be_visible()
+        expect(page.locator("#shutter")).to_have_text("撮影する")
+        expect(page.locator("#save")).to_have_text("JPEGを保存")
 
         assert page.goto(origin + path, wait_until="networkidle").ok
         _, editor_link = first_screen_links(page, camera, editor)
@@ -251,7 +275,12 @@ if __name__ == "__main__":
             check_guide_flow(page, origin)
             context.close()
         context = browser.new_context()
-        check_sitemap(context.new_page(), origin)
+        page = context.new_page()
+        check_sitemap(page, origin)
+        check_home_metadata(page, origin)
+        for path in GUIDE_PATHS.values():
+            assert page.goto(origin + path, wait_until="networkidle").ok
+            check_share_image(page, origin)
         with TemporaryDirectory() as directory:
             check_analytics(context, staged_release(Path(directory)))
         browser.close()
