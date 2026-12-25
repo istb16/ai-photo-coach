@@ -19,6 +19,7 @@
   <script src="composition.js" defer></script>
   <script src="camera.js" defer></script>
   <script src="photo-practice.js" defer></script>
+  <script src="receipt-design.js" defer></script>
   <script src="memory-receipt.js" defer></script>
 </head>
 <body>
@@ -361,7 +362,7 @@
     <section id="receipt-view" aria-labelledby="receipt-title" hidden>
       <div class="page-heading">
         <h1 id="receipt-title" tabindex="-1">思い出レシート</h1>
-        <p>写真・日付・テーマ色を一枚にまとめます。写真は最大4枚まで選べます。</p>
+        <p>写真を1〜8枚選ぶと、縦横比に合わせたコラージュを作れます。</p>
       </div>
       <div class="receipt-layout">
         <section class="controls" aria-labelledby="receipt-photos">
@@ -389,6 +390,19 @@
         </section>
         <section class="controls" aria-labelledby="receipt-preview-title">
           <h2 id="receipt-preview-title">仕上がり</h2>
+          <div id="receipt-design-controls" class="receipt-design-controls" hidden>
+            <label for="receipt-design">デザイン</label>
+            <div>
+              <select id="receipt-design">
+                <option value="gallery">ギャラリー</option>
+                <option value="magazine">雑誌</option>
+                <option value="film">フィルム</option>
+                <option value="postcard">旅のポストカード</option>
+                <option value="fullbleed">フルブリード</option>
+              </select>
+              <button type="button" id="receipt-random-design" class="secondary">別のデザイン</button>
+            </div>
+          </div>
           <p id="receipt-status" role="status">写真を選ぶと、ここにレシートが表示されます。</p>
           <canvas id="receipt-preview" role="img" aria-label="思い出レシートの仕上がり" hidden></canvas>
           <div class="output-actions">

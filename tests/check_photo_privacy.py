@@ -16,7 +16,7 @@ PAGE_ASSETS = {
     "/production-host.js", "/guide-still-life.webp",
     "/", "/index.html", "/favicon.png", "/styles.css", "/export-zip.js",
     "/photo-coach.js", "/photo-adjustments.js", "/comparison-card.js", "/editor.js", "/composition.js", "/camera.js",
-    "/photo-practice.js", "/carousel-design.js", "/memory-receipt.js",
+    "/photo-practice.js", "/carousel-design.js", "/receipt-design.js", "/memory-receipt.js",
 }
 DETECTOR_ASSETS = {
     "/detector-worker.js", "/models/nanodet-416-int8.onnx",
