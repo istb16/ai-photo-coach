@@ -13,6 +13,9 @@ const missionRetake = document.querySelector("#mission-retake");
 const missionComparison = document.querySelector("#mission-comparison");
 const missionFirst = document.querySelector("#mission-first");
 const missionLatest = document.querySelector("#mission-latest");
+const missionChoice = document.querySelector("#mission-choice");
+const missionFirstChoice = missionChoice.querySelector('[value="first"]');
+const missionLatestChoice = missionChoice.querySelector('[value="latest"]');
 const editorWorkspace = document.querySelector("#editor-workspace");
 const cameraModeButton = document.querySelector("#camera-mode");
 const editModeButton = document.querySelector("#edit-mode");
@@ -60,11 +63,17 @@ function defaultFraming(fit) {
   return { fit, position: 50 };
 }
 
+function defaultSingleFraming() {
+  return { feed: new Map(), story: { ...defaultFraming("contain"), title: "" } };
+}
+
 let mode = "feed";
 let singleSource = null;
 let feedFormat = "3x4";
-const feedSettings = new Map();
-let storySettings = { ...defaultFraming("contain"), title: "" };
+let standardFraming = defaultSingleFraming();
+const missionFramings = new WeakMap();
+const missionPairs = new WeakMap();
+let displayedMissionPair = null;
 const originalSettings = defaultFraming("contain");
 let carouselStarted = false;
 let selectedEntry = null;
@@ -83,12 +92,17 @@ function showStatus(message, error = false) {
   status.toggleAttribute("data-error", error);
 }
 
+function singleFraming() {
+  return missionFramings.get(singleSource) ?? standardFraming;
+}
+
 function settings() {
   if (mode === "carousel") return selectedEntry;
-  if (mode === "story") return storySettings;
+  if (mode === "story") return singleFraming().story;
   if (mode === "original") return originalSettings;
-  if (!feedSettings.has(feedFormat)) feedSettings.set(feedFormat, defaultFraming("cover"));
-  return feedSettings.get(feedFormat);
+  const { feed } = singleFraming();
+  if (!feed.has(feedFormat)) feed.set(feedFormat, defaultFraming("cover"));
+  return feed.get(feedFormat);
 }
 
 function activeSource() {
@@ -192,7 +206,7 @@ function updateModeUI() {
   framing.hidden = mode === "original";
   previewFrame.classList.toggle("is-story", mode === "story");
   storyOptions.hidden = mode !== "story";
-  storyTitle.value = storySettings.title;
+  storyTitle.value = singleFraming().story.title;
   carouselControls.hidden = mode !== "carousel";
   input.multiple = mode === "carousel";
   pick.textContent = input.multiple ? "写真を追加" : "写真を選ぶ";
@@ -264,15 +278,24 @@ function syncFramingInputs() {
   const config = settings();
   framing.querySelector(`[value="${config.fit}"]`).checked = true;
   position.value = String(config.position);
+  if (mode === "story") storyTitle.value = config.title;
 }
 
-function showMissionTake(take) {
-  const first = take?.mission.firstPreview;
-  const latest = take?.preview;
+function showMissionTake(source) {
+  const take = source?.missionTake;
+  const pair = missionPairs.get(source);
+  const first = pair?.first.missionTake.preview;
+  const latest = pair?.latest.missionTake.preview;
   missionReview.textContent = take?.mission.review ?? "";
   missionReview.hidden = !take;
-  missionRetake.hidden = mode === "carousel" || !(first || latest);
-  missionComparison.hidden = !(first && latest);
+  missionRetake.hidden = mode === "carousel" || !take;
+  missionChoice.hidden = mode === "carousel" || !pair;
+  missionFirstChoice.checked = Boolean(pair && source === pair.first);
+  missionLatestChoice.checked = Boolean(pair && source === pair.latest);
+  const visiblePair = first && latest ? pair : null;
+  if (visiblePair === displayedMissionPair) return;
+  displayedMissionPair = visiblePair;
+  missionComparison.hidden = !visiblePair;
   for (const [image, thumbnail] of [[missionFirst, first], [missionLatest, latest]]) {
     const previous = image.getAttribute("src");
     if (previous) URL.revokeObjectURL(previous);
@@ -283,7 +306,8 @@ function showMissionTake(take) {
 
 async function loadActive(message = "") {
   syncEditorEntry();
-  showMissionTake(null);
+  const source = activeSource();
+  showMissionTake(source);
   const selection = ++requestId;
   invalidateOutput();
   releasePhoto();
@@ -298,7 +322,6 @@ async function loadActive(message = "") {
   if (mode === "original") document.querySelector("#output-size").textContent = "JPEG · 寸法は写真を選んで確認";
   photoCoach.refresh();
 
-  const source = activeSource();
   if (!source || !context) {
     showStatus(message);
     return;
@@ -321,7 +344,6 @@ async function loadActive(message = "") {
     sourceSize.hidden = false;
     emptyPreview.hidden = true;
     canvas.hidden = false;
-    showMissionTake(source.missionTake);
     showStatus(message);
     render();
   } catch {
@@ -347,16 +369,22 @@ function addCarousel(sources, message = "") {
   return loadActive(limited || message);
 }
 
-function selectPhoto(file, message = "", { cameraJPEG = false, missionTake = null } = {}) {
+function selectPhoto(file, message = "", { cameraJPEG = false, missionTake = null, firstMissionSource = null } = {}) {
   const source = file && { file, cameraJPEG, missionTake };
+  if (source && missionTake) {
+    missionFramings.set(source, defaultSingleFraming());
+    if (firstMissionSource) {
+      const pair = { first: firstMissionSource, latest: source };
+      missionPairs.set(firstMissionSource, pair);
+      missionPairs.set(source, pair);
+    }
+  }
   if (mode === "carousel") {
     const sources = source ? [source] : entries.length ? [secondExample] : [example, secondExample];
     return addCarousel(sources, message);
   }
   singleSource = source || example;
-  feedSettings.clear();
-  storySettings = { ...defaultFraming("contain"), title: "" };
-  storyTitle.value = "";
+  standardFraming = defaultSingleFraming();
   return loadActive(message);
 }
 
@@ -509,7 +537,7 @@ function changeLayout() {
   if (!config) return;
   config.fit = framing.querySelector(":checked")?.value ?? config.fit;
   config.position = position.valueAsNumber;
-  if (mode === "story") storySettings.title = storyTitle.value;
+  if (mode === "story") config.title = storyTitle.value;
   if (mode === "carousel") invalidateCarousel();
   showStatus("");
   render();
@@ -632,6 +660,12 @@ modes.addEventListener("change", ({ target }) => {
 framing.addEventListener("change", changeLayout);
 position.addEventListener("input", changeLayout);
 storyTitle.addEventListener("input", changeLayout);
+missionChoice.addEventListener("change", ({ target }) => {
+  const pair = missionPairs.get(singleSource);
+  if (!pair || mode === "carousel") return;
+  singleSource = target === missionFirstChoice ? pair.first : pair.latest;
+  loadActive();
+});
 bundle.addEventListener("click", () => prepareCarousel());
 
 save.addEventListener("click", () => {
