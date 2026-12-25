@@ -8,24 +8,24 @@ const receiptDesign = (() => {
   const mono = 'ui-monospace, "SF Mono", Consolas, monospace';
   const styles = {
     gallery: {
-      paper: "#f8f8f3", matte: "#e9e8df", ink: "#21322b", margin: 36, gap: 12,
-      dateFont: `650 28px ${sans}`, noteFont: `550 36px ${sans}`, pad: 24,
+      paper: "#f7f5ef", matte: "#ebe6db", ink: "#2a2927", margin: 30, gap: 8, corner: 0,
+      dateFont: `500 30px ${mono}`, noteFont: `550 53px ${serif}`, dateStep: 40, noteStep: 66, pad: 28,
     },
     magazine: {
-      paper: "#f4f0e6", matte: "#e6ddcb", ink: "#29231f", margin: 46, gap: 9,
-      dateFont: `500 30px ${serif}`, noteFont: `700 46px ${serif}`, pad: 27,
+      paper: "#f8f4ed", matte: "#e8ded2", ink: "#2d2826", margin: 42, gap: 14, corner: 0,
+      dateFont: `600 27px ${sans}`, noteFont: `600 68px ${serif}`, dateStep: 38, noteStep: 82, pad: 28,
     },
     film: {
-      paper: "#242526", matte: "#363636", ink: "#f7efe3", margin: 45, gap: 14,
-      dateFont: `500 27px ${mono}`, noteFont: `500 33px ${sans}`, pad: 22,
+      paper: "#e1e9e7", matte: "#cddbd8", ink: "#1e3637", margin: 14, gap: 13, corner: 21,
+      dateFont: `500 29px ${mono}`, noteFont: `650 48px ${sans}`, dateStep: 40, noteStep: 61, pad: 26,
     },
     postcard: {
-      paper: "#fbefe0", matte: "#e8d6bc", ink: "#392e28", margin: 43, gap: 19,
-      dateFont: `600 27px ${sans}`, noteFont: `500 36px ${serif}`, pad: 23,
+      paper: "#f2e6d9", matte: "#eadcce", ink: "#362d2c", margin: 44, gap: 18, corner: 12,
+      dateFont: `550 28px ${sans}`, noteFont: `500 49px ${serif}`, dateStep: 39, noteStep: 63, pad: 24,
     },
     fullbleed: {
-      paper: "#181e1c", matte: "#2f3734", ink: "#f8f7f1", margin: 0, gap: 4,
-      dateFont: `650 28px ${sans}`, noteFont: `700 37px ${sans}`, pad: 31,
+      paper: "#241f2b", matte: "#3d3443", ink: "#fff8f1", margin: 0, gap: 7, corner: 0,
+      dateFont: `700 35px ${mono}`, noteFont: `750 57px ${sans}`, dateStep: 40, noteStep: 71, pad: 28,
     },
   };
 
@@ -72,31 +72,66 @@ const receiptDesign = (() => {
     });
   }
 
-  function findLayout(ratios, area, gap) {
+  function scoreFrames(frames, ratios, areaSize) {
+    let score = 0;
+    let coverage = 0;
+    frames.forEach((frame, index) => {
+      const relative = frame.width / frame.height / ratios[index];
+      const retained = Math.min(relative, 1 / relative);
+      const fraction = frame.width * frame.height / areaSize;
+      coverage += fraction;
+      frame.crop = retained >= 0.8;
+      const shortest = Math.min(frame.width, frame.height);
+      const comfortableSize = ratios.length <= 5 ? 215 : 155;
+      score += fraction * (1 - retained) * (frame.crop ? 0.55 : 1);
+      if (!frame.crop) score += 0.22;
+      if (shortest < comfortableSize) score += 0.65 * (1 - shortest / comfortableSize) ** 2;
+    });
+    return score + 0.28 * (1 - coverage);
+  }
+
+  function findLayout(ratios, area, gap, preferColumns) {
     let best;
     for (const columns of [false, true]) {
       const oriented = columns ? ratios.map((ratio) => 1 / ratio) : ratios;
       for (const groups of partitions(oriented)) {
         const frames = makeFrames(groups, area, gap, columns);
-        let score = 0;
-        let coverage = 0;
-        frames.forEach((frame, index) => {
-          const relativeRatio = frame.width / frame.height / ratios[index];
-          const retained = Math.min(relativeRatio, 1 / relativeRatio);
-          const areaFraction = frame.width * frame.height / (area.width * area.height);
-          coverage += areaFraction;
-          frame.crop = retained >= 0.8;
-          // Favor candidates with less empty area, modest cropping, and usable small photos.
-          const shortest = Math.min(frame.width, frame.height);
-          score += areaFraction * (1 - retained) * (frame.crop ? 0.55 : 1);
-          if (!frame.crop) score += 0.22;
-          if (shortest < 120) score += 0.65 * (1 - shortest / 120) ** 2;
-        });
-        score += 0.28 * (1 - coverage);
+        const score = scoreFrames(frames, ratios, area.width * area.height) + (preferColumns && !columns ? 0.06 : 0);
         if (!best || score < best.score) best = { frames, score };
       }
     }
-    return best.frames;
+    return best;
+  }
+
+  function splitLayout(ratios, area, gap, divider, hero) {
+    let best;
+    const cuts = hero ? [1] : Array.from({ length: ratios.length - 1 }, (_, index) => index + 1);
+    for (const cut of cuts) {
+      for (const vertical of (hero ? [true, false] : [false])) {
+        for (const fraction of (hero ? [0.43, 0.51, 0.59] : [0.34, 0.45, 0.55, 0.66])) {
+          const first = { ...area };
+          const second = { ...area };
+          if (vertical) {
+            first.width = (area.width - gap) * fraction;
+            second.x += first.width + gap;
+            second.width -= first.width + gap;
+          } else {
+            first.height = (area.height - divider) * fraction;
+            second.y += first.height + divider;
+            second.height -= first.height + divider;
+          }
+          const frames = [
+            ...findLayout(ratios.slice(0, cut), first, gap).frames,
+            ...findLayout(ratios.slice(cut), second, gap).frames,
+          ];
+          const areaSize = area.width * area.height - divider * (vertical ? area.height : area.width);
+          const imbalance = hero ? 0 : 0.14 * Math.abs(cut / ratios.length - 0.5);
+          const score = scoreFrames(frames, ratios, areaSize) + imbalance;
+          if (!best || score < best.score) best = { frames, score, dividerY: first.y + first.height };
+        }
+      }
+    }
+    return best;
   }
 
   function wrap(context, value, font, maxWidth) {
@@ -133,50 +168,74 @@ const receiptDesign = (() => {
     return lines;
   }
 
+  function insetForRotation(area, angle) {
+    const sine = Math.abs(Math.sin(angle));
+    const cosine = Math.cos(angle);
+    const scale = Math.min(
+      area.width / (area.width * cosine + area.height * sine),
+      area.height / (area.height * cosine + area.width * sine),
+    );
+    const center = { x: area.x + area.width / 2, y: area.y + area.height / 2 };
+    const width = area.width * scale;
+    const height = area.height * scale;
+    return { center, area: { x: center.x - width / 2, y: center.y - height / 2, width, height } };
+  }
+
   function plan(context, images, options) {
     const { style, date, note } = options;
     const theme = styles[style];
-    const { margin, gap, pad } = theme;
-    const textX = Math.max(margin, 27) + pad;
-    const textWidth = width - 2 * textX;
+    const { margin, gap, pad, dateStep, noteStep } = theme;
+    const rail = style === "fullbleed" && date.trim() ? 74 : 0;
     const sideBySide = style === "postcard" && date.trim() && note.trim();
-    const dateWidth = sideBySide ? textWidth * 0.34 : textWidth;
-    const noteWidth = sideBySide ? textWidth - dateWidth - 30 : textWidth;
-    const dateLines = wrap(context, date, theme.dateFont, dateWidth);
+    const centered = style === "gallery" || style === "film";
+    const textX = Math.max(margin, 16) + pad + rail;
+    const textWidth = width - 2 * (Math.max(margin, 16) + pad) - rail;
+    const dateWidth = sideBySide ? textWidth * 0.29 : textWidth;
+    const noteWidth = sideBySide ? textWidth - dateWidth - 34 : textWidth;
+    const dateLines = rail ? [] : wrap(context, date, theme.dateFont, dateWidth);
     const noteLines = wrap(context, note, theme.noteFont, noteWidth);
-    const dateStep = 36;
-    const noteStep = style === "magazine" ? 58 : 47;
     const dateHeight = dateLines.length * dateStep;
     const noteHeight = noteLines.length * noteStep;
-    const separator = dateHeight && noteHeight ? 6 : 0;
+    const separator = dateHeight && noteHeight ? 8 : 0;
     const textHeight = sideBySide ? Math.max(dateHeight, noteHeight) : dateHeight + separator + noteHeight;
     const metadataHeight = textHeight ? textHeight + 2 * pad : 0;
+    const internal = style === "gallery" && metadataHeight > 0 && images.length > 1;
     const top = style === "magazine" && metadataHeight > 0;
     const area = {
-      x: margin, y: margin + (top ? metadataHeight : 0),
-      width: width - 2 * margin, height: height - 2 * margin - metadataHeight,
+      x: margin + rail, y: margin + (top ? metadataHeight : 0),
+      width: width - 2 * margin - rail, height: height - 2 * margin - (internal ? 0 : metadataHeight),
     };
     const ratios = images.map(({ width, height }) => width / height);
-    const frames = findLayout(ratios, area, gap);
-    const metadataY = top ? margin : area.y + area.height;
-    const noteOffset = sideBySide ? 0 : dateHeight + separator;
+    const angle = style === "film" ? -Math.PI / 30 : 0;
+    const rotated = insetForRotation(area, angle);
+    let layout = internal
+      ? splitLayout(ratios, area, gap, metadataHeight, false)
+      : findLayout(ratios, rotated.area, gap, style === "film");
+    if (style === "magazine" && images.length > 1) {
+      const editorial = splitLayout(ratios, area, gap, gap, true);
+      if (editorial.score <= layout.score + 0.2) layout = editorial;
+    }
+    const metadataY = internal ? layout.dividerY : top ? margin : area.y + area.height;
     return {
-      area, frames, metadataHeight, metadataY,
+      area: rotated.area, frames: layout.frames, angle, center: rotated.center,
+      metadataHeight, metadataY, internal, rail,
       text: [
         {
-          lines: dateLines, font: theme.dateFont, step: dateStep,
-          x: sideBySide ? width - textX : textX, y: metadataY + pad,
-          align: sideBySide ? "right" : "left", maxWidth: dateWidth,
+          lines: noteLines, font: theme.noteFont, step: noteStep,
+          x: centered ? width / 2 : textX, y: metadataY + pad,
+          align: centered ? "center" : "left", maxWidth: noteWidth,
         },
         {
-          lines: noteLines, font: theme.noteFont, step: noteStep,
-          x: textX, y: metadataY + pad + noteOffset, align: "left", maxWidth: noteWidth,
+          lines: dateLines, font: theme.dateFont, step: dateStep,
+          x: centered ? width / 2 : sideBySide ? width - textX : textX,
+          y: metadataY + pad + (sideBySide ? 0 : noteHeight + separator),
+          align: centered ? "center" : sideBySide ? "right" : "left", maxWidth: dateWidth,
         },
       ],
     };
   }
 
-  function drawPhoto(context, image, frame, matte) {
+  function drawPhoto(context, image, frame, theme) {
     const { x, y, width, height, crop } = frame;
     const scaleX = width / image.width;
     const scaleY = height / image.height;
@@ -185,45 +244,61 @@ const receiptDesign = (() => {
     const drawnHeight = image.height * scale;
     context.save();
     context.beginPath();
-    context.rect(x, y, width, height);
+    const radius = Math.min(theme.corner, width / 2, height / 2);
+    if (radius && context.roundRect) context.roundRect(x, y, width, height, radius);
+    else context.rect(x, y, width, height);
     context.clip();
-    context.fillStyle = matte;
+    context.fillStyle = theme.matte;
     context.fillRect(x, y, width, height);
     context.drawImage(image, x + (width - drawnWidth) / 2, y + (height - drawnHeight) / 2, drawnWidth, drawnHeight);
     context.restore();
   }
 
-  function drawAccent(context, options, layout) {
+  function drawPaper(context, options, layout) {
     const { style, color } = options;
-    const { margin } = styles[style];
-    const { metadataHeight, metadataY } = layout;
-    context.fillStyle = color;
-    if (style === "film") {
-      context.fillRect(0, 0, width, 8);
-      context.fillRect(0, height - 8, width, 8);
-      context.fillStyle = "#e8e0d0";
-      for (let y = 60; y < height - 40; y += 59) {
-        context.fillRect(14, y, 15, 24);
-        context.fillRect(width - 29, y, 15, 24);
-      }
-    } else if (style === "fullbleed") {
-      context.fillRect(0, metadataHeight ? metadataY : height - 7, width, 7);
-    } else if (style === "magazine") {
-      context.fillRect(margin, margin - 20, width - 2 * margin, 4);
-    } else if (style === "postcard") {
-      context.fillRect(width - margin - 80, height - margin + 12, 80, 6);
-      if (metadataHeight) {
-        context.strokeStyle = "#b5a891";
-        context.setLineDash([5, 7]);
-        context.beginPath();
-        context.moveTo(margin, metadataY + 7);
-        context.lineTo(width - margin, metadataY + 7);
-        context.stroke();
-        context.setLineDash([]);
-      }
-    } else {
-      context.fillRect(margin, margin - 15, 90, 5);
+    context.fillStyle = styles[style].paper;
+    context.fillRect(0, 0, width, height);
+    if (style === "magazine" || style === "gallery") {
+      const { area } = layout;
+      context.fillStyle = color;
+      context.fillRect(area.x, 0, style === "gallery" ? 104 : area.width, 6);
     }
+    if (style === "postcard" || style === "film") {
+      const gradient = context.createLinearGradient(0, 0, width, height);
+      gradient.addColorStop(0, color + "56");
+      gradient.addColorStop(0.52, color + "08");
+      gradient.addColorStop(1, color + "39");
+      context.fillStyle = gradient;
+      context.fillRect(0, 0, width, height);
+    }
+    if (style === "postcard") {
+      const { area } = layout;
+      context.save();
+      context.fillStyle = "#fffaf1";
+      context.shadowColor = "#1f17172b";
+      context.shadowBlur = 32;
+      context.shadowOffsetY = 13;
+      context.fillRect(area.x - 12, area.y - 12, area.width + 24, area.height + 24);
+      context.restore();
+    }
+  }
+
+  function drawTypeFrame(context, options, layout) {
+    if (options.style !== "fullbleed") return;
+    context.fillStyle = options.color;
+    context.fillRect(width - 104, height - 6, 104, 6);
+    if (!layout.rail) return;
+    context.save();
+    context.fillStyle = "#ece0dc";
+    context.fillRect(0, 0, layout.rail, height);
+    context.translate(layout.rail / 2, height / 2);
+    context.rotate(-Math.PI / 2);
+    context.font = styles.fullbleed.dateFont;
+    context.fillStyle = "#241f2b";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(options.date.trim(), 0, 0, height - 74);
+    context.restore();
   }
 
   function draw(canvas, images, options) {
@@ -233,10 +308,17 @@ const receiptDesign = (() => {
     const theme = styles[options.style];
     const layout = plan(context, images, options);
     context.imageSmoothingQuality = "high";
-    context.fillStyle = theme.paper;
-    context.fillRect(0, 0, width, height);
-    layout.frames.forEach((frame, index) => drawPhoto(context, images[index], frame, theme.matte));
-    drawAccent(context, options, layout);
+    drawPaper(context, options, layout);
+    context.save();
+    if (layout.angle) {
+      const { x, y } = layout.center;
+      context.translate(x, y);
+      context.rotate(layout.angle);
+      context.translate(-x, -y);
+    }
+    layout.frames.forEach((frame, index) => drawPhoto(context, images[index], frame, theme));
+    context.restore();
+    drawTypeFrame(context, options, layout);
     context.fillStyle = theme.ink;
     context.textBaseline = "top";
     for (const block of layout.text) {

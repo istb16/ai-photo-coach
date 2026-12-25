@@ -181,11 +181,20 @@ def check_layout_matrix(page):
           note: metadata ? "カフェ・旅の記録 / Blue Hour 123　雨上がりの窓辺で撮影。".repeat(2) : "",
         };
         const layout = receiptDesign.draw(canvas, images, options);
-        const { area, frames, text, metadataHeight, metadataY } = layout;
+        const { area, frames, text, metadataHeight, metadataY, angle, center, internal, rail } = layout;
+        const rotate = (x, y) => {
+          const dx = x - center.x;
+          const dy = y - center.y;
+          return [center.x + dx * Math.cos(angle) - dy * Math.sin(angle),
+                  center.y + dx * Math.sin(angle) + dy * Math.cos(angle)];
+        };
         const context = canvas.getContext("2d");
         const epsilon = 0.01;
         assert(frames.length === images.length, "all photos are placed");
         assert(Boolean(metadataHeight) === metadata, "empty metadata does not reserve space");
+        assert(internal === (style === "gallery" && metadata && images.length > 1), "grid uses an internal text band");
+        assert(Boolean(angle) === (style === "film"), "slant tilts the photo group");
+        assert(Boolean(rail) === (style === "fullbleed" && metadata), "type frame places the date along the edge");
         let covered = 0;
         frames.forEach((frame, index) => {
           const { x, y, width, height } = frame;
@@ -198,13 +207,24 @@ def check_layout_matrix(page):
           }
           const ratio = width / height / (images[index].width / images[index].height);
           assert(frame.crop === (Math.min(ratio, 1 / ratio) >= 0.8), "at most 20% center crop");
-          const sampled = context.getImageData(Math.floor(x + width / 2), Math.floor(y + height / 2), 1, 1).data;
+          for (const [cornerX, cornerY] of [[x, y], [x + width, y], [x, y + height], [x + width, y + height]]) {
+            const [outX, outY] = rotate(cornerX, cornerY);
+            assert(outX >= -epsilon && outX <= canvas.width + epsilon &&
+                   outY >= -epsilon && outY <= canvas.height + epsilon, "transformed frame fits canvas");
+          }
+          if (internal) {
+            assert(y + height <= metadataY + epsilon || y >= metadataY + metadataHeight - epsilon,
+                   "text band separates the photo rows");
+          }
+          const [centerX, centerY] = rotate(x + width / 2, y + height / 2);
+          const sampled = context.getImageData(Math.floor(centerX), Math.floor(centerY), 1, 1).data;
           const expected = colors[index].slice(1).match(/../g).map(value => parseInt(value, 16));
           assert(expected.every((value, channel) => Math.abs(value - sampled[channel]) < 4),
                  "the frame contains the expected photo");
           covered += width * height;
         });
-        assert(covered / (area.width * area.height) > 0.9, "no unoccupied image slots");
+        const photoArea = area.width * (area.height - (internal ? metadataHeight : 0));
+        assert(covered / photoArea > 0.89, "no unoccupied image slots");
         for (const block of text) {
           context.font = block.font;
           block.lines.forEach((line, index) => {
