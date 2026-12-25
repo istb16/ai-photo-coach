@@ -286,17 +286,6 @@ function observePracticePhoto(image, preview) {
     refresh();
     add.focus();
   });
-  function openPracticeCamera(genre, intent, mission = null) {
-    const subject = subjectMode.querySelector(`[value="${genre}"]`);
-    subject.checked = true;
-    subject.dispatchEvent(new Event("change", { bubbles: true }));
-    if (intent) {
-      compositionIntent.value = intent;
-      compositionIntent.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-    showView("camera", mission);
-  }
-
   document.querySelector("#practice-camera").addEventListener("click", () => {
     openPracticeCamera(genreSelect.value, thirdsExercise ? thirdsIntents[genreSelect.value] : null);
   });

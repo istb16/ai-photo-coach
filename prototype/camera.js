@@ -17,6 +17,7 @@ const subjectFrame = document.querySelector("#subject-frame");
 const placeholder = document.querySelector("#camera-placeholder");
 const advice = document.querySelector("#camera-advice");
 const missionNote = document.querySelector("#camera-mission");
+const missionCancel = document.querySelector("#mission-cancel");
 const cameraSetup = document.querySelector("#camera-setup");
 const subjectMode = document.querySelector("#subject-mode");
 const compositionOptions = document.querySelector("#composition-options");
@@ -292,6 +293,7 @@ function setCameraMission(mission) {
   cameraMission = mission;
   missionNote.textContent = mission?.instruction ?? "";
   missionNote.hidden = !mission;
+  missionCancel.hidden = !mission?.firstPreview;
   syncDetectionOption();
 }
 
@@ -314,6 +316,17 @@ function showView(view, mission = null) {
   syncEditorEntry();
   const title = view === "editor" && !activeSource() ? "#start-title" : `#${view}-title`;
   document.querySelector(title).focus();
+}
+
+function openPracticeCamera(genre, intent, mission = null) {
+  const subject = subjectMode.querySelector(`[value="${genre}"]`);
+  subject.checked = true;
+  subject.dispatchEvent(new Event("change", { bubbles: true }));
+  if (intent) {
+    compositionIntent.value = intent;
+    compositionIntent.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  showView("camera", mission);
 }
 
 function frameCrop() {
@@ -552,9 +565,25 @@ function updateCaptureSize() {
   captureSize.hidden = false;
 }
 
+async function captureMissionPreview(capture) {
+  const thumb = document.createElement("canvas");
+  const scale = Math.min(1, 420 / Math.max(capture.width, capture.height));
+  thumb.width = Math.max(1, Math.round(capture.width * scale));
+  thumb.height = Math.max(1, Math.round(capture.height * scale));
+  try {
+    thumb.getContext("2d", { alpha: false }).drawImage(capture, 0, 0, thumb.width, thumb.height);
+    return await encode(thumb, 0.86);
+  } catch {
+    return null;
+  } finally {
+    thumb.width = thumb.height = 0;
+  }
+}
+
 async function takePhoto() {
   if (shutter.disabled || capturing) return;
   const session = cameraSession;
+  const mission = cameraMission;
   capturing = true;
   shutter.disabled = true;
   setAdvice("撮った画像を準備しています。");
@@ -567,10 +596,14 @@ async function takePhoto() {
   capture.height = size.height;
 
   let blob = null;
+  let missionTake = null;
   try {
     const drawing = capture.getContext("2d", { alpha: false });
     drawing.drawImage(video, ...crop, 0, 0, capture.width, capture.height);
     blob = await new Promise((resolve) => capture.toBlob(resolve, "image/jpeg", mode === "original" ? 0.97 : 0.94));
+    if (session === cameraSession && blob?.type === "image/jpeg" && mission) {
+      missionTake = { mission, preview: await captureMissionPreview(capture) };
+    }
   } catch {
     // A stopped stream may no longer provide the frame the user saw.
   } finally {
@@ -586,11 +619,10 @@ async function takePhoto() {
     return;
   }
 
-  const missionReview = cameraMission?.review ?? "";
   showView("editor");
   await selectPhoto(blob, mode === "original" ? "撮影した写真です。寸法を確認してから保存できます。" : "撮影した写真です。枠を確認してから保存できます。", {
     cameraJPEG: mode === "original",
-    missionReview,
+    missionTake,
   });
 }
 
@@ -600,6 +632,17 @@ cameraMode.addEventListener("click", () => showView("camera"));
 document.querySelector("#start-camera").addEventListener("click", () => showView("camera"));
 practiceMode.addEventListener("click", () => showView("practice"));
 receiptMode.addEventListener("click", () => showView("receipt"));
+missionRetake.addEventListener("click", () => {
+  const take = activeSource()?.missionTake;
+  if (!take || mode === "carousel") return;
+  const firstPreview = take.mission.firstPreview ?? take.preview;
+  if (!firstPreview) return;
+  openPracticeCamera(take.mission.genre, take.mission.intent, { ...take.mission, firstPreview });
+});
+missionCancel.addEventListener("click", () => {
+  showView("editor");
+  missionRetake.focus();
+});
 cameraStart.addEventListener("click", startCamera);
 cameraStop.addEventListener("click", () => {
   stopCamera("カメラを停止しました。");
