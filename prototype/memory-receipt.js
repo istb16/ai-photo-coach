@@ -12,17 +12,20 @@
   const color = document.querySelector("#receipt-color");
   const useColor = document.querySelector("#receipt-use-color");
   const note = document.querySelector("#receipt-note");
+  const designControls = document.querySelector("#receipt-design-controls");
+  const design = document.querySelector("#receipt-design");
+  const randomDesign = document.querySelector("#receipt-random-design");
   const preview = document.querySelector("#receipt-preview");
   const status = document.querySelector("#receipt-status");
   const save = document.querySelector("#receipt-save");
   const share = document.querySelector("#receipt-share");
-  const font = '-apple-system, "Hiragino Sans", system-ui, sans-serif';
-  const maxPhotos = 4;
+  const maxPhotos = 8;
   const items = [];
   let processing = false;
   let limited = false;
   let manualDate = false;
   let manualColor = false;
+  let designChosen = false;
   let revision = 0;
   let renderTimer;
   let prepared = null;
@@ -63,76 +66,10 @@
     return "#" + channels.map((channel) => Math.round(channel).toString(16).padStart(2, "0")).join("");
   }
 
-  function drawPhoto(context, image, x, y, width, height) {
-    context.fillStyle = "#e8e4da";
-    context.fillRect(x, y, width, height);
-    const scale = Math.min(width / image.width, height / image.height);
-    const w = image.width * scale, h = image.height * scale;
-    context.drawImage(image, x + (width - w) / 2, y + (height - h) / 2, w, h);
-  }
-
-  function drawNote(context, text) {
-    context.font = `400 35px ${font}`;
-    let y = 1193;
-    let line = "";
-    for (const character of text) {
-      if (line && context.measureText(line + character).width > 890) {
-        context.fillText(line, 94, y, 890);
-        y += 44;
-        line = "";
-      }
-      line += character;
-    }
-    context.fillText(line, 94, y, 890);
-  }
-
-  function drawReceipt(results) {
-    preview.width = 1080;
-    preview.height = 1440;
-    const context = preview.getContext("2d");
-    context.imageSmoothingQuality = "high";
-    context.fillStyle = "#e5e8e1";
-    context.fillRect(0, 0, 1080, 1440);
-    context.fillStyle = "#fffcf4";
-    context.fillRect(42, 42, 996, 1356);
-    context.fillStyle = color.value;
-    context.fillRect(42, 42, 996, 14);
-    context.save();
-    context.globalAlpha = 0.18;
-    context.fillRect(42, 56, 996, 228);
-    context.restore();
-    context.fillStyle = "#24342e";
-    context.font = `700 72px ${font}`;
-    context.fillText("思い出レシート", 94, date.value.trim() ? 164 : 198);
-    if (date.value.trim()) {
-      context.font = `500 39px ${font}`;
-      context.fillText(date.value.trim(), 94, 231, 890);
-    }
-    context.strokeStyle = "#9b9b8e";
-    context.setLineDash([12, 9]);
-    context.beginPath();
-    context.moveTo(94, 300);
-    context.lineTo(986, 300);
-    context.stroke();
-    context.setLineDash([]);
-
-    const single = results.length === 1;
-    const width = single ? 890 : 434;
-    const height = single ? 708 : results.length === 2 ? 630 : 340;
-    results.forEach(({ image }, index) => {
-      const lastOfThree = results.length === 3 && index === 2;
-      const x = lastOfThree ? (1080 - width) / 2 : 94 + (index % 2) * 456;
-      const y = 331 + Math.floor(index / 2) * (height + 20);
-      drawPhoto(context, image, x, y, width, height);
-    });
-    const palette = results.flatMap(({ tint }) => tint ? [hex(tint)] : []);
-    const widthPerColor = 890 / Math.max(1, palette.length);
-    for (const [index, swatch] of palette.entries()) {
-      context.fillStyle = swatch;
-      context.fillRect(94 + index * widthPerColor, 1093, widthPerColor, 28);
-    }
-    context.fillStyle = "#24342e";
-    drawNote(context, note.value.trim().replace(/\s+/g, " "));
+  function initialDesign(results) {
+    if (results.length >= 6) return "film";
+    if (results.length === 1 && results[0].image.height > results[0].image.width) return "magazine";
+    return "gallery";
   }
 
   function schedule(results, pending) {
@@ -141,7 +78,7 @@
     prepared = null;
     save.disabled = true;
     share.hidden = true;
-    preview.hidden = true;
+    if (pending || !results.length) preview.hidden = true;
     if (pending) {
       status.textContent = "写真を読み込んでいます。";
       return;
@@ -154,14 +91,19 @@
     status.textContent = "レシートを準備しています。";
     renderTimer = setTimeout(async () => {
       try {
-        drawReceipt(results);
+        receiptDesign.draw(preview, results.map(({ image }) => image), {
+          style: design.value,
+          date: date.value,
+          note: note.value,
+          color: color.value,
+        });
         const jpeg = await encode(preview);
         if (expected !== revision) return;
         prepared = new File([jpeg], "ai-photo-coach-memory-receipt.jpg", { type: "image/jpeg" });
         preview.hidden = false;
         save.disabled = false;
         share.hidden = !navigator.share || !navigator.canShare?.({ files: [prepared] });
-        status.textContent = "JPEG · 1080 × 1440 px";
+        status.textContent = `JPEG · 1080 × 1440 px · ${design.selectedOptions[0].textContent}`;
       } catch {
         if (expected === revision) status.textContent = "レシートを作れませんでした。写真を選び直してください。";
       }
@@ -189,6 +131,11 @@
     const failed = items.filter((item) => item.failed).length;
     const pending = items.length - results.length - failed;
     const parts = [`選択 ${items.length} / ${maxPhotos}枚`, `読み取り済み ${results.length}枚`];
+    designControls.hidden = !results.length;
+    if (!pending && results.length && !designChosen) {
+      design.value = initialDesign(results);
+      designChosen = true;
+    }
     if (pending) parts.push(`読み取り中 ${pending}枚`);
     if (failed) parts.push(`読み込めない写真 ${failed}枚`);
     if (limited) parts.push("上限を超えた写真は追加していません");
@@ -242,7 +189,8 @@
       row.remove();
       limited = false;
       if (!items.length) {
-        manualDate = manualColor = false;
+        manualDate = manualColor = designChosen = false;
+        design.selectedIndex = 0;
         note.value = "";
       }
       refresh();
@@ -283,6 +231,16 @@
     refresh();
   });
   note.addEventListener("input", refresh);
+  design.addEventListener("change", () => {
+    designChosen = true;
+    refresh();
+  });
+  randomDesign.addEventListener("click", () => {
+    const offset = 1 + Math.floor(Math.random() * (design.options.length - 1));
+    design.selectedIndex = (design.selectedIndex + offset) % design.options.length;
+    designChosen = true;
+    refresh();
+  });
   save.addEventListener("click", () => {
     if (prepared) downloadFile(prepared, prepared.name);
   });
@@ -300,7 +258,8 @@
   document.querySelector("#receipt-cancel").addEventListener("click", () => {
     items.length = 0;
     list.replaceChildren();
-    limited = manualDate = manualColor = false;
+    limited = manualDate = manualColor = designChosen = false;
+    design.selectedIndex = 0;
     note.value = "";
     refresh();
     showView("editor");
