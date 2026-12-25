@@ -13,7 +13,7 @@ from playwright.sync_api import expect, sync_playwright
 FIXTURES = Path(__file__).resolve().parents[1] / "docs/verification/ai-photo-coach-iphone15pro-fixtures.zip"
 GPS_PHOTO = "06-AIPC-DUMMY-GPS-ORIGINAL.jpg"
 PAGE_ASSETS = {
-    "/production-host.js",
+    "/production-host.js", "/guide-still-life.webp",
     "/", "/index.html", "/favicon.png", "/styles.css", "/export-zip.js",
     "/photo-coach.js", "/photo-adjustments.js", "/comparison-card.js", "/editor.js", "/composition.js", "/camera.js",
     "/photo-practice.js", "/carousel-design.js", "/memory-receipt.js",

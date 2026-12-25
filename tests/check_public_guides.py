@@ -94,7 +94,7 @@ def check_guide_flow(page, origin):
     assert page.goto(origin + GUIDE_PATHS["en"], wait_until="networkidle").ok
     page.get_by_role("link", name="Edit a photo").click()
     assert page.url == origin + "/"
-    expect(page.locator("#editor-title")).to_be_visible()
+    expect(page.locator("#start-title")).to_be_visible()
     page.get_by_role("button", name="見本で試す").click()
     expect(page.locator("#preview")).to_be_visible()
     assert page.evaluate("window.cameraRequests") == 0

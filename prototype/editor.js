@@ -3,6 +3,14 @@
 const input = document.querySelector("#photo-input");
 const pick = document.querySelector("#pick");
 const sample = document.querySelector("#sample");
+const photoStart = document.querySelector("#photo-start");
+const startPick = document.querySelector("#start-pick");
+const startSample = document.querySelector("#start-sample");
+const editorPanel = document.querySelector("#editor-view");
+const editorHeading = document.querySelector("#editor-heading");
+const editorWorkspace = document.querySelector("#editor-workspace");
+const cameraModeButton = document.querySelector("#camera-mode");
+const editModeButton = document.querySelector("#edit-mode");
 const canvas = document.querySelector("#preview");
 const previewFrame = document.querySelector(".preview-frame");
 const emptyPreview = document.querySelector("#empty-preview");
@@ -80,6 +88,22 @@ function settings() {
 
 function activeSource() {
   return mode === "carousel" ? selectedEntry?.source : singleSource;
+}
+
+function syncEditorEntry() {
+  const hasSource = Boolean(activeSource());
+  const atStart = !editorPanel.hidden && !hasSource;
+  const focusMoving = atStart
+    ? editorPanel.contains(document.activeElement)
+    : photoStart.contains(document.activeElement);
+  photoStart.hidden = !atStart;
+  editorHeading.hidden = !hasSource;
+  editorWorkspace.hidden = !hasSource;
+  cameraModeButton.hidden = atStart;
+  editModeButton.hidden = atStart;
+  if (focusMoving && !editorPanel.hidden) {
+    document.querySelector(atStart ? "#start-title" : "#editor-title").focus({ preventScroll: true });
+  }
 }
 
 function originalDimensions(width, height) {
@@ -168,7 +192,9 @@ function updateModeUI() {
   input.multiple = mode === "carousel";
   pick.textContent = input.multiple ? "写真を追加" : "写真を選ぶ";
   pick.disabled = !context || (input.multiple && entries.length >= maxPhotos);
-  sample.disabled = !context || (input.multiple && entries.length >= maxPhotos);
+  sample.disabled = pick.disabled;
+  startPick.disabled = pick.disabled;
+  startSample.disabled = sample.disabled;
   save.textContent = mode === "carousel" ? "この写真を保存" : "JPEGを保存";
   updateBundleButton();
 }
@@ -236,6 +262,7 @@ function syncFramingInputs() {
 }
 
 async function loadActive(message = "") {
+  syncEditorEntry();
   const selection = ++requestId;
   invalidateOutput();
   releasePhoto();
@@ -532,14 +559,35 @@ async function prepareCarousel(collage = false) {
   }
 }
 
-pick.addEventListener("click", () => input.click());
-sample.addEventListener("click", () => selectPhoto(null));
-input.addEventListener("change", () => {
-  const files = Array.from(input.files);
-  input.value = "";
+function importFiles(files) {
   if (!files.length) return;
   if (mode === "carousel") addCarousel(files.map((file) => ({ file })));
   else selectPhoto(files[0]);
+}
+
+for (const control of [pick, startPick]) control.addEventListener("click", () => input.click());
+for (const control of [sample, startSample]) control.addEventListener("click", () => selectPhoto(null));
+
+input.addEventListener("change", () => {
+  const files = Array.from(input.files);
+  input.value = "";
+  importFiles(files);
+});
+
+const startDrop = document.querySelector("#start-drop");
+startDrop.addEventListener("dragover", (event) => {
+  if (!event.dataTransfer.types.includes("Files")) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = pick.disabled ? "none" : "copy";
+  if (!pick.disabled) startDrop.setAttribute("data-dragging", "");
+});
+startDrop.addEventListener("dragleave", (event) => {
+  if (!startDrop.contains(event.relatedTarget)) startDrop.removeAttribute("data-dragging");
+});
+startDrop.addEventListener("drop", (event) => {
+  event.preventDefault();
+  startDrop.removeAttribute("data-dragging");
+  importFiles(Array.from(event.dataTransfer.files));
 });
 modes.addEventListener("change", ({ target }) => {
   if (target.name !== "feed-format") {
@@ -594,4 +642,5 @@ window.addEventListener("pagehide", (event) => {
 
 updateModeUI();
 photoCoach.refresh();
-if (!context) showStatus("このブラウザでは画像を処理できません。Safariなどで開いてください。", true);
+if (!context) document.querySelector("#start-message").textContent =
+  "このブラウザでは画像を処理できません。Safariなどで開いてください。";

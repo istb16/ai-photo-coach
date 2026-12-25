@@ -622,3 +622,154 @@ body:has(.camera-live) { overflow: hidden; }
   outline: 3px solid #437c6c;
   outline-offset: 3px;
 }
+
+.app-header .header-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: clamp(4px, 1.6vw, 20px);
+}
+.app-header .privacy-note summary {
+  position: static;
+  justify-content: flex-end;
+  gap: 5px;
+  padding-inline: 3px;
+}
+.app-header .privacy-copy {
+  position: absolute;
+  z-index: 2;
+  inset: 100% 16px auto auto;
+  width: min(440px, calc(100% - 32px));
+  margin-block: 0;
+  box-shadow: 0 10px 28px #26352b20;
+}
+.header-guide {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 650;
+  text-underline-offset: .22em;
+}
+.header-guide:focus-visible { outline: 3px solid #437c6c; outline-offset: 3px; }
+
+.photo-start {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: clamp(20px, 4vw, 60px);
+  align-items: stretch;
+  padding: clamp(24px, 4.5vw, 58px);
+  margin-block-end: 16px;
+  border: 1px solid #d7dfd0;
+  border-radius: 26px;
+  background: #e9efe2;
+}
+.photo-start h1 {
+  margin-block-end: 10px;
+  font-size: clamp(31px, 5.6vw, 61px);
+  font-weight: 800;
+  line-height: 1.1;
+}
+.photo-start-intro { max-width: 32ch; color: var(--muted); font-size: 15px; }
+.start-drop {
+  max-width: 420px;
+  margin-block: 22px 10px;
+  padding: 13px;
+  border: 1px dashed #819c87;
+  border-radius: 16px;
+  background: #fffef9;
+}
+.start-drop[data-dragging] {
+  border-color: var(--accent);
+  background: #d6e9d6;
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.start-pick {
+  display: flex;
+  width: 100%;
+  min-height: 58px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 11px;
+  font-size: 17px;
+}
+.choose-mark {
+  position: relative;
+  display: inline-block;
+  width: 19px;
+  height: 15px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+}
+.choose-mark::before {
+  content: "";
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  inset: 4px auto auto 3px;
+  border: solid currentColor;
+  border-width: 1.5px 0 0 1.5px;
+  transform: rotate(45deg);
+}
+.drop-hint { margin-block-start: 8px; color: var(--muted); text-align: center; font-size: 13px; }
+.start-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.start-actions button { font-weight: 700; }
+.start-actions #start-camera {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-color: #8da594;
+  background: var(--surface);
+}
+.start-actions #start-camera:hover { background: #f5fbf3; }
+.start-actions #start-sample { border-color: transparent; }
+.start-privacy, #start-message { color: var(--muted); font-size: 13px; }
+.start-privacy { margin-block-start: 9px; }
+#start-message:not(:empty) { margin-block-start: 6px; color: #902f24; }
+
+.start-photo {
+  position: relative;
+  min-height: 264px;
+  overflow: hidden;
+  border-radius: 19px;
+  background: #d0c6a2 center / cover no-repeat url("guide-still-life.webp");
+}
+.start-photo::after {
+  content: "";
+  position: absolute;
+  inset: 12%;
+  border: 1px solid #fffdf4b8;
+  border-radius: 2px;
+  background:
+    linear-gradient(to right, transparent calc(100% - 1px), #fffdf46b 0) 0 0 / calc(100% / 3) 100%,
+    linear-gradient(to bottom, transparent calc(100% - 1px), #fffdf46b 0) 0 0 / 100% calc(100% / 3);
+}
+.app-main:has(#photo-start:not([hidden])) .mode-switch { margin-block-end: 15px; }
+.app-main:has(#photo-start:not([hidden])) .mode-switch button {
+  color: var(--accent);
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+@media (max-width: 730px) {
+  .app-header .wordmark { gap: 5px; font-size: 13px; }
+  .app-header .privacy-note summary, .header-guide { font-size: 12px; }
+  .app-main { padding-block-start: 16px; }
+  .photo-start {
+    display: block;
+    padding: 20px 15px 15px;
+    border-radius: 20px;
+  }
+  .start-photo { display: none; }
+  .start-drop {
+    margin-block-start: 16px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .drop-hint { display: none; }
+  .photo-start-intro { font-size: 14px; }
+  #editor-title { text-wrap: balance; }
+}
