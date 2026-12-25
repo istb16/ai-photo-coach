@@ -1,15 +1,14 @@
 """Verify color matching, per-photo layouts, collage and ZIP recovery in Chromium."""
-import argparse
 from io import BytesIO
-import os
 from time import perf_counter
-from urllib.parse import urlsplit
 from zipfile import ZipFile
 
 from PIL import Image, ImageDraw
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import expect
 
-from check_photo_privacy import FIXTURES, check_jpeg, download, select_format
+from browser_support import (
+    FIXTURES, PHONE, check_jpeg, download, open_browser, parse_arguments, record_requests, select_format,
+)
 
 
 def photo(name, color, patches=False):
@@ -114,17 +113,12 @@ def check_design(page):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("url", nargs="?", default="http://127.0.0.1:3000/")
-    args = parser.parse_args()
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
-        page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
-        requests = []
-        page.on("request", lambda request: requests.append(request.url) if urlsplit(request.url).scheme in {"http", "https"} else None)
+    args = parse_arguments(__doc__)
+    with open_browser() as browser:
+        page = browser.new_page(**PHONE)
+        requests = record_requests(page)
         assert page.goto(args.url, wait_until="networkidle").ok
         initial_requests = len(requests)
         check_design(page)
         assert len(requests) == initial_requests, requests[initial_requests:]
-        browser.close()
     print("Chromium: color matching, protected hues, layouts, ordered JPEG and ZIP, collage and recovery passed.")

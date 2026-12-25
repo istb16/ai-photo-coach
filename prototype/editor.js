@@ -6,19 +6,8 @@ const sample = document.querySelector("#sample");
 const photoStart = document.querySelector("#photo-start");
 const startPick = document.querySelector("#start-pick");
 const startSample = document.querySelector("#start-sample");
-const editorPanel = document.querySelector("#editor-view");
 const editorHeading = document.querySelector("#editor-heading");
-const missionReview = document.querySelector("#mission-review");
-const missionRetake = document.querySelector("#mission-retake");
-const missionComparison = document.querySelector("#mission-comparison");
-const missionFirst = document.querySelector("#mission-first");
-const missionLatest = document.querySelector("#mission-latest");
-const missionChoice = document.querySelector("#mission-choice");
-const missionFirstChoice = missionChoice.querySelector('[value="first"]');
-const missionLatestChoice = missionChoice.querySelector('[value="latest"]');
 const editorWorkspace = document.querySelector("#editor-workspace");
-const cameraModeButton = document.querySelector("#camera-mode");
-const editModeButton = document.querySelector("#edit-mode");
 const canvas = document.querySelector("#preview");
 const previewFrame = document.querySelector(".preview-frame");
 const emptyPreview = document.querySelector("#empty-preview");
@@ -72,8 +61,6 @@ let singleSource = null;
 let feedFormat = "3x4";
 let standardFraming = defaultSingleFraming();
 const missionFramings = new WeakMap();
-const missionPairs = new WeakMap();
-let displayedMissionPair = null;
 const originalSettings = defaultFraming("contain");
 let carouselStarted = false;
 let selectedEntry = null;
@@ -85,7 +72,6 @@ let encodeTimer;
 let prepared = null;
 let preparedZip = null;
 let exporting = false;
-const downloads = new Set();
 
 function showStatus(message, error = false) {
   status.textContent = message;
@@ -111,24 +97,23 @@ function activeSource() {
 
 function syncEditorEntry() {
   const hasSource = Boolean(activeSource());
-  const atStart = !editorPanel.hidden && !hasSource;
+  const atStart = !editorView.hidden && !hasSource;
   const focusMoving = atStart
-    ? editorPanel.contains(document.activeElement)
+    ? editorView.contains(document.activeElement)
     : photoStart.contains(document.activeElement);
   photoStart.hidden = !atStart;
   editorHeading.hidden = !hasSource;
   editorWorkspace.hidden = !hasSource;
-  cameraModeButton.hidden = atStart;
-  editModeButton.hidden = atStart;
-  if (focusMoving && !editorPanel.hidden) {
+  cameraMode.hidden = atStart;
+  editMode.hidden = atStart;
+  if (focusMoving && !editorView.hidden) {
     document.querySelector(atStart ? "#start-title" : "#editor-title").focus({ preventScroll: true });
   }
 }
 
 function originalDimensions(width, height) {
   // Bound the canvas allocation on mobile WebKit while keeping supported camera frames intact.
-  const scale = Math.min(1, 4096 / Math.max(width, height));
-  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+  return limitedSize(width, height, 4096);
 }
 
 function selectedLayout() {
@@ -173,22 +158,9 @@ function invalidateOutput() {
   share.disabled = true;
 }
 
-function releaseImage(resource) {
-  if (!resource) return;
-  if (resource.local) URL.revokeObjectURL(resource.url);
-  resource.image.removeAttribute("src");
-}
-
 function releasePhoto() {
   releaseImage(photo);
   photo = null;
-}
-
-function openImage(source) {
-  const image = new Image();
-  const url = source.file ? URL.createObjectURL(source.file) : source.url;
-  image.src = url;
-  return { image, url, local: Boolean(source.file) };
 }
 
 function updateModeUI() {
@@ -216,16 +188,6 @@ function updateModeUI() {
   startSample.disabled = sample.disabled;
   save.textContent = mode === "carousel" ? "この写真を保存" : "JPEGを保存";
   updateBundleButton();
-}
-
-function button(label, action, disabled = false, className = "secondary") {
-  const element = document.createElement("button");
-  element.type = "button";
-  element.className = className;
-  element.textContent = label;
-  element.disabled = disabled;
-  element.addEventListener("click", action);
-  return element;
 }
 
 function renderCarousel() {
@@ -281,33 +243,10 @@ function syncFramingInputs() {
   if (mode === "story") storyTitle.value = config.title;
 }
 
-function showMissionTake(source) {
-  const take = source?.missionTake;
-  const pair = missionPairs.get(source);
-  const first = pair?.first.missionTake.preview;
-  const latest = pair?.latest.missionTake.preview;
-  missionReview.textContent = take?.mission.review ?? "";
-  missionReview.hidden = !take;
-  missionRetake.hidden = mode === "carousel" || !take;
-  missionChoice.hidden = mode === "carousel" || !pair;
-  missionFirstChoice.checked = Boolean(pair && source === pair.first);
-  missionLatestChoice.checked = Boolean(pair && source === pair.latest);
-  const visiblePair = first && latest ? pair : null;
-  if (visiblePair === displayedMissionPair) return;
-  displayedMissionPair = visiblePair;
-  missionComparison.hidden = !visiblePair;
-  for (const [image, thumbnail] of [[missionFirst, first], [missionLatest, latest]]) {
-    const previous = image.getAttribute("src");
-    if (previous) URL.revokeObjectURL(previous);
-    if (missionComparison.hidden) image.removeAttribute("src");
-    else image.src = URL.createObjectURL(thumbnail);
-  }
-}
-
 async function loadActive(message = "") {
   syncEditorEntry();
   const source = activeSource();
-  showMissionTake(source);
+  missionReview.show(source);
   const selection = ++requestId;
   invalidateOutput();
   releasePhoto();
@@ -373,11 +312,7 @@ function selectPhoto(file, message = "", { cameraJPEG = false, missionTake = nul
   const source = file && { file, cameraJPEG, missionTake };
   if (source && missionTake) {
     missionFramings.set(source, defaultSingleFraming());
-    if (firstMissionSource) {
-      const pair = { first: firstMissionSource, latest: source };
-      missionPairs.set(firstMissionSource, pair);
-      missionPairs.set(source, pair);
-    }
+    if (firstMissionSource) missionReview.pair(firstMissionSource, source);
   }
   if (mode === "carousel") {
     const sources = source ? [source] : entries.length ? [secondExample] : [example, secondExample];
@@ -386,6 +321,11 @@ function selectPhoto(file, message = "", { cameraJPEG = false, missionTake = nul
   singleSource = source || example;
   standardFraming = defaultSingleFraming();
   return loadActive(message);
+}
+
+function editSource(source) {
+  singleSource = source;
+  loadActive();
 }
 
 function switchOutput(next) {
@@ -397,12 +337,6 @@ function switchOutput(next) {
   if (next !== "carousel" && !singleSource && previousSource) singleSource = previousSource;
   refreshCarousel();
   return loadActive();
-}
-
-function coverFrame(width, height, ratio, offset = 0.5) {
-  const cropWidth = Math.min(width, height * ratio);
-  const cropHeight = Math.min(height, width / ratio);
-  return [(width - cropWidth) * offset, (height - cropHeight) * offset, cropWidth, cropHeight];
 }
 
 function drawOutput(drawing, target, image, layout, config, adjustments, options = {}) {
@@ -434,44 +368,62 @@ function drawOutput(drawing, target, image, layout, config, adjustments, options
   if (options.tone) carouselDesign.apply(drawing, destination, options.tone);
   drawing.save();
   drawing.globalCompositeOperation = "destination-over";
-  drawing.fillStyle = "#f4efe5";
+  drawing.fillStyle = outputPaper;
   drawing.fillRect(0, 0, width, height);
   drawing.restore();
 
   if (title) {
-    drawing.font = '600 58px -apple-system, "Hiragino Sans", system-ui, sans-serif';
+    drawing.font = `600 58px ${outputFont}`;
     drawing.textAlign = "center";
     drawing.textBaseline = "middle";
     const labelWidth = Math.min(width - 128, Math.ceil(drawing.measureText(title).width) + 56);
-    drawing.fillStyle = "#f4efe5";
+    drawing.fillStyle = outputPaper;
     drawing.fillRect((width - labelWidth) / 2, 213, labelWidth, 84);
-    drawing.fillStyle = "#24322d";
+    drawing.fillStyle = outputInk;
     drawing.fillText(title, width / 2, 255, labelWidth - 44);
   }
 }
 
-function encode(target, quality = 0.92) {
-  return new Promise((resolve, reject) => {
-    target.toBlob((blob) => {
-      if (!blob || blob.type !== "image/jpeg") {
-        reject(new Error("JPEGを準備できませんでした。"));
-      } else {
-        resolve(blob);
-      }
-    }, "image/jpeg", quality);
-  });
+function updatePositionControls(sourceRatio, outputRatio, fit) {
+  const wider = sourceRatio > outputRatio;
+  positionControls.hidden = fit !== "cover" || Math.abs(sourceRatio - outputRatio) < 0.0001;
+  positionLabel.textContent = wider ? "枠の位置（左右）" : "枠の位置（上下）";
+  positionHint.textContent = wider ? "左端から右端の間で枠を動かせます。" : "上端から下端の間で枠を動かせます。";
+}
+
+function outputName() {
+  if (mode === "carousel") return `${numberName(entries.indexOf(selectedEntry))}.jpg`;
+  if (mode === "feed" && feedFormat !== "3x4") return `ai-photo-coach-feed-${feedFormat}.jpg`;
+  return `ai-photo-coach-${mode}.jpg`;
+}
+
+function scheduleOutput(makeJPEG) {
+  const revision = renderId;
+  const name = outputName();
+  encodeTimer = setTimeout(async () => {
+    try {
+      const blob = await makeJPEG();
+      if (revision !== renderId) return;
+
+      prepared = jpegFile(blob, name);
+      save.disabled = false;
+      const shareable = canShareFile(prepared);
+      share.hidden = !shareable;
+      share.disabled = !shareable;
+      photoCoach.refresh();
+    } catch {
+      if (revision === renderId) showStatus("JPEGを準備できませんでした。写真を選び直してください。", true);
+    }
+  }, 150);
 }
 
 function render() {
   if (!photo?.image.naturalWidth || !context) return;
   invalidateOutput();
-  const revision = renderId;
   const { image } = photo;
   const layout = selectedLayout();
   const config = settings();
   const ratio = layout.width / layout.height;
-  const sourceRatio = image.naturalWidth / image.naturalHeight;
-  const wider = sourceRatio > ratio;
   const original = mode === "original";
   const source = activeSource();
   const adjustments = photoAdjustments.get(source);
@@ -483,9 +435,7 @@ function render() {
     document.querySelector("#output-size").textContent = `JPEG · ${layout.width} × ${layout.height} px`;
   }
 
-  positionControls.hidden = config.fit !== "cover" || Math.abs(sourceRatio - ratio) < 0.0001;
-  positionLabel.textContent = wider ? "枠の位置（左右）" : "枠の位置（上下）";
-  positionHint.textContent = wider ? "左端から右端の間で枠を動かせます。" : "上端から下端の間で枠を動かせます。";
+  updatePositionControls(image.naturalWidth / image.naturalHeight, ratio, config.fit);
 
   if (mode === "carousel") {
     carouselDesign.drawSlide(context, canvas, image, config);
@@ -495,41 +445,7 @@ function render() {
   }
   photoAdjustments.refresh(source, image);
   photoCoach.refresh();
-  let name = `ai-photo-coach-${mode}.jpg`;
-  if (mode === "carousel") name = `${numberName(entries.indexOf(selectedEntry))}.jpg`;
-  if (mode === "feed" && feedFormat !== "3x4") name = `ai-photo-coach-feed-${feedFormat}.jpg`;
-  encodeTimer = setTimeout(async () => {
-    try {
-      const blob = preserveCameraJPEG ? source.file : await encode(canvas, original ? 0.97 : 0.92);
-      if (revision !== renderId) return;
-
-      prepared = new File([blob], name, { type: "image/jpeg" });
-      save.disabled = false;
-      const shareable = Boolean(navigator.canShare?.({ files: [prepared] }));
-      share.hidden = !shareable;
-      share.disabled = !shareable;
-      photoCoach.refresh();
-    } catch {
-      if (revision === renderId) showStatus("JPEGを準備できませんでした。写真を選び直してください。", true);
-    }
-  }, 150);
-}
-
-function downloadFile(file, name) {
-  const url = URL.createObjectURL(file);
-  downloads.add(url);
-
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-
-  setTimeout(() => {
-    URL.revokeObjectURL(url);
-    downloads.delete(url);
-  }, 30000);
+  scheduleOutput(() => preserveCameraJPEG ? source.file : encodeJPEG(canvas, original ? 0.97 : 0.92));
 }
 
 function changeLayout() {
@@ -552,7 +468,7 @@ function changePhotoAdjustments() {
 async function prepareCarousel(collage = false) {
   if (exporting || entries.length < 2) return;
   if (!collage && preparedZip) {
-    downloadFile(preparedZip, "ai-photo-coach-carousel.zip");
+    downloadFile(preparedZip);
     showStatus("ZIPの保存を開始しました。");
     return;
   }
@@ -585,16 +501,15 @@ async function prepareCarousel(collage = false) {
         if (collageDrawing) {
           carouselDesign.drawCollageTile(collageDrawing, working, completed);
         } else {
-          const blob = await encode(working);
-          files.push(new File([blob], `${numberName(completed)}.jpg`, { type: "image/jpeg" }));
+          files.push(jpegFile(await encodeJPEG(working), `${numberName(completed)}.jpg`));
         }
         completed += 1;
       } finally {
         releaseImage(resource);
       }
     }
-    if (collage) carouselDesign.finishCollage(await encode(carouselDesign.collagePreview));
-    else preparedZip = await createImageZip(files);
+    if (collage) carouselDesign.finishCollage(await encodeJPEG(carouselDesign.collagePreview));
+    else preparedZip = await createImageZip(files, "ai-photo-coach-carousel.zip");
   } catch {
     failed = true;
     if (collage) carouselDesign.clearCollage();
@@ -611,7 +526,6 @@ async function prepareCarousel(collage = false) {
 }
 
 function importFiles(files) {
-  if (!files.length) return;
   if (mode === "carousel") addCarousel(files.map((file) => ({ file })));
   else selectPhoto(files[0]);
 }
@@ -619,11 +533,7 @@ function importFiles(files) {
 for (const control of [pick, startPick]) control.addEventListener("click", () => input.click());
 for (const control of [sample, startSample]) control.addEventListener("click", () => selectPhoto(null));
 
-input.addEventListener("change", () => {
-  const files = Array.from(input.files);
-  input.value = "";
-  importFiles(files);
-});
+onFilesChosen(input, importFiles);
 
 const startDrop = document.querySelector("#start-drop");
 startDrop.addEventListener("dragover", (event) => {
@@ -638,7 +548,7 @@ startDrop.addEventListener("dragleave", (event) => {
 startDrop.addEventListener("drop", (event) => {
   event.preventDefault();
   startDrop.removeAttribute("data-dragging");
-  importFiles(Array.from(event.dataTransfer.files));
+  if (event.dataTransfer.files.length) importFiles(Array.from(event.dataTransfer.files));
 });
 modes.addEventListener("change", ({ target }) => {
   if (target.name !== "feed-format") {
@@ -660,31 +570,18 @@ modes.addEventListener("change", ({ target }) => {
 framing.addEventListener("change", changeLayout);
 position.addEventListener("input", changeLayout);
 storyTitle.addEventListener("input", changeLayout);
-missionChoice.addEventListener("change", ({ target }) => {
-  const pair = missionPairs.get(singleSource);
-  if (!pair || mode === "carousel") return;
-  singleSource = target === missionFirstChoice ? pair.first : pair.latest;
-  loadActive();
-});
 bundle.addEventListener("click", () => prepareCarousel());
 
 save.addEventListener("click", () => {
   if (!prepared) return;
-  downloadFile(prepared, prepared.name);
+  downloadFile(prepared);
   showStatus("JPEGの保存を開始しました。");
 });
 
 share.addEventListener("click", async () => {
   const file = prepared;
-  if (!file) return;
-
-  try {
-    await navigator.share({ files: [file] });
-  } catch (error) {
-    if (file === prepared && error.name !== "AbortError") {
-      showStatus("共有を開けませんでした。「JPEGを保存」を試してください。", true);
-    }
-  }
+  if (!file || await shareFile(file)) return;
+  if (file === prepared) showStatus("共有を開けませんでした。「JPEGを保存」を試してください。", true);
 });
 
 window.addEventListener("pagehide", (event) => {
@@ -692,8 +589,6 @@ window.addEventListener("pagehide", (event) => {
   requestId += 1;
   invalidateOutput();
   releasePhoto();
-  for (const url of downloads) URL.revokeObjectURL(url);
-  downloads.clear();
   photoCoach.dispose();
 });
 

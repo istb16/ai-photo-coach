@@ -1,13 +1,5 @@
 "use strict";
 
-const editorView = document.querySelector("#editor-view");
-const cameraView = document.querySelector("#camera-view");
-const practiceView = document.querySelector("#practice-view");
-const receiptView = document.querySelector("#receipt-view");
-const editMode = document.querySelector("#edit-mode");
-const cameraMode = document.querySelector("#camera-mode");
-const practiceMode = document.querySelector("#practice-mode");
-const receiptMode = document.querySelector("#receipt-mode");
 const cameraStart = document.querySelector("#camera-start");
 const cameraStop = document.querySelector("#camera-stop");
 const shutter = document.querySelector("#shutter");
@@ -42,11 +34,11 @@ const controlsToggle = document.querySelector("#camera-controls-toggle");
 const cameraIntro = cameraView.querySelector(".camera-intro");
 const mobileCamera = matchMedia("(max-width: 730px), (pointer: coarse) and (max-height: 560px)");
 const cameraBackground = [document.querySelector(".site-header"), editMode.closest("nav"), modes];
-const detectionFrame = document.createElement("canvas");
-const detectorSize = 416;
-detectionFrame.width = detectorSize;
-detectionFrame.height = detectorSize;
-const detectionContext = detectionFrame.getContext("2d", { willReadFrequently: true });
+const subjectDetector = createSubjectDetector({
+  video,
+  onStatus: (message) => { detectionStatus.textContent = message; },
+  onUpdate: checkFrame,
+});
 
 let frameRatio = 3 / 4;
 const sampleWidth = 48;
@@ -85,16 +77,7 @@ let capturing = false;
 let lastCue = "";
 let lastSubject = null;
 let consecutive = 0;
-let detector = null;
-let detectorReady = false;
-let detectionBusy = false;
-let lastSentFrame = -Infinity;
-let receivedAt = -Infinity;
-let frameSentAt = -Infinity;
-let requestedCrop;
 let currentCrop;
-let detectedSubjects = [];
-let detectorTimeout;
 let genre = "auto";
 const intents = {};
 let objectPoint = null;
@@ -103,57 +86,6 @@ let boundaryFrames = 0;
 
 function setAdvice(message) {
   if (advice.textContent !== message) advice.textContent = message;
-}
-
-function closeDetector() {
-  clearTimeout(detectorTimeout);
-  if (detector) detector.terminate();
-  detector = null;
-  detectorReady = false;
-  detectionBusy = false;
-  lastSentFrame = -Infinity;
-  receivedAt = -Infinity;
-  frameSentAt = -Infinity;
-  requestedCrop = null;
-  detectedSubjects = [];
-}
-
-function startDetector() {
-  const useGrid = () => {
-    closeDetector();
-    detectionStatus.textContent = "検出を利用できません。グリッドを見ながら撮影できます。";
-  };
-  detectionStatus.textContent = "検出モデルを準備中です。準備中も撮影できます。";
-  try {
-    if (!detectionContext) throw new Error("Canvas unavailable");
-    detector = new Worker("detector-worker.js", { type: "module" });
-    const worker = detector;
-    worker.addEventListener("message", ({ data }) => {
-      if (worker !== detector) return;
-      clearTimeout(detectorTimeout);
-      if (data.type === "ready") {
-        detectorReady = true;
-        detectionStatus.textContent = "人物・料理・スマホの候補を端末内で検出します。";
-        checkFrame();
-      } else if (data.type === "result") {
-        if (requestedCrop === currentCrop) {
-          detectedSubjects = data.subjects;
-          receivedAt = frameSentAt;
-        }
-        detectionBusy = false;
-        checkFrame();
-      } else if (data.type === "unavailable") {
-        useGrid();
-      }
-    });
-    worker.addEventListener("error", () => {
-      if (worker === detector) useGrid();
-    });
-    detectorTimeout = setTimeout(useGrid, 45000);
-    worker.postMessage({ type: "init" });
-  } catch {
-    useGrid();
-  }
 }
 
 function resetGuidance() {
@@ -170,72 +102,22 @@ function updateDetection() {
   const usesGuideWithoutDetection = genre === "plush" || cameraMission?.genre === "auto";
   detectionStatus.hidden = usesGuideWithoutDetection;
   if (usesGuideWithoutDetection) {
-    closeDetector();
+    subjectDetector.close();
   } else if (!detectionEnabled.checked) {
-    closeDetector();
+    subjectDetector.close();
     detectionStatus.textContent = "自動検出はオフです。グリッドを見ながら撮影できます。";
   } else if (genre === "landscape") {
-    closeDetector();
+    subjectDetector.close();
     detectionStatus.textContent = "長く水平に続く境目があるとき、点線で示します。";
   } else {
-    if (!detector) startDetector();
+    subjectDetector.start();
   }
-}
-
-function queueDetection(now, crop) {
-  if (!detectorReady || detectionBusy || now - lastSentFrame < 800) return;
-  const scale = detectorSize / Math.max(crop[2], crop[3]);
-  const width = Math.round(crop[2] * scale);
-  const height = Math.round(crop[3] * scale);
-  const x = Math.floor((detectorSize - width) / 2);
-  const y = Math.floor((detectorSize - height) / 2);
-
-  detectionContext.fillStyle = "#000";
-  detectionContext.fillRect(0, 0, detectorSize, detectorSize);
-  detectionContext.drawImage(video, ...crop, x, y, width, height);
-  const { data } = detectionContext.getImageData(0, 0, detectorSize, detectorSize);
-  detectionBusy = true;
-  lastSentFrame = now;
-  frameSentAt = now;
-  requestedCrop = currentCrop;
-  detectorTimeout = setTimeout(() => {
-    closeDetector();
-    detectionStatus.textContent = "検出に時間がかかっています。グリッドを見ながら撮影できます。";
-  }, 5000);
-  detector.postMessage({ type: "frame", buffer: data.buffer, content: { x, y, width, height } }, [data.buffer]);
-}
-
-function selectDetectedSubject(now, intent) {
-  if (now - receivedAt > 2100) return null;
-  const relevant = detectedSubjects.filter(({ kind }) => genre === "auto" || ({
-    person: kind === "person",
-    food: kind === "food" || kind === "dish",
-    object: kind === "phone",
-  })[genre]);
-  const food = relevant.filter(({ kind }) => kind === "food");
-  const matchingDishes = genre === "food" && intent === "plate" ? relevant.filter((dish) =>
-    dish.kind === "dish" && food.some((candidate) => {
-      const x = candidate.left + candidate.width / 2;
-      const y = candidate.top + candidate.height / 2;
-      return x >= dish.left && x <= dish.left + dish.width && y >= dish.top && y <= dish.top + dish.height;
-    })) : [];
-  const candidates = matchingDishes.length ? matchingDishes
-    : food.length ? relevant.filter(({ kind }) => kind !== "dish") : relevant;
-  const ranked = candidates
-    .map((candidate) => ({
-      candidate,
-      rank: candidate.confidence + 0.28 * Math.sqrt(candidate.width * candidate.height)
-        - 0.14 * Math.abs(candidate.left + candidate.width / 2 - 0.5),
-    }))
-    .sort((first, second) => second.rank - first.rank);
-  const [first, second] = ranked;
-  return first && (!second || first.rank - second.rank >= 0.09) ? first.candidate : null;
 }
 
 function stopCamera(message = messages.idle) {
   cameraSession += 1;
   clearInterval(lightTimer);
-  closeDetector();
+  subjectDetector.close();
   detectionStatus.hidden = true;
   cameraSetup.append(subjectMode);
   objectPicker.hidden = true;
@@ -327,27 +209,6 @@ function setCameraMission(mission) {
   syncDetectionOption();
 }
 
-function showView(view, mission = null) {
-  setCameraMission(mission);
-  editorView.hidden = view !== "editor";
-  cameraView.hidden = view !== "camera";
-  practiceView.hidden = view !== "practice";
-  receiptView.hidden = view !== "receipt";
-  modes.hidden = view === "practice" || view === "receipt";
-  editMode.setAttribute("aria-pressed", String(view === "editor"));
-  cameraMode.setAttribute("aria-pressed", String(view === "camera"));
-  practiceMode.setAttribute("aria-pressed", String(view === "practice"));
-  receiptMode.setAttribute("aria-pressed", String(view === "receipt"));
-  if (view === "camera") {
-    if (!cameraStream) syncCameraFormat();
-  } else {
-    stopCamera();
-  }
-  syncEditorEntry();
-  const title = view === "editor" && !activeSource() ? "#start-title" : `#${view}-title`;
-  document.querySelector(title).focus();
-}
-
 function openPracticeCamera(genre, intent, mission = null) {
   const subject = subjectMode.querySelector(`[value="${genre}"]`);
   subject.checked = true;
@@ -370,35 +231,6 @@ function frameCrop() {
     return [(video.videoWidth - width) / 2, (video.videoHeight - height) / 2, width, height];
   }
   return coverFrame(video.videoWidth, video.videoHeight, frameRatio);
-}
-
-function lightingState(pixels) {
-  let total = 0;
-  let centerTotal = 0;
-  let centerCount = 0;
-  let brightCount = 0;
-
-  for (let y = 0; y < sampleHeight; y += 1) {
-    for (let x = 0; x < sampleWidth; x += 1) {
-      const index = (y * sampleWidth + x) * 4;
-      const luma = 0.2126 * pixels[index] + 0.7152 * pixels[index + 1] + 0.0722 * pixels[index + 2];
-      total += luma;
-      if (luma >= 236) brightCount += 1;
-      if (x >= 12 && x < 36 && y >= 16 && y < 48) {
-        centerTotal += luma;
-        centerCount += 1;
-      }
-    }
-  }
-
-  // Provisional display-space cues for the video preview, not exposure measurements.
-  const count = sampleWidth * sampleHeight;
-  const center = centerTotal / centerCount;
-  const surroundings = (total - centerTotal) / (count - centerCount);
-  if (total / count < 54) return "dark";
-  if (center < 102 && surroundings - center > 62) return "backlit";
-  if (brightCount / count > 0.38) return "bright";
-  return "ready";
 }
 
 function syncDetectionOption() {
@@ -438,8 +270,7 @@ function syncCompositionTarget() {
 }
 
 function setObjectPoint(point) {
-  const clamp = (value) => Math.max(0, Math.min(1, value));
-  objectPoint = point ? { x: clamp(point.x), y: clamp(point.y) } : null;
+  objectPoint = point ? { x: clamp(point.x, 0, 1), y: clamp(point.y, 0, 1) } : null;
   objectMarker.hidden = !point;
   clearObjectMarker.hidden = !point;
   if (!point) return;
@@ -477,14 +308,13 @@ function checkFrame() {
     const cropKey = crop.map(Math.round).join(",");
     if (currentCrop !== cropKey) {
       currentCrop = cropKey;
-      detectedSubjects = [];
-      receivedAt = -Infinity;
+      subjectDetector.track(cropKey);
       setObjectPoint(null);
       resetGuidance();
     }
     lightContext.drawImage(video, ...crop, 0, 0, sampleWidth, sampleHeight);
     const pixels = lightContext.getImageData(0, 0, sampleWidth, sampleHeight).data;
-    const lighting = lightingState(pixels);
+    const lighting = lightingState(pixels, sampleWidth, sampleHeight);
     const now = performance.now();
     const lightMission = cameraMission?.genre === "auto";
     const canDetect = !lightMission && genre !== "plush" && detectionEnabled.checked && lighting !== "dark" && !objectPoint;
@@ -494,9 +324,9 @@ function checkFrame() {
     if (genre === "landscape") {
       showLandscapeBoundary(canDetect ? horizontalBoundary(pixels, sampleWidth, sampleHeight) : null);
     } else if (canDetect) {
-      queueDetection(now, crop);
-      subject = selectDetectedSubject(now, intent);
-      if (!subject && genre === "auto" && (!detectorReady || detectedSubjects.length === 0)) {
+      subjectDetector.queue(now, crop);
+      subject = subjectDetector.select(now, genre, intent);
+      if (!subject && genre === "auto" && !subjectDetector.hasSubjects()) {
         subject = findSubject(pixels, sampleWidth, sampleHeight);
       }
     }
@@ -600,12 +430,10 @@ function updateCaptureSize() {
 
 async function captureMissionPreview(capture) {
   const thumb = document.createElement("canvas");
-  const scale = Math.min(1, 420 / Math.max(capture.width, capture.height));
-  thumb.width = Math.max(1, Math.round(capture.width * scale));
-  thumb.height = Math.max(1, Math.round(capture.height * scale));
+  Object.assign(thumb, limitedSize(capture.width, capture.height, 420));
   try {
     thumb.getContext("2d", { alpha: false }).drawImage(capture, 0, 0, thumb.width, thumb.height);
-    return await encode(thumb, 0.86);
+    return await encodeJPEG(thumb, 0.86);
   } catch {
     return null;
   } finally {
@@ -634,8 +462,8 @@ async function takePhoto() {
   try {
     const drawing = capture.getContext("2d", { alpha: false });
     drawing.drawImage(video, ...crop, 0, 0, capture.width, capture.height);
-    blob = await new Promise((resolve) => capture.toBlob(resolve, "image/jpeg", mode === "original" ? 0.97 : 0.94));
-    if (session === cameraSession && blob?.type === "image/jpeg" && mission) {
+    blob = await encodeJPEG(capture, mode === "original" ? 0.97 : 0.94);
+    if (session === cameraSession && mission) {
       const { firstSource, ...task } = mission;
       firstMissionSource = firstSource;
       missionTake = { mission: task, preview: await captureMissionPreview(capture) };
@@ -648,7 +476,7 @@ async function takePhoto() {
   }
 
   if (session !== cameraSession) return;
-  if (!blob || blob.type !== "image/jpeg") {
+  if (!blob) {
     capturing = false;
     checkFrame();
     setAdvice("画像にできませんでした。映像が表示されてからもう一度押してください。");
@@ -664,21 +492,9 @@ async function takePhoto() {
 }
 
 setAdvice(messages.idle);
-editMode.addEventListener("click", () => showView("editor"));
-cameraMode.addEventListener("click", () => showView("camera"));
-document.querySelector("#start-camera").addEventListener("click", () => showView("camera"));
-practiceMode.addEventListener("click", () => showView("practice"));
-receiptMode.addEventListener("click", () => showView("receipt"));
-missionRetake.addEventListener("click", () => {
-  const source = activeSource();
-  const take = source?.missionTake;
-  if (!take || mode === "carousel") return;
-  const firstSource = missionPairs.get(source)?.first ?? source;
-  openPracticeCamera(take.mission.genre, take.mission.intent, { ...take.mission, firstSource });
-});
 missionCancel.addEventListener("click", () => {
   showView("editor");
-  missionRetake.focus();
+  missionReview.focusRetake();
 });
 cameraStart.addEventListener("click", startCamera);
 cameraStop.addEventListener("click", () => {
@@ -748,24 +564,20 @@ subjectMode.addEventListener("change", ({ target }) => {
   checkFrame();
 });
 objectPicker.addEventListener("click", (event) => {
-  const bounds = objectPicker.getBoundingClientRect();
-  setObjectPoint(event.detail === 0 ? { x: 0.5, y: 0.5 } : {
-    x: (event.clientX - bounds.left) / bounds.width,
-    y: (event.clientY - bounds.top) / bounds.height,
-  });
+  // A keyboard click has no pointer position, so start from the center.
+  setObjectPoint(event.detail === 0 ? { x: 0.5, y: 0.5 } : pointWithin(objectPicker, event));
   resetGuidance();
   if (genre === "object") setAdvice(messages.marked);
 });
 objectPicker.addEventListener("keydown", (event) => {
-  const moves = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   if (event.key === "Delete") {
     setObjectPoint(null);
     return;
   }
-  const move = moves[event.key];
-  if (!move || !objectPoint) return;
+  const step = arrowSteps[event.key];
+  if (!step || !objectPoint) return;
   event.preventDefault();
-  setObjectPoint({ x: objectPoint.x + move[0] * 0.04, y: objectPoint.y + move[1] * 0.04 });
+  setObjectPoint({ x: objectPoint.x + step.x, y: objectPoint.y + step.y });
 });
 clearObjectMarker.addEventListener("click", () => {
   setObjectPoint(null);

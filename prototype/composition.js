@@ -32,7 +32,7 @@ function horizontalBoundary(pixels, width, height) {
   // The result is a visual reference only: a pixel boundary cannot identify the horizon.
   const luma = new Float32Array(width * height);
   for (let i = 0; i < luma.length; i += 1) {
-    luma[i] = 0.2126 * pixels[4 * i] + 0.7152 * pixels[4 * i + 1] + 0.0722 * pixels[4 * i + 2];
+    luma[i] = luminance(pixels[4 * i], pixels[4 * i + 1], pixels[4 * i + 2]);
   }
   const peaks = [];
   for (let y = Math.ceil(height / 5); y < height * 0.8; y += 1) {
@@ -211,4 +211,60 @@ function nearbySubject(first, second) {
     && Math.abs(first.top - second.top) < 0.12
     && Math.abs(first.width - second.width) < 0.15
     && Math.abs(first.height - second.height) < 0.15;
+}
+
+// Pick one detected candidate for the chosen genre, or none when two are equally likely.
+function mainSubject(subjects, genre, intent) {
+  const relevant = subjects.filter(({ kind }) => genre === "auto" || ({
+    person: kind === "person",
+    food: kind === "food" || kind === "dish",
+    object: kind === "phone",
+  })[genre]);
+  const food = relevant.filter(({ kind }) => kind === "food");
+  const matchingDishes = genre === "food" && intent === "plate" ? relevant.filter((dish) =>
+    dish.kind === "dish" && food.some((candidate) => {
+      const x = candidate.left + candidate.width / 2;
+      const y = candidate.top + candidate.height / 2;
+      return x >= dish.left && x <= dish.left + dish.width && y >= dish.top && y <= dish.top + dish.height;
+    })) : [];
+  const candidates = matchingDishes.length ? matchingDishes
+    : food.length ? relevant.filter(({ kind }) => kind !== "dish") : relevant;
+  const ranked = candidates
+    .map((candidate) => ({
+      candidate,
+      rank: candidate.confidence + 0.28 * Math.sqrt(candidate.width * candidate.height)
+        - 0.14 * Math.abs(candidate.left + candidate.width / 2 - 0.5),
+    }))
+    .sort((first, second) => second.rank - first.rank);
+  const [first, second] = ranked;
+  return first && (!second || first.rank - second.rank >= 0.09) ? first.candidate : null;
+}
+
+function lightingState(pixels, width, height) {
+  let total = 0;
+  let centerTotal = 0;
+  let centerCount = 0;
+  let brightCount = 0;
+
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const index = (y * width + x) * 4;
+      const luma = luminance(pixels[index], pixels[index + 1], pixels[index + 2]);
+      total += luma;
+      if (luma >= 236) brightCount += 1;
+      if (x >= width / 4 && x < width * 3 / 4 && y >= height / 4 && y < height * 3 / 4) {
+        centerTotal += luma;
+        centerCount += 1;
+      }
+    }
+  }
+
+  // Provisional display-space cues for the video preview, not exposure measurements.
+  const count = width * height;
+  const center = centerTotal / centerCount;
+  const surroundings = (total - centerTotal) / (count - centerCount);
+  if (total / count < 54) return "dark";
+  if (center < 102 && surroundings - center > 62) return "backlit";
+  if (brightCount / count > 0.38) return "bright";
+  return "ready";
 }

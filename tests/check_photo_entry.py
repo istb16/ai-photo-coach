@@ -1,10 +1,9 @@
 """Check the first screen, file input and camera entry in Chromium."""
-import argparse
-import os
 from pathlib import Path
-from urllib.parse import urlsplit
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import expect
+
+from browser_support import open_browser, parse_arguments, record_requests
 
 
 PHOTO = Path(__file__).resolve().parent / "fixtures/composition/pizza.jpg"
@@ -20,9 +19,7 @@ def check_mobile(browser, url, width, height):
     page = browser.new_page(
         viewport={"width": width, "height": height}, is_mobile=True, has_touch=True,
     )
-    outbound = []
-    page.on("request", lambda request: outbound.append(request.url)
-            if urlsplit(request.url).scheme in {"http", "https"} else None)
+    outbound = record_requests(page)
     page.add_init_script("""
       window.mediaStarts = 0;
       const video = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
@@ -102,16 +99,9 @@ def check_desktop(browser, url):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("url", nargs="?", default="http://127.0.0.1:3000/")
-    url = parser.parse_args().url
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(
-            executable_path=os.environ.get("CHROMIUM_PATH"),
-            args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
-        )
+    url = parse_arguments(__doc__).url
+    with open_browser(fake_camera=True) as browser:
         check_mobile(browser, url, 320, 568)
         check_mobile(browser, url, 390, 844)
         check_desktop(browser, url)
-        browser.close()
     print("Chromium: photo and camera above the fold, keyboard access, drop, manual shutter, and JPEG export passed.")

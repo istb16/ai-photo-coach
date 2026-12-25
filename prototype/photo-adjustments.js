@@ -59,19 +59,13 @@ const photoAdjustments = (() => {
   }
 
   function describeBrightness(range) {
-    const sample = document.createElement("canvas");
-    sample.width = 48;
-    sample.height = 48;
-    const ctx = sample.getContext("2d", { colorSpace: "srgb", willReadFrequently: true });
-    if (!ctx) return "";
     const { naturalWidth: w, naturalHeight: h } = image;
     const { left, top, right, bottom } = range ?? { left: 0, top: 0, right: 1, bottom: 1 };
-    ctx.drawImage(image, left * w, top * h, (right - left) * w, (bottom - top) * h, 0, 0, 48, 48);
-    const pixels = ctx.getImageData(0, 0, 48, 48).data;
+    const pixels = samplePixels(image, 48, [left * w, top * h, (right - left) * w, (bottom - top) * h]);
     let total = 0;
     let opacity = 0;
     for (let i = 0; i < pixels.length; i += 4) {
-      total += pixels[i + 3] * (pixels[i] * 0.2126 + pixels[i + 1] * 0.7152 + pixels[i + 2] * 0.0722);
+      total += pixels[i + 3] * luminance(pixels[i], pixels[i + 1], pixels[i + 2]);
       opacity += pixels[i + 3];
     }
     const area = range ? "指定範囲" : "全体";
@@ -96,12 +90,7 @@ const photoAdjustments = (() => {
     firstPoint = null;
     instructions.textContent = initialHelp;
     if (open) {
-      const width = image.naturalWidth;
-      const height = image.naturalHeight;
-      const scale = Math.min(416 / width, 280 / height, 1);
-      preview.width = Math.max(1, Math.round(width * scale));
-      preview.height = Math.max(1, Math.round(height * scale));
-      drawing.drawImage(image, 0, 0, preview.width, preview.height);
+      drawSourcePreview(drawing, image, 1);
     } else {
       preview.width = 0;
       preview.height = 0;
@@ -139,17 +128,11 @@ const photoAdjustments = (() => {
   pickLine.addEventListener("click", () => {
     if (image && drawing) setPicker(picker.hidden);
   });
-  preview.addEventListener("click", ({ clientX, clientY }) => {
-    const rect = preview.getBoundingClientRect();
-    const point = { x: (clientX - rect.left) / rect.width, y: (clientY - rect.top) / rect.height };
+  preview.addEventListener("click", (event) => {
+    const point = pointWithin(preview, event);
     if (!firstPoint) {
       firstPoint = point;
-      drawing.fillStyle = "#c4ffad";
-      drawing.strokeStyle = "#24322d";
-      drawing.beginPath();
-      drawing.arc(point.x * preview.width, point.y * preview.height, 4, 0, 2 * Math.PI);
-      drawing.fill();
-      drawing.stroke();
+      drawPickedPoint(drawing, point.x * preview.width, point.y * preview.height);
       instructions.textContent = "線のもう一方の端を選んでください。";
       return;
     }

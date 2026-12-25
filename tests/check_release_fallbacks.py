@@ -1,11 +1,11 @@
 """Check manual capture, detection fallbacks and recovery from camera permission changes."""
-import argparse
-import os
 from zipfile import ZipFile
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import expect
 
-from check_photo_privacy import FIXTURES, check_jpeg, download, load_photo, select_format
+from browser_support import (
+    FIXTURES, PHONE, check_jpeg, download, load_photo, open_browser, parse_arguments, record_errors, select_format,
+)
 
 
 def start_camera(page):
@@ -21,12 +21,11 @@ def capture_and_edit(page):
 
 
 def check_fallbacks(browser, url):
-    page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    page = browser.new_page(**PHONE)
     worker_requests = []
-    errors = []
     page.on("request", lambda request: worker_requests.append(request.url)
             if request.url.endswith("/detector-worker.js") else None)
-    page.on("pageerror", lambda error: errors.append(str(error)))
+    errors = record_errors(page)
     assert page.goto(url).ok
 
     page.get_by_role("button", name="見本で試す").click()
@@ -67,9 +66,8 @@ def check_fallbacks(browser, url):
 
 
 def check_camera_recovery(browser, url):
-    page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
-    errors = []
-    page.on("pageerror", lambda error: errors.append(str(error)))
+    page = browser.new_page(**PHONE)
+    errors = record_errors(page)
     page.add_init_script("""
         const getUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
         window.cameraPermission = "denied";
@@ -135,17 +133,10 @@ def check_camera_recovery(browser, url):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("url", nargs="?", default="http://127.0.0.1:3000/")
-    args = parser.parse_args()
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(
-            executable_path=os.environ.get("CHROMIUM_PATH"),
-            args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
-        )
+    args = parse_arguments(__doc__)
+    with open_browser(fake_camera=True) as browser:
         check_fallbacks(browser, args.url)
         check_camera_recovery(browser, args.url)
-        browser.close()
     print("Passed: detection fallbacks, permission recovery, photo picker cancellation and manual capture.")
 
 

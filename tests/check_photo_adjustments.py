@@ -1,13 +1,11 @@
 """Verify manual photo adjustments and optional contour comparison in Chromium."""
-import argparse
 from io import BytesIO
-import os
 from zipfile import ZipFile
 
 from PIL import Image, ImageDraw
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import expect
 
-from check_photo_privacy import check_jpeg, download, select_format
+from browser_support import PHONE, check_jpeg, download, open_browser, parse_arguments, select_format
 
 
 def fixture(second=False):
@@ -102,14 +100,10 @@ def check_zip_after_single_edit(page):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("url", nargs="?", default="http://127.0.0.1:3000/")
-    args = parser.parse_args()
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
-        page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    args = parse_arguments(__doc__)
+    with open_browser() as browser:
+        page = browser.new_page(**PHONE)
         assert page.goto(args.url).ok
         check_adjustments(page)
         check_zip_after_single_edit(page)
-        browser.close()
     print("Chromium: brightness adjustment, manual leveling, reset and contour comparison passed.")

@@ -59,6 +59,7 @@ flowchart LR
 ```
 
 - **配信**は静的なHTML・CSS・JavaScriptを基準とする。フロントエンドの枠組み、課金AI API、画像アップロード用サーバーを追加する必要性が確認されるまでは、今の構成を採る。日英の撮影ガイドは別の静的ページとし、撮影・編集へは固定リンクで移動する。ガイドに写真やEXIFは渡さない。広告は読み込まず、アクセス計測は、ガイドで本人が許可した場合だけ、同じFirebase Hostingサイトの標準ドメインを使う別オリジンで実行する。 [ガイドの公開・検証方法](verification/public-guides.md) · [Google Analyticsの設定](verification/guide-analytics.md)
+- **コード**は、`prototype/index.html` に書いた順で読み込む通常のスクリプトに分ける。`ui-tools.js`・`image-tools.js`・`output-files.js`・`photo-reader.js` は画面をまたぐ共通処理、`app-views.js` は画面の切り替え、`editor.js` と `camera.js` は編集と撮影の中心を担う。検出ワーカーとのやり取りは `subject-detector.js`、画素や候補から案内を決める計算は `composition.js`、撮影ミッションの振り返りは `mission-review.js` に置く。スクリプトを追加したときは、通信の検証で許可するファイル一覧にも加える。 [通信の検証](../tests/check_photo_privacy.py)
 - **検出**はNanoDet INT8とONNX Runtime WebのWASMを使用。物体の自動検出を最初に使うときに固定アセット約14 MBを取得し、映像の推論はWorker内の1スレッドで行う。風景の境目は低解像度の映像で見積もるためモデルを取得しない。自動検出オフ・準備中・失敗時もカメラと選択した構図ガイドを使える。モデルとライブラリの出典は同梱している。 [同梱コンポーネント](../prototype/THIRD-PARTY.md)
 - **保存する状態**は閲覧中の写真、指定範囲、モード別の編集値、カルーセルの順番、比較用JPEG。比較に元画像の追加展開は必要なく、カルーセル出力は一枚ずつ処理する。ページの再読み込みで失った場合は写真を選び直す。
 - **通信**は画面や固定アセットの取得に使う。写真、映像、撮影位置、入力文字、領域を運営・外部推論へ送らない。サーバーに保管する認証情報が将来必要になればGitHub Secretsを使い、配信されるJavaScriptに埋め込まない。共有は本人の操作で行う。ホスト側の通常のHTTPアクセス情報と、画像の処理は分けて説明する。

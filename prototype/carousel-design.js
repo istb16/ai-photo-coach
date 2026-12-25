@@ -21,17 +21,12 @@ const carouselDesign = (() => {
   captionCanvas.height = 100;
   const captionContext = captionCanvas.getContext("2d");
   const samples = new WeakMap();
-  const bound = (number, min, max) => Math.min(max, Math.max(min, number));
   let reference = null;
   let collageFile = null;
 
   function sample(source, image) {
     if (samples.has(source)) return samples.get(source);
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 48;
-    const context = canvas.getContext("2d", { willReadFrequently: true });
-    context.drawImage(image, 0, 0, 48, 48);
-    const pixels = context.getImageData(0, 0, 48, 48).data;
+    const pixels = samplePixels(image, 48);
     let light = 0;
     let redBias = 0;
     let blueBias = 0;
@@ -40,7 +35,7 @@ const carouselDesign = (() => {
     for (let i = 0; i < pixels.length; i += 4) {
       if (pixels[i + 3] < 230) continue;
       const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
-      const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const luma = luminance(r, g, b);
       if (luma < 32 || luma > 224) continue;
       light += luma;
       midtones += 1;
@@ -63,9 +58,9 @@ const carouselDesign = (() => {
     const target = sample(entry.source, image);
     const anchor = reference.sample;
     const amount = entry.matchStrength / 100;
-    const light = anchor.light !== null && target.light !== null ? bound(anchor.light - target.light, -18, 18) * amount : 0;
+    const light = anchor.light !== null && target.light !== null ? clamp(anchor.light - target.light, -18, 18) * amount : 0;
     const [red, blue] = anchor.neutral && target.neutral
-      ? anchor.neutral.map((channel, index) => bound(channel - target.neutral[index], -10, 10) * amount) : [0, 0];
+      ? anchor.neutral.map((channel, index) => clamp(channel - target.neutral[index], -10, 10) * amount) : [0, 0];
     return light || red || blue ? { light, red, blue } : null;
   }
 
@@ -78,12 +73,12 @@ const carouselDesign = (() => {
     for (let i = 0; i < data.length; i += 4) {
       if (!data[i + 3]) continue;
       const r = data[i], g = data[i + 1], b = data[i + 2];
-      const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const luma = luminance(r, g, b);
       const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-      const tone = bound(Math.min((luma - 20) / 30, (235 - luma) / 30), 0, 1);
+      const tone = clamp(Math.min((luma - 20) / 30, (235 - luma) / 30), 0, 1);
       // Reduce edits on saturated lighting and on hues common in skin, without detecting faces.
       const skinLike = r - g >= 9 && g - b >= 5 && r - g < 2.5 * (g - b);
-      const saturation = bound(1 - chroma / 65, 0, 1);
+      const saturation = clamp(1 - chroma / 65, 0, 1);
       const weight = tone * saturation;
       const exposure = skinLike ? light * weight * 0.2 : light * weight;
       const color = skinLike ? 0 : weight;
@@ -105,11 +100,11 @@ const carouselDesign = (() => {
     });
     if (entry.layout !== "magazine" || !entry.caption.trim()) return;
     // Render text in one context so the live and export canvases share glyph rasterization.
-    captionContext.fillStyle = "#f4efe5";
+    captionContext.fillStyle = outputPaper;
     captionContext.fillRect(0, 0, captionCanvas.width, captionCanvas.height);
-    captionContext.fillStyle = "#24322d";
+    captionContext.fillStyle = outputInk;
     captionContext.textBaseline = "middle";
-    captionContext.font = '600 42px -apple-system, "Hiragino Sans", system-ui, sans-serif';
+    captionContext.font = `600 42px ${outputFont}`;
     captionContext.fillText(entry.caption.trim(), 0, 50, captionCanvas.width);
     context.drawImage(captionCanvas, 84, 1295);
   }
@@ -124,7 +119,7 @@ const carouselDesign = (() => {
     collagePreview.width = 1080;
     collagePreview.height = 1440;
     const context = collagePreview.getContext("2d");
-    context.fillStyle = "#f4efe5";
+    context.fillStyle = outputPaper;
     context.fillRect(0, 0, 1080, 1440);
     return context;
   }
@@ -140,7 +135,7 @@ const carouselDesign = (() => {
   }
 
   function finishCollage(blob) {
-    collageFile = new File([blob], "ai-photo-coach-collage.jpg", { type: "image/jpeg" });
+    collageFile = jpegFile(blob, "ai-photo-coach-collage.jpg");
     collagePreview.hidden = collageSave.hidden = false;
   }
 
@@ -196,7 +191,7 @@ const carouselDesign = (() => {
   });
   collageButton.addEventListener("click", () => prepareCarousel(true));
   collageSave.addEventListener("click", () => {
-    if (collageFile) downloadFile(collageFile, collageFile.name);
+    if (collageFile) downloadFile(collageFile);
   });
 
   return { refresh, drawSlide, apply, clearCollage, collageContext, drawCollageTile, finishCollage, collagePreview };
