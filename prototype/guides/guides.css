@@ -99,10 +99,24 @@
   text-decoration: none;
 }
 .guide-actions .guide-primary:hover { background: var(--accent-hover); }
+.guide-entry { gap: 8px; margin-block-start: 16px; }
+.guide-entry .guide-secondary {
+  padding: 7px 15px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  font-weight: 650;
+  text-decoration: none;
+}
+.guide-entry .guide-secondary:hover { background: #edf3ec; }
 .guide-note { margin-block-start: 12px; color: var(--muted); font-size: .875rem; }
 
 @media (max-width: 700px) {
   .guide-scenes { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 350px) {
+  .guide-entry a { padding-inline: 12px; }
 }
 
 .guide-analytics {

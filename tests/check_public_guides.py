@@ -16,7 +16,7 @@ from playwright.sync_api import expect, sync_playwright
 PRODUCTION = "https://aipc.tk3.biz"
 GUIDE_PATHS = {"ja": "/guides/ja.html", "en": "/guides/en.html"}
 LANGUAGES = {
-    "ja": ("English", "カメラで試す", "撮影済みの写真を整える", ("通常の写真", "投稿", "1枚", "複数枚", "ストーリー")),
+    "ja": ("English", "カメラで試す", "写真を整える", ("通常の写真", "投稿", "1枚", "複数枚", "ストーリー")),
     "en": ("日本語", "Try the camera", "Edit a photo", ("Regular photo", "Feed post", "one photo", "multiple photos", "Story")),
 }
 PROJECT_ID = "aipc-analytics-test"
@@ -66,8 +66,11 @@ def check_guide_flow(page, origin):
         assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
         for label in formats:
             expect(page.locator("dl")).to_contain_text(label)
-        expect(page.get_by_role("link", name=camera)).to_have_attribute("href", "/#camera")
-        expect(page.get_by_role("link", name=editor)).to_have_attribute("href", "/")
+        entry = page.locator("#guide-entry")
+        expect(entry.get_by_role("link", name=camera, exact=True)).to_have_attribute("href", "/#camera")
+        expect(entry.get_by_role("link", name=editor, exact=True)).to_have_attribute("href", "/")
+        expect(page.locator('.guide-output a[href="/#camera"]')).to_be_visible()
+        expect(page.locator('.guide-output a[href="/"]')).to_be_visible()
         page.get_by_role("link", name=switch, exact=True).click()
         assert page.url == origin + GUIDE_PATHS[alternate]
 
@@ -78,28 +81,43 @@ def check_guide_flow(page, origin):
         assert url.path in GUIDE_ASSETS.union(GUIDE_PATHS.values()), request.url
         assert request.method == "GET" and not request.post_data, request.url
 
-    page.get_by_role("link", name="カメラで試す").click()
-    assert page.url == origin + "/#camera"
-    expect(page.locator("#camera-title")).to_be_focused()
-    expect(page.locator("#camera-start")).to_be_visible()
-    expect(page.locator("#shutter")).to_be_hidden()
-    assert page.evaluate("window.cameraRequests") == 0
-    page.locator("#detection-enabled").uncheck()
-    page.locator("#camera-start").click()
-    expect(page.locator("#shutter")).to_be_enabled()
-    assert page.evaluate("window.cameraRequests") == 1
-    page.locator("#shutter").click()
-    expect(page.locator("#preview")).to_be_visible()
+    for language, path in GUIDE_PATHS.items():
+        _, camera, editor, _ = LANGUAGES[language]
+        assert page.goto(origin + path, wait_until="networkidle").ok
+        camera_link, _ = first_screen_links(page, camera, editor)
+        camera_link.click()
+        assert page.url == origin + "/#camera"
+        expect(page.locator("#camera-title")).to_be_focused()
+        expect(page.locator("#camera-start")).to_be_visible()
+        expect(page.locator("#shutter")).to_be_hidden()
+        assert page.evaluate("window.cameraRequests") == 0
+        page.locator("#detection-enabled").uncheck()
+        page.locator("#camera-start").click()
+        expect(page.locator("#shutter")).to_be_enabled()
+        assert page.evaluate("window.cameraRequests") == 1
+        page.locator("#shutter").click()
+        expect(page.locator("#preview")).to_be_visible()
 
-    assert page.goto(origin + GUIDE_PATHS["en"], wait_until="networkidle").ok
-    page.get_by_role("link", name="Edit a photo").click()
-    assert page.url == origin + "/"
-    expect(page.locator("#start-title")).to_be_visible()
-    page.get_by_role("button", name="見本で試す").click()
-    expect(page.locator("#preview")).to_be_visible()
-    assert page.evaluate("window.cameraRequests") == 0
+        assert page.goto(origin + path, wait_until="networkidle").ok
+        _, editor_link = first_screen_links(page, camera, editor)
+        editor_link.click()
+        assert page.url == origin + "/"
+        expect(page.locator("#start-title")).to_be_visible()
+        page.get_by_role("button", name="見本で試す").click()
+        expect(page.locator("#preview")).to_be_visible()
+        assert page.evaluate("window.cameraRequests") == 0
     assert not errors, errors
 
+
+def first_screen_links(page, camera, editor):
+    assert page.evaluate("window.scrollY === 0 && document.documentElement.scrollWidth === innerWidth")
+    entry = page.locator("#guide-entry")
+    links = [entry.get_by_role("link", name=label, exact=True) for label in (camera, editor)]
+    for link in links:
+        box = link.bounding_box()
+        assert box and box["height"] >= 44 and box["y"] >= 0, (page.url, box)
+        assert box["y"] + box["height"] <= page.viewport_size["height"], (page.url, box)
+    return links
 
 
 def check_analytics(context, release):
@@ -181,7 +199,7 @@ def check_analytics(context, release):
         page.get_by_role("button", name="計測を許可").click()
     page.wait_for_load_state("networkidle")
     assert len(google) == 3
-    page.get_by_role("link", name="カメラで試す").click()
+    page.locator("#guide-entry").get_by_role("link", name="カメラで試す").click()
     expect(page.locator("#camera-start")).to_be_visible()
     page.wait_for_load_state("networkidle")
     expect(page.locator('iframe, script[src*="analytics"]')).to_have_count(0)
@@ -227,11 +245,14 @@ if __name__ == "__main__":
             executable_path=os.environ.get("CHROMIUM_PATH"),
             args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
         )
-        context = browser.new_context(viewport={"width": 360, "height": 800}, is_mobile=True, has_touch=True)
-        page = context.new_page()
-        check_guide_flow(page, origin)
-        check_sitemap(page, origin)
+        for width, height in ((320, 568), (390, 844)):
+            context = browser.new_context(viewport={"width": width, "height": height}, is_mobile=True, has_touch=True)
+            page = context.new_page()
+            check_guide_flow(page, origin)
+            context.close()
+        context = browser.new_context()
+        check_sitemap(context.new_page(), origin)
         with TemporaryDirectory() as directory:
-            check_analytics(page.context, staged_release(Path(directory)))
+            check_analytics(context, staged_release(Path(directory)))
         browser.close()
-    print("Passed: bilingual guides, static requests, search metadata, analytics consent and manual camera/editor entry in Chromium.")
+    print("Passed: bilingual guides, static requests, first-screen actions at 320px and 390px, manual capture, editing and analytics consent in Chromium.")
