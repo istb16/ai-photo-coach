@@ -293,7 +293,7 @@ function setCameraMission(mission) {
   cameraMission = mission;
   missionNote.textContent = mission?.instruction ?? "";
   missionNote.hidden = !mission;
-  missionCancel.hidden = !mission?.firstPreview;
+  missionCancel.hidden = !mission?.firstSource;
   syncDetectionOption();
 }
 
@@ -597,12 +597,15 @@ async function takePhoto() {
 
   let blob = null;
   let missionTake = null;
+  let firstMissionSource = null;
   try {
     const drawing = capture.getContext("2d", { alpha: false });
     drawing.drawImage(video, ...crop, 0, 0, capture.width, capture.height);
     blob = await new Promise((resolve) => capture.toBlob(resolve, "image/jpeg", mode === "original" ? 0.97 : 0.94));
     if (session === cameraSession && blob?.type === "image/jpeg" && mission) {
-      missionTake = { mission, preview: await captureMissionPreview(capture) };
+      const { firstSource, ...task } = mission;
+      firstMissionSource = firstSource;
+      missionTake = { mission: task, preview: await captureMissionPreview(capture) };
     }
   } catch {
     // A stopped stream may no longer provide the frame the user saw.
@@ -623,6 +626,7 @@ async function takePhoto() {
   await selectPhoto(blob, mode === "original" ? "撮影した写真です。寸法を確認してから保存できます。" : "撮影した写真です。枠を確認してから保存できます。", {
     cameraJPEG: mode === "original",
     missionTake,
+    firstMissionSource,
   });
 }
 
@@ -633,11 +637,11 @@ document.querySelector("#start-camera").addEventListener("click", () => showView
 practiceMode.addEventListener("click", () => showView("practice"));
 receiptMode.addEventListener("click", () => showView("receipt"));
 missionRetake.addEventListener("click", () => {
-  const take = activeSource()?.missionTake;
+  const source = activeSource();
+  const take = source?.missionTake;
   if (!take || mode === "carousel") return;
-  const firstPreview = take.mission.firstPreview ?? take.preview;
-  if (!firstPreview) return;
-  openPracticeCamera(take.mission.genre, take.mission.intent, { ...take.mission, firstPreview });
+  const firstSource = missionPairs.get(source)?.first ?? source;
+  openPracticeCamera(take.mission.genre, take.mission.intent, { ...take.mission, firstSource });
 });
 missionCancel.addEventListener("click", () => {
   showView("editor");

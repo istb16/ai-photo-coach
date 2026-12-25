@@ -331,6 +331,7 @@ legend, .position-controls label { font-size: 14px; font-weight: 700; }
 .mission-comparison figure { min-width: 0; margin: 0; }
 .mission-comparison img { display: block; width: 100%; height: clamp(100px, 30vw, 150px); object-fit: contain; background: #e8ede6; border-radius: 8px; }
 .mission-comparison figcaption { margin-top: 4px; color: var(--muted); font-size: 13px; }
+.mission-choice { margin-block: 12px 0; }
 .camera-controls .mission-note { margin-block: 4px; font-weight: 670; }
 .detection-option {
   display: inline-flex;
