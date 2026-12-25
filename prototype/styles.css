@@ -343,6 +343,7 @@ legend, .position-controls label { font-size: 14px; font-weight: 700; }
 .detection-option input { accent-color: var(--accent); }
 .page-heading #detection-download { margin-top: 0; font-size: 12px; }
 #shutter { min-width: 112px; min-height: 48px; }
+#camera-controls-toggle { display: none; }
 
 @media (max-width: 730px) {
   .mode-switch { margin-bottom: 17px; }
@@ -400,11 +401,10 @@ body:has(.camera-live) { overflow: hidden; }
   inset: 0 0 auto;
   margin: 0;
   padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
-  background: linear-gradient(#0b1712ed, #0b171200);
 }
 .camera-live .camera-toolbar { justify-content: space-between; margin-block-start: 0; }
 .camera-live :is(#camera-stop, #mission-cancel) { color: white; background: #0b1712c9; border-color: #ffffff80; }
-.camera-live :is(#camera-stop, #mission-cancel):hover { background: #0b1712; }
+.camera-live :is(#camera-stop, #mission-cancel, #camera-controls-toggle):hover { background: #0b1712; }
 .camera-live .camera-heading h1,
 .camera-live .camera-intro,
 .camera-live #detection-download,
@@ -412,13 +412,49 @@ body:has(.camera-live) { overflow: hidden; }
 .camera-live .camera-controls {
   position: absolute;
   inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   border: 0;
   border-radius: 0;
   padding: 8px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
-  background: linear-gradient(#0b171200, #0b1712eb 28%);
+  background: none;
   text-align: center;
 }
-.camera-live .camera-advice { min-height: 0; text-shadow: 0 1px 4px #000; }
+.camera-live :is(.camera-heading, .camera-controls)::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(#0b1712ed, #0b171200);
+  pointer-events: none;
+}
+.camera-live .camera-controls { z-index: 1; }
+.camera-live .camera-controls::before { background: linear-gradient(#0b171200, #0b1712eb 28%); }
+/* Advice stays next to the shutter so it does not move when the settings fade. */
+.camera-live .camera-advice {
+  order: 1;
+  min-height: 0;
+  padding: 4px 12px;
+  border-radius: 12px;
+  background: #0b171299;
+  text-shadow: 0 1px 4px #000;
+}
+.camera-live :is(.camera-heading, .camera-controls)::before,
+.camera-live :is(.detection-option, .subject-mode, .camera-note, #clear-object-marker) {
+  transition: opacity .25s, visibility .25s;
+}
+.camera-live.controls-hidden :is(.camera-heading, .camera-controls)::before,
+.camera-live.controls-hidden :is(.detection-option, .subject-mode, .camera-note, #clear-object-marker) {
+  opacity: 0;
+  visibility: hidden;
+}
+.camera-live.controls-hidden :is(.camera-heading, .camera-controls) { pointer-events: none; }
+.camera-live.controls-hidden :is(.camera-heading, .camera-controls) button { pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) {
+  .camera-live :is(.camera-heading, .camera-controls)::before,
+  .camera-live :is(.detection-option, .subject-mode, .camera-note, #clear-object-marker) { transition: none; }
+}
 .camera-live .camera-note { color: #e4eee8; }
 .camera-live .mission-note { text-shadow: 0 1px 4px #000; }
 .camera-live .subject-mode { margin: 5px 0; }
@@ -429,7 +465,26 @@ body:has(.camera-live) { overflow: hidden; }
 .camera-live #object-pick-help { margin: 4px 0; }
 .camera-live .subject-mode .options label:not(:has(:checked)) span { color: #24322d; }
 .camera-live #detection-status:not([hidden]) { margin: 4px 0; }
-.camera-live .camera-actions { justify-content: center; align-items: center; margin: 6px 0 0; }
+.camera-live .camera-actions {
+  order: 2;
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  margin: 6px 0 0;
+}
+.camera-live #camera-controls-toggle {
+  display: block;
+  justify-self: start;
+  min-height: 44px;
+  padding-inline: 12px;
+  color: white;
+  background: #0b171299;
+  border-color: #ffffff80;
+  font-size: 13px;
+}
+.camera-live #shutter { grid-column: 2; grid-row: 1; }
+.camera-live #camera-capture-size { grid-column: 3; grid-row: 1; justify-self: end; }
 .camera-live #shutter {
   min-height: 56px;
   color: #15372c;
@@ -440,11 +495,12 @@ body:has(.camera-live) { overflow: hidden; }
 @media (orientation: landscape) {
   .camera-live .camera-controls {
     inset-inline-start: auto;
-    width: min(46vw, 350px);
+    width: min(52vw, 390px);
     text-align: right;
-    background: linear-gradient(135deg, transparent, #0b1712eb 40%);
+    align-items: flex-end;
   }
-  .camera-live .camera-actions, .camera-live .subject-mode .options, .camera-live .composition-options { justify-content: flex-end; }
+  .camera-live .camera-controls::before { background: linear-gradient(135deg, transparent, #0b1712eb 40%); }
+  .camera-live .subject-mode .options, .camera-live .composition-options { justify-content: flex-end; }
 }
 .subject-frame[data-label]:not([data-label=""])::before {
   content: attr(data-label);

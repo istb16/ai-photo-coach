@@ -36,6 +36,9 @@ const objectModelNote = detectionDownload.textContent;
 const cameraFrame = video.closest(".camera-frame");
 const cropGuide = document.querySelector("#camera-crop");
 const captureSize = document.querySelector("#camera-capture-size");
+const cameraControls = cameraView.querySelector(".camera-controls");
+const cameraHeading = cameraView.querySelector(".camera-heading");
+const controlsToggle = document.querySelector("#camera-controls-toggle");
 const cameraIntro = cameraView.querySelector(".camera-intro");
 const mobileCamera = matchMedia("(max-width: 730px), (pointer: coarse) and (max-height: 560px)");
 const cameraBackground = [document.querySelector(".site-header"), editMode.closest("nav"), modes];
@@ -75,6 +78,9 @@ let cameraSession = 0;
 let cameraMission = null;
 let cameraStream = null;
 let lightTimer;
+const controlsVisibleFor = 4000;
+let controlsTimer;
+let choosingIntent = false;
 let capturing = false;
 let lastCue = "";
 let lastSubject = null;
@@ -260,10 +266,34 @@ function stopCamera(message = messages.idle) {
   setAdvice(message);
 }
 
+function hideCameraControls() {
+  clearTimeout(controlsTimer);
+  choosingIntent = false;
+  cameraView.classList.add("controls-hidden");
+  controlsToggle.setAttribute("aria-expanded", "false");
+}
+
+function showCameraControls() {
+  clearTimeout(controlsTimer);
+  cameraView.classList.remove("controls-hidden");
+  controlsToggle.setAttribute("aria-expanded", "true");
+  if (!cameraView.classList.contains("camera-live")) return;
+  controlsTimer = setTimeout(() => {
+    // Keep controls in place while a native picker or keyboard focus is using them.
+    const focused = document.activeElement;
+    const keyboardFocus = focused.matches(":focus-visible")
+      && (subjectMode.contains(focused) || focused === detectionEnabled || focused === clearObjectMarker);
+    if (choosingIntent || keyboardFocus) showCameraControls();
+    else hideCameraControls();
+  }, controlsVisibleFor);
+}
+
 function setLiveCamera(live) {
   const fullscreen = live && mobileCamera.matches;
   cameraView.classList.toggle("camera-live", fullscreen);
   for (const element of cameraBackground) element.inert = fullscreen;
+  choosingIntent = false;
+  showCameraControls();
   if (fullscreen) {
     cameraView.setAttribute("role", "dialog");
     cameraView.setAttribute("aria-modal", "true");
@@ -386,6 +416,9 @@ function syncCompositionOptions() {
       new Option(preset.label, value, false, value === intents[genre])));
   }
   const plush = genre === "plush";
+  const subjectName = subjectMode.querySelector("[name=subject]:checked").labels[0].textContent.trim();
+  controlsToggle.textContent = subjectName;
+  controlsToggle.setAttribute("aria-label", `${subjectName}：撮影モードと構図の設定`);
   syncDetectionOption();
   objectPicker.hidden = (genre !== "object" && !plush) || cameraStop.hidden;
   objectPicker.setAttribute("aria-label", plush ? "ぬいの目印を置く" : "モノ撮りの目印を置く");
@@ -662,6 +695,29 @@ mobileCamera.addEventListener("change", () => {
   setLiveCamera(true);
   updateCaptureSize();
 });
+controlsToggle.addEventListener("click", () => {
+  if (cameraView.classList.contains("controls-hidden")) showCameraControls();
+  else hideCameraControls();
+});
+cameraView.addEventListener("click", ({ target }) => {
+  if (!cameraView.classList.contains("camera-live") || controlsToggle.contains(target)) return;
+  if (cameraView.classList.contains("controls-hidden")) {
+    if (target === objectPicker || !target.closest("button")) showCameraControls();
+  } else if (target === objectPicker || cameraControls.contains(target) || cameraHeading.contains(target)) {
+    showCameraControls();
+  } else {
+    hideCameraControls();
+  }
+});
+compositionIntent.addEventListener("pointerdown", () => { choosingIntent = true; });
+for (const type of ["change", "blur"]) {
+  compositionIntent.addEventListener(type, () => {
+    if (!choosingIntent) return;
+    choosingIntent = false;
+    if (type === "change") compositionIntent.blur();
+    showCameraControls();
+  });
+}
 cameraView.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && cameraView.classList.contains("camera-live")) cameraStop.click();
 });
