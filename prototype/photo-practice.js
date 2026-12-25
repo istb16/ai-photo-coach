@@ -117,6 +117,27 @@ function observePracticePhoto(image, preview) {
   const exercise = document.querySelector("#practice-exercise");
   const task = document.querySelector("#practice-task");
   const genreSelect = document.querySelector("#practice-genre");
+  const missionSelect = document.querySelector("#practice-mission");
+  const missionInstruction = document.querySelector("#mission-instruction");
+  const missions = {
+    light: {
+      genre: "auto",
+      instruction: "窓や照明の方から、主役に光が当たる角度を探して撮ります。",
+      review: "光の向きの振り返り。主役の見せたい部分に光が当たり、明るすぎる部分が目立たないか確認しましょう。",
+    },
+    space: {
+      genre: "object",
+      intent: "left",
+      instruction: "小物を左の三分割線に寄せて、右に余白を残します。",
+      review: "余白の振り返り。小物の形が切れず、右の余白に主役より目立つものが入っていないか確認しましょう。",
+    },
+    horizon: {
+      genre: "landscape",
+      intent: "sky",
+      instruction: "水平線を下の三分割線に寄せて、空を広く撮ります。",
+      review: "水平線の振り返り。水平線の傾きと、空が入ったことで風景の印象がどう変わったかを確認しましょう。",
+    },
+  };
   const maxPhotos = 12;
   const items = [];
   let processing = false;
@@ -265,15 +286,27 @@ function observePracticePhoto(image, preview) {
     refresh();
     add.focus();
   });
-  document.querySelector("#practice-camera").addEventListener("click", () => {
-    const subject = subjectMode.querySelector(`[value="${genreSelect.value}"]`);
+  function openPracticeCamera(genre, intent, mission = null) {
+    const subject = subjectMode.querySelector(`[value="${genre}"]`);
     subject.checked = true;
     subject.dispatchEvent(new Event("change", { bubbles: true }));
-    if (thirdsExercise) {
-      compositionIntent.value = thirdsIntents[genreSelect.value];
+    if (intent) {
+      compositionIntent.value = intent;
       compositionIntent.dispatchEvent(new Event("change", { bubbles: true }));
     }
-    showView("camera");
+    showView("camera", mission);
+  }
+
+  document.querySelector("#practice-camera").addEventListener("click", () => {
+    openPracticeCamera(genreSelect.value, thirdsExercise ? thirdsIntents[genreSelect.value] : null);
   });
+  missionSelect.addEventListener("change", () => {
+    missionInstruction.textContent = missions[missionSelect.value].instruction;
+  });
+  document.querySelector("#open-mission").addEventListener("click", () => {
+    const mission = missions[missionSelect.value];
+    openPracticeCamera(mission.genre, mission.intent, mission);
+  });
+  missionInstruction.textContent = missions[missionSelect.value].instruction;
   refresh();
 })();

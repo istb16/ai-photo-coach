@@ -325,6 +325,8 @@ legend, .position-controls label { font-size: 14px; font-weight: 700; }
 .camera-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 9px 0; }
 .camera-toolbar { display: flex; align-items: center; gap: 14px; margin-block-start: 8px; }
 .camera-note { color: var(--muted); font-size: 12px; }
+.page-heading .mission-note { border-inline-start: 3px solid var(--accent); padding-inline-start: 10px; }
+.camera-controls .mission-note { margin-block: 4px; font-weight: 670; }
 .detection-option {
   display: inline-flex;
   align-items: center;
@@ -412,6 +414,7 @@ body:has(.camera-live) { overflow: hidden; }
 }
 .camera-live .camera-advice { min-height: 0; text-shadow: 0 1px 4px #000; }
 .camera-live .camera-note { color: #e4eee8; }
+.camera-live .mission-note { text-shadow: 0 1px 4px #000; }
 .camera-live .subject-mode { margin: 5px 0; }
 .camera-live .subject-mode legend { color: #e4eee8; }
 .camera-live .subject-mode .options { justify-content: center; }
@@ -544,6 +547,8 @@ body:has(.camera-live) { overflow: hidden; }
 #card-preview { display: block; width: 100%; height: auto; margin-top: 10px; border: 1px solid var(--border); border-radius: 8px; }
 
 .practice-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.practice-missions { margin-bottom: 16px; }
+.practice-missions p { margin-block: 6px 12px; color: var(--muted); }
 .practice-layout p { margin-block: 8px; color: var(--muted); }
 .practice-list { list-style: none; padding: 0; margin: 0; }
 .practice-list li {
@@ -563,8 +568,9 @@ body:has(.camera-live) { overflow: hidden; }
 .practice-summary li { margin-block: 6px; }
 .practice-exercise { padding-top: 12px; border-top: 1px solid var(--border); }
 .practice-exercise h3 { margin: 0; font-size: 15px; }
-.practice-exercise select {
+.practice-exercise select, .practice-missions select {
   min-height: 44px;
+  max-width: 100%;
   margin: 6px 4px 8px;
   padding-inline: 8px;
   border: 1px solid var(--border);

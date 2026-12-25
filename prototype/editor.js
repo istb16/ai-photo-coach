@@ -8,6 +8,7 @@ const startPick = document.querySelector("#start-pick");
 const startSample = document.querySelector("#start-sample");
 const editorPanel = document.querySelector("#editor-view");
 const editorHeading = document.querySelector("#editor-heading");
+const missionReview = document.querySelector("#mission-review");
 const editorWorkspace = document.querySelector("#editor-workspace");
 const cameraModeButton = document.querySelector("#camera-mode");
 const editModeButton = document.querySelector("#edit-mode");
@@ -263,6 +264,8 @@ function syncFramingInputs() {
 
 async function loadActive(message = "") {
   syncEditorEntry();
+  missionReview.hidden = true;
+  missionReview.textContent = "";
   const selection = ++requestId;
   invalidateOutput();
   releasePhoto();
@@ -300,6 +303,10 @@ async function loadActive(message = "") {
     sourceSize.hidden = false;
     emptyPreview.hidden = true;
     canvas.hidden = false;
+    if (source.missionReview) {
+      missionReview.textContent = source.missionReview;
+      missionReview.hidden = false;
+    }
     showStatus(message);
     render();
   } catch {
@@ -325,12 +332,13 @@ function addCarousel(sources, message = "") {
   return loadActive(limited || message);
 }
 
-function selectPhoto(file, message = "", cameraJPEG = false) {
+function selectPhoto(file, message = "", { cameraJPEG = false, missionReview = "" } = {}) {
+  const source = file && { file, cameraJPEG, missionReview };
   if (mode === "carousel") {
-    const sources = file ? [{ file }] : entries.length ? [secondExample] : [example, secondExample];
+    const sources = source ? [source] : entries.length ? [secondExample] : [example, secondExample];
     return addCarousel(sources, message);
   }
-  singleSource = file ? { file, cameraJPEG } : example;
+  singleSource = source || example;
   feedSettings.clear();
   storySettings = { ...defaultFraming("contain"), title: "" };
   storyTitle.value = "";
