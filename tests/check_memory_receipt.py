@@ -130,10 +130,81 @@ def check_receipt(page, url):
     receipt.click()
     expect(count).to_have_text("選択 0 / 8枚 · 読み取り済み 0枚")
     expect(preview).to_be_hidden()
+    page.set_viewport_size({"width": 320, "height": 740})
+    check_photo_controls(page, upload, preview, design, save)
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.get_by_role("button", name="レシートをやめる").click()
+    receipt.click()
     check_oriented_photo(page, upload, design, save)
     assert len(requests) == initial_requests, requests[initial_requests:]
     assert page.evaluate("() => localStorage.length === 0 && sessionStorage.length === 0")
     assert not errors, errors
+
+
+def check_photo_controls(page, upload, preview, design, save):
+    def split_photo(name, size, vertical=False):
+        width, height = size
+        image = Image.new("RGB", size, "#d92a36")
+        image.paste("#2967d9", (0, height // 2, width, height) if vertical else
+                    (width // 2, 0, width, height))
+        with BytesIO() as stream:
+            image.save(stream, "PNG")
+            return {"name": name, "mimeType": "image/png", "buffer": stream.getvalue()}
+
+    def center_color():
+        return preview.evaluate("""canvas => Array.from(canvas.getContext("2d").getImageData(540, 720, 1, 1).data)""")
+
+    upload.set_input_files(split_photo("left-right.png", (168, 200)))
+    crop = page.get_by_label("切り抜きを調整する写真")
+    position = page.get_by_label("残す位置（左右）")
+    expect(position).to_have_value("50")
+    expect(page.get_by_role("button", name="left-right.pngを前へ")).to_be_disabled()
+    expect(page.get_by_role("button", name="left-right.pngを後ろへ")).to_be_disabled()
+    position.press("Home")
+    left = download(page, "レシートを保存").read_bytes()
+    red, _, blue, _ = center_color()
+    assert red > blue + 100
+    position.press("End")
+    right = download(page, "レシートを保存").read_bytes()
+    red, _, blue, _ = center_color()
+    assert blue > red + 100 and left != right
+    design.select_option("postcard")
+    expect(position).to_have_value("100")
+    design.select_option("magazine")
+    assert download(page, "レシートを保存").read_bytes() == right
+
+    upload.set_input_files(photo("plain.jpg", (168, 200), color=(30, 155, 66), subject=None))
+    ordered = download(page, "レシートを保存").read_bytes()
+    expect(crop.locator("option").first).to_have_text("1. left-right.png")
+    expect(page.locator("#receipt-crop-adjust")).to_be_hidden()
+    page.get_by_role("button", name="plain.jpgを前へ").press("Enter")
+    expect(page.get_by_role("button", name="plain.jpgを後ろへ")).to_be_focused()
+    assert download(page, "レシートを保存").read_bytes() != ordered
+    expect(crop.locator("option").first).to_have_text("1. plain.jpg")
+    expect(crop.locator("option:checked")).to_have_text("2. left-right.png")
+    assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    page.get_by_role("button", name="plain.jpgを後ろへ").click()
+    assert download(page, "レシートを保存").read_bytes() == ordered
+    page.get_by_role("button", name="plain.jpgをレシートから除外").click()
+    assert download(page, "レシートを保存").read_bytes() == right
+    expect(position).to_have_value("100")
+    page.get_by_role("button", name="中央に戻す").click()
+    expect(position).to_have_value("50")
+    assert download(page, "レシートを保存").read_bytes() != right
+
+    page.get_by_role("button", name="left-right.pngをレシートから除外").click()
+    upload.set_input_files(split_photo("top-bottom.png", (130, 200), vertical=True))
+    position = page.get_by_label("残す位置（上下）")
+    expect(position).to_have_value("50")
+    position.press("Home")
+    expect(save).to_be_enabled()
+    red, _, blue, _ = center_color()
+    assert red > blue + 100
+    position.press("End")
+    jpeg = download(page, "レシートを保存").read_bytes()
+    red, _, blue, _ = center_color()
+    assert blue > red + 100
+    assert preview.evaluate("(canvas) => canvas.toDataURL('image/jpeg', 0.92).split(',')[1]") == b64encode(jpeg).decode()
 
 
 def check_oriented_photo(page, upload, design, save):
@@ -278,4 +349,4 @@ if __name__ == "__main__":
         check_receipt(page, args.url)
         check_layout_matrix(page)
         browser.close()
-    print("Chromium: memory receipt date, palette, metadata, sharing, recovery and navigation passed.")
+    print("Chromium: memory receipt ordering, crop controls, date, palette, metadata, sharing and navigation passed.")
