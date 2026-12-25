@@ -9,6 +9,10 @@ const startSample = document.querySelector("#start-sample");
 const editorPanel = document.querySelector("#editor-view");
 const editorHeading = document.querySelector("#editor-heading");
 const missionReview = document.querySelector("#mission-review");
+const missionRetake = document.querySelector("#mission-retake");
+const missionComparison = document.querySelector("#mission-comparison");
+const missionFirst = document.querySelector("#mission-first");
+const missionLatest = document.querySelector("#mission-latest");
 const editorWorkspace = document.querySelector("#editor-workspace");
 const cameraModeButton = document.querySelector("#camera-mode");
 const editModeButton = document.querySelector("#edit-mode");
@@ -262,10 +266,24 @@ function syncFramingInputs() {
   position.value = String(config.position);
 }
 
+function showMissionTake(take) {
+  const first = take?.mission.firstPreview;
+  const latest = take?.preview;
+  missionReview.textContent = take?.mission.review ?? "";
+  missionReview.hidden = !take;
+  missionRetake.hidden = mode === "carousel" || !(first || latest);
+  missionComparison.hidden = !(first && latest);
+  for (const [image, thumbnail] of [[missionFirst, first], [missionLatest, latest]]) {
+    const previous = image.getAttribute("src");
+    if (previous) URL.revokeObjectURL(previous);
+    if (missionComparison.hidden) image.removeAttribute("src");
+    else image.src = URL.createObjectURL(thumbnail);
+  }
+}
+
 async function loadActive(message = "") {
   syncEditorEntry();
-  missionReview.hidden = true;
-  missionReview.textContent = "";
+  showMissionTake(null);
   const selection = ++requestId;
   invalidateOutput();
   releasePhoto();
@@ -303,10 +321,7 @@ async function loadActive(message = "") {
     sourceSize.hidden = false;
     emptyPreview.hidden = true;
     canvas.hidden = false;
-    if (source.missionReview) {
-      missionReview.textContent = source.missionReview;
-      missionReview.hidden = false;
-    }
+    showMissionTake(source.missionTake);
     showStatus(message);
     render();
   } catch {
@@ -332,8 +347,8 @@ function addCarousel(sources, message = "") {
   return loadActive(limited || message);
 }
 
-function selectPhoto(file, message = "", { cameraJPEG = false, missionReview = "" } = {}) {
-  const source = file && { file, cameraJPEG, missionReview };
+function selectPhoto(file, message = "", { cameraJPEG = false, missionTake = null } = {}) {
+  const source = file && { file, cameraJPEG, missionTake };
   if (mode === "carousel") {
     const sources = source ? [source] : entries.length ? [secondExample] : [example, secondExample];
     return addCarousel(sources, message);

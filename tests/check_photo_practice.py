@@ -112,6 +112,8 @@ def check_missions(page, url):
     practice = page.get_by_role("button", name="撮影の傾向")
     task = page.get_by_label("今日試す撮り方")
     open_mission = page.get_by_role("button", name="このお題で撮る")
+    retake = page.get_by_role("button", name="同じお題で撮り直す")
+    cancel_retake = page.get_by_role("button", name="撮り直しをやめる")
     camera_mission = page.locator("#camera-mission")
     review = page.locator("#mission-review")
     video = page.locator("#camera-video")
@@ -148,6 +150,25 @@ def check_missions(page, url):
         if mission != "horizon":
             practice.click()
 
+    page.evaluate("""() => {
+      window.missionTestColor = "#db2719";
+      navigator.mediaDevices.getUserMedia = async () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 480;
+        canvas.height = 360;
+        const drawing = canvas.getContext("2d");
+        const stream = canvas.captureStream(20);
+        const [track] = stream.getVideoTracks();
+        function paint() {
+          if (track.readyState !== "live") return;
+          drawing.fillStyle = window.missionTestColor;
+          drawing.fillRect(0, 0, canvas.width, canvas.height);
+          requestAnimationFrame(paint);
+        }
+        paint();
+        return stream;
+      };
+    }""")
     page.get_by_label("自動検出").uncheck()
     page.get_by_role("button", name="カメラを開始").click()
     expect(shutter).to_be_enabled()
@@ -160,8 +181,62 @@ def check_missions(page, url):
     expect(review).to_contain_text("水平線の振り返り")
     expect(page.get_by_role("button", name="JPEGを保存")).to_be_enabled()
     expect(video).to_have_js_property("srcObject", None)
+    comparison = page.locator("#mission-comparison")
+    first = page.locator("#mission-first")
+    latest = page.locator("#mission-latest")
+    expect(comparison).to_be_hidden()
+    expect(retake).to_be_in_viewport()
+    retake.click()
+    expect(camera_mission).to_be_visible()
+    expect(shutter).to_be_hidden()
+    page.get_by_role("button", name="カメラを開始").click()
+    expect(shutter).to_be_enabled()
+    cancel_retake.click()
+    expect(video).to_have_js_property("srcObject", None)
+    expect(retake).to_be_focused()
+    expect(retake).to_be_visible()
+    expect(comparison).to_be_hidden()
+    expect(page.get_by_role("button", name="JPEGを保存")).to_be_enabled()
+
     page.get_by_role("radio", name="ストーリー").check()
     expect(review).to_contain_text("水平線の振り返り")
+    for color, channel, size in [("#1d37dc", 2, (1080, 1920)), ("#22b33b", 1, (480, 360))]:
+        if channel == 1:
+            page.get_by_role("radio", name="通常の写真").check()
+            expect(comparison).to_be_visible()
+        page.evaluate("color => { window.missionTestColor = color; }", color)
+        retake.click()
+        expect(camera_mission).to_contain_text("下の三分割線")
+        expect(page.locator("#composition-intent")).to_have_value("sky")
+        expect(video).to_have_js_property("srcObject", None)
+        page.get_by_role("button", name="カメラを開始").click()
+        expect(shutter).to_be_enabled()
+        expect(comparison).to_be_hidden()
+        shutter.click()
+        expect(comparison).to_be_visible()
+        for thumbnail, expected_channel in [(first, 0), (latest, channel)]:
+            channels = thumbnail.evaluate("""async photo => {
+              await photo.decode();
+              const canvas = document.createElement("canvas");
+              canvas.width = canvas.height = 1;
+              const drawing = canvas.getContext("2d");
+              drawing.drawImage(photo, 0, 0, 1, 1);
+              return Array.from(drawing.getImageData(0, 0, 1, 1).data).slice(0, 3);
+            }""")
+            assert channels[expected_channel] > max(v for index, v in enumerate(channels) if index != expected_channel) + 75
+        with page.expect_download() as saved:
+            page.get_by_role("button", name="JPEGを保存").click()
+        with Image.open(saved.value.path()) as image:
+            assert image.size == size
+            center = image.getpixel((size[0] // 2, size[1] // 2))
+            assert center[channel] > max(v for index, v in enumerate(center) if index != channel) + 75
+        assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+
+    completed_pair = [image.get_attribute("src") for image in [first, latest]]
+    retake.click()
+    cancel_retake.click()
+    expect(comparison).to_be_visible()
+    assert completed_pair == [image.get_attribute("src") for image in [first, latest]]
     page.get_by_role("button", name="カメラで撮る", exact=True).click()
     expect(camera_mission).to_be_hidden()
     practice.click()
@@ -172,6 +247,7 @@ def check_missions(page, url):
     page.get_by_role("button", name="見本で試す").click()
     expect(page.get_by_role("button", name="JPEGを保存")).to_be_enabled()
     expect(review).to_be_hidden()
+    expect(comparison).to_be_hidden()
 
 
 if __name__ == "__main__":
@@ -188,4 +264,4 @@ if __name__ == "__main__":
         page.set_viewport_size({"width": 320, "height": 740})
         check_missions(page, args.url)
         browser.close()
-    print("Chromium: locally analyzed photos, capture dates, practice guide, missions and manual capture passed.")
+    print("Chromium: photo practice, mission guidance, manual capture, retake comparison and JPEG export passed.")

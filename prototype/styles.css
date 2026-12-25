@@ -324,8 +324,13 @@ legend, .position-controls label { font-size: 14px; font-weight: 700; }
 .camera-advice { min-height: 3em; font-weight: 670; font-size: 14px; }
 .camera-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 9px 0; }
 .camera-toolbar { display: flex; align-items: center; gap: 14px; margin-block-start: 8px; }
+.camera-toolbar:has(#mission-cancel:not([hidden])) { flex-wrap: wrap; gap: 8px; }
 .camera-note { color: var(--muted); font-size: 12px; }
 .page-heading .mission-note { border-inline-start: 3px solid var(--accent); padding-inline-start: 10px; }
+.mission-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-width: 430px; margin-top: 12px; }
+.mission-comparison figure { min-width: 0; margin: 0; }
+.mission-comparison img { display: block; width: 100%; height: clamp(100px, 30vw, 150px); object-fit: contain; background: #e8ede6; border-radius: 8px; }
+.mission-comparison figcaption { margin-top: 4px; color: var(--muted); font-size: 13px; }
 .camera-controls .mission-note { margin-block: 4px; font-weight: 670; }
 .detection-option {
   display: inline-flex;
@@ -397,8 +402,8 @@ body:has(.camera-live) { overflow: hidden; }
   background: linear-gradient(#0b1712ed, #0b171200);
 }
 .camera-live .camera-toolbar { justify-content: space-between; margin-block-start: 0; }
-.camera-live #camera-stop { color: white; background: #0b1712c9; border-color: #ffffff80; }
-.camera-live #camera-stop:hover { background: #0b1712; }
+.camera-live :is(#camera-stop, #mission-cancel) { color: white; background: #0b1712c9; border-color: #ffffff80; }
+.camera-live :is(#camera-stop, #mission-cancel):hover { background: #0b1712; }
 .camera-live .camera-heading h1,
 .camera-live .camera-intro,
 .camera-live #detection-download,

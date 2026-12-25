@@ -99,6 +99,11 @@
         <h1 id="editor-title" tabindex="-1">Instagram投稿用に写真を整える</h1>
         <p id="editor-description">縦長の枠に残したいものを確認し、投稿用のJPEGを保存できます。</p>
         <p id="mission-review" class="mission-note" role="status" hidden></p>
+        <button type="button" id="mission-retake" class="secondary" aria-controls="camera-view" hidden>同じお題で撮り直す</button>
+        <section id="mission-comparison" class="mission-comparison" aria-label="撮影ミッションの比較" hidden>
+          <figure><img id="mission-first" alt="編集前の最初の写真"><figcaption>最初の写真</figcaption></figure>
+          <figure><img id="mission-latest" alt="編集前の撮り直した写真"><figcaption>撮り直した写真</figcaption></figure>
+        </section>
       </div>
 
       <div id="editor-workspace" class="workspace" hidden>
@@ -275,6 +280,7 @@
             <input type="checkbox" id="detection-enabled" aria-describedby="detection-download" checked>
             自動検出
           </label>
+          <button type="button" id="mission-cancel" class="secondary" hidden>撮り直しをやめる</button>
         </div>
         <p id="detection-download" class="camera-note">人物・一部の料理・スマホを検出します。初回に配信元から約14 MBを取得し、映像は端末内で処理します。</p>
       </div>
