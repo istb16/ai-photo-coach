@@ -16,6 +16,13 @@
   const design = document.querySelector("#receipt-design");
   const randomDesign = document.querySelector("#receipt-random-design");
   const preview = document.querySelector("#receipt-preview");
+  const cropControls = document.querySelector("#receipt-crop-controls");
+  const cropPhoto = document.querySelector("#receipt-crop-photo");
+  const cropHelp = document.querySelector("#receipt-crop-help");
+  const cropAdjust = document.querySelector("#receipt-crop-adjust");
+  const cropLabel = document.querySelector("#receipt-crop-label");
+  const cropPosition = document.querySelector("#receipt-crop-position");
+  const cropReset = document.querySelector("#receipt-crop-reset");
   const status = document.querySelector("#receipt-status");
   const save = document.querySelector("#receipt-save");
   const share = document.querySelector("#receipt-share");
@@ -27,8 +34,13 @@
   let manualColor = false;
   let designChosen = false;
   let revision = 0;
+  let renderFrame;
   let renderTimer;
   let prepared = null;
+  let displayedResults = [];
+  let selectedCrop;
+  let cropLayout;
+  let cropAxis;
 
   function thumbnail(image) {
     const canvas = document.createElement("canvas");
@@ -72,13 +84,49 @@
     return "gallery";
   }
 
-  function schedule(results, pending) {
+  function syncCrop() {
+    const index = displayedResults.indexOf(selectedCrop);
+    const frame = cropLayout?.frames[index];
+    cropAxis = frame ? receiptDesign.photoPlacement(selectedCrop.image, frame).axis : null;
+    cropAdjust.hidden = !cropAxis;
+    cropHelp.textContent = cropAxis === "x" ? "左端から右端まで、残す範囲を動かせます。"
+      : cropAxis === "y" ? "上端から下端まで、残す範囲を動かせます。"
+      : "この枠には写真全体が入っています。";
+    if (!cropAxis) return;
+    cropLabel.textContent = cropAxis === "x" ? "残す位置（左右）" : "残す位置（上下）";
+    cropPosition.value = Math.round(selectedCrop.position[cropAxis] * 100);
+  }
+
+  function showCropControls(results, layout) {
+    if (results.length !== displayedResults.length || results.some((result, index) => result !== displayedResults[index])) {
+      displayedResults = results;
+      if (!results.includes(selectedCrop)) [selectedCrop] = results;
+      cropPhoto.replaceChildren(...results.map(({ name }, index) => new Option(`${index + 1}. ${name}`, index)));
+      cropPhoto.selectedIndex = results.indexOf(selectedCrop);
+    }
+    cropLayout = layout;
+    cropControls.hidden = !results.length;
+    cropPhoto.disabled = cropPosition.disabled = cropReset.disabled = !layout;
+    syncCrop();
+  }
+
+  function schedule(results, pending, adjusting = false) {
     const expected = ++revision;
+    cancelAnimationFrame(renderFrame);
     clearTimeout(renderTimer);
     prepared = null;
     save.disabled = true;
     share.hidden = true;
-    if (pending || !results.length) preview.hidden = true;
+    if (pending) {
+      preview.hidden = true;
+      cropControls.hidden = true;
+      cropPhoto.disabled = cropPosition.disabled = cropReset.disabled = true;
+    } else if (!results.length) {
+      preview.hidden = true;
+      showCropControls([], null);
+    } else if (!adjusting) {
+      cropPhoto.disabled = cropPosition.disabled = cropReset.disabled = true;
+    }
     if (pending) {
       status.textContent = "写真を読み込んでいます。";
       return;
@@ -88,26 +136,38 @@
       status.textContent = items.length ? "読み込める写真を追加すると、レシートを作れます。" : "写真を選ぶと、ここにレシートが表示されます。";
       return;
     }
-    status.textContent = "レシートを準備しています。";
-    renderTimer = setTimeout(async () => {
+    if (!adjusting) status.textContent = "レシートを準備しています。";
+    function renderFailed() {
+      if (expected !== revision) return;
+      status.textContent = "レシートを作れませんでした。写真を選び直してください。";
+    }
+    renderFrame = requestAnimationFrame(() => {
       try {
-        receiptDesign.draw(preview, results.map(({ image }) => image), {
+        const layout = receiptDesign.draw(preview, results.map(({ image }) => image), {
           style: design.value,
           date: date.value,
           note: note.value,
           color: color.value,
+          positions: results.map(({ position }) => position),
         });
-        const jpeg = await encode(preview);
-        if (expected !== revision) return;
-        prepared = new File([jpeg], "ai-photo-coach-memory-receipt.jpg", { type: "image/jpeg" });
         preview.hidden = false;
-        save.disabled = false;
-        share.hidden = !navigator.share || !navigator.canShare?.({ files: [prepared] });
-        status.textContent = `JPEG · 1080 × 1440 px · ${design.selectedOptions[0].textContent}`;
+        showCropControls(results, layout);
+        renderTimer = setTimeout(async () => {
+          try {
+            const jpeg = await encode(preview);
+            if (expected !== revision) return;
+            prepared = new File([jpeg], "ai-photo-coach-memory-receipt.jpg", { type: "image/jpeg" });
+            save.disabled = false;
+            share.hidden = !navigator.share || !navigator.canShare?.({ files: [prepared] });
+            status.textContent = `JPEG · 1080 × 1440 px · ${design.selectedOptions[0].textContent}`;
+          } catch {
+            renderFailed();
+          }
+        }, 120);
       } catch {
-        if (expected === revision) status.textContent = "レシートを作れませんでした。写真を選び直してください。";
+        renderFailed();
       }
-    }, 120);
+    });
   }
 
   function refresh() {
@@ -126,6 +186,11 @@
       ? `撮影日を確認できた写真 ${dates.length}枚。変更するか、空欄にして省けます。`
       : "写真から確認できる撮影日はありません。日付は入力するか、空欄のまま省けます。";
     list.hidden = !items.length;
+    items.forEach((item, index) => {
+      item.title.textContent = `${index + 1}. ${item.name}`;
+      item.previous.disabled = index === 0;
+      item.next.disabled = index === items.length - 1;
+    });
     fields.hidden = !results.length;
     add.disabled = items.length >= maxPhotos;
     const failed = items.filter((item) => item.failed).length;
@@ -159,7 +224,7 @@
           await resource.image.decode();
           if (!items.includes(item)) continue;
           const image = thumbnail(resource.image);
-          item.result = { image, tint: photoColor(image), day: jpegCaptureDay(header) };
+          item.result = { name: file.name, image, tint: photoColor(image), day: jpegCaptureDay(header), position: { x: 0.5, y: 0.5 } };
           item.feedback.textContent = "レシートに使用";
         } catch {
           item.failed = true;
@@ -174,15 +239,33 @@
     }
   }
 
+  function move(item, offset) {
+    const index = items.indexOf(item);
+    const neighbor = items[index + offset];
+    if (!neighbor) return;
+    items.splice(index, 1);
+    items.splice(index + offset, 0, item);
+    list.insertBefore(item.row, offset < 0 ? neighbor.row : neighbor.row.nextElementSibling);
+    refresh();
+    const current = offset < 0 ? item.previous : item.next;
+    const opposite = offset < 0 ? item.next : item.previous;
+    (current.disabled ? opposite : current).focus();
+  }
+
   function entry(file) {
     const row = document.createElement("li");
     const text = document.createElement("div");
     const name = document.createElement("strong");
     const feedback = document.createElement("p");
-    name.textContent = file.name;
     feedback.textContent = "読み取り待ち";
     text.append(name, feedback);
-    const item = { file, feedback };
+    const item = { file, name: file.name, title: name, feedback, row };
+    const actions = document.createElement("div");
+    actions.className = "receipt-photo-actions";
+    item.previous = button("前へ", () => move(item, -1));
+    item.next = button("後ろへ", () => move(item, 1));
+    item.previous.setAttribute("aria-label", `${file.name}を前へ`);
+    item.next.setAttribute("aria-label", `${file.name}を後ろへ`);
     const remove = button("除外", () => {
       const neighbor = row.nextElementSibling ?? row.previousElementSibling;
       items.splice(items.indexOf(item), 1);
@@ -194,10 +277,11 @@
         note.value = "";
       }
       refresh();
-      (neighbor?.querySelector("button") ?? add).focus();
+      (neighbor?.querySelector("button:not(:disabled)") ?? add).focus();
     });
     remove.setAttribute("aria-label", `${file.name}をレシートから除外`);
-    row.append(text, remove);
+    actions.append(item.previous, item.next, remove);
+    row.append(text, actions);
     list.append(row);
     return item;
   }
@@ -240,6 +324,21 @@
     design.selectedIndex = (design.selectedIndex + offset) % design.options.length;
     designChosen = true;
     refresh();
+  });
+  cropPhoto.addEventListener("change", () => {
+    selectedCrop = displayedResults[cropPhoto.selectedIndex];
+    syncCrop();
+  });
+  cropPosition.addEventListener("input", () => {
+    if (!cropAxis) return;
+    selectedCrop.position[cropAxis] = Number(cropPosition.value) / 100;
+    schedule(displayedResults, false, true);
+  });
+  cropReset.addEventListener("click", () => {
+    if (!cropAxis) return;
+    selectedCrop.position[cropAxis] = 0.5;
+    cropPosition.value = "50";
+    schedule(displayedResults, false, true);
   });
   save.addEventListener("click", () => {
     if (prepared) downloadFile(prepared, prepared.name);

@@ -405,6 +405,16 @@
           </div>
           <p id="receipt-status" role="status">写真を選ぶと、ここにレシートが表示されます。</p>
           <canvas id="receipt-preview" role="img" aria-label="思い出レシートの仕上がり" hidden></canvas>
+          <div id="receipt-crop-controls" class="receipt-design-controls" hidden>
+            <label for="receipt-crop-photo">切り抜きを調整する写真</label>
+            <div><select id="receipt-crop-photo"></select></div>
+            <p id="receipt-crop-help"></p>
+            <section id="receipt-crop-adjust" hidden>
+              <label id="receipt-crop-label" for="receipt-crop-position">残す位置</label>
+              <input id="receipt-crop-position" type="range" min="0" max="100" value="50" aria-describedby="receipt-crop-help">
+              <button type="button" id="receipt-crop-reset" class="secondary">中央に戻す</button>
+            </section>
+          </div>
           <div class="output-actions">
             <button type="button" id="receipt-save" disabled>レシートを保存</button>
             <button type="button" id="receipt-share" class="secondary" hidden>レシートを共有</button>

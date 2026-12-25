@@ -235,13 +235,21 @@ const receiptDesign = (() => {
     };
   }
 
-  function drawPhoto(context, image, frame, theme) {
-    const { x, y, width, height, crop } = frame;
+  function photoPlacement(image, { width, height, crop }) {
     const scaleX = width / image.width;
     const scaleY = height / image.height;
     const scale = crop ? Math.max(scaleX, scaleY) : Math.min(scaleX, scaleY);
     const drawnWidth = image.width * scale;
     const drawnHeight = image.height * scale;
+    const axis = crop && drawnWidth - width > 0.5 ? "x" : crop && drawnHeight - height > 0.5 ? "y" : null;
+    return { drawnWidth, drawnHeight, axis };
+  }
+
+  function drawPhoto(context, image, frame, theme, position) {
+    const { x, y, width, height } = frame;
+    const { drawnWidth, drawnHeight, axis } = photoPlacement(image, frame);
+    const offsetX = axis === "x" ? position?.x ?? 0.5 : 0.5;
+    const offsetY = axis === "y" ? position?.y ?? 0.5 : 0.5;
     context.save();
     context.beginPath();
     const radius = Math.min(theme.corner, width / 2, height / 2);
@@ -250,7 +258,7 @@ const receiptDesign = (() => {
     context.clip();
     context.fillStyle = theme.matte;
     context.fillRect(x, y, width, height);
-    context.drawImage(image, x + (width - drawnWidth) / 2, y + (height - drawnHeight) / 2, drawnWidth, drawnHeight);
+    context.drawImage(image, x + (width - drawnWidth) * offsetX, y + (height - drawnHeight) * offsetY, drawnWidth, drawnHeight);
     context.restore();
   }
 
@@ -316,7 +324,7 @@ const receiptDesign = (() => {
       context.rotate(layout.angle);
       context.translate(-x, -y);
     }
-    layout.frames.forEach((frame, index) => drawPhoto(context, images[index], frame, theme));
+    layout.frames.forEach((frame, index) => drawPhoto(context, images[index], frame, theme, options.positions?.[index]));
     context.restore();
     drawTypeFrame(context, options, layout);
     context.fillStyle = theme.ink;
@@ -329,5 +337,5 @@ const receiptDesign = (() => {
     return layout;
   }
 
-  return { draw };
+  return { draw, photoPlacement };
 })();
