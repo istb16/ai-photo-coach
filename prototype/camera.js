@@ -16,6 +16,7 @@ const grid = document.querySelector("#camera-grid");
 const subjectFrame = document.querySelector("#subject-frame");
 const placeholder = document.querySelector("#camera-placeholder");
 const advice = document.querySelector("#camera-advice");
+const missionNote = document.querySelector("#camera-mission");
 const cameraSetup = document.querySelector("#camera-setup");
 const subjectMode = document.querySelector("#subject-mode");
 const compositionOptions = document.querySelector("#composition-options");
@@ -70,6 +71,7 @@ const messages = {
 };
 
 let cameraSession = 0;
+let cameraMission = null;
 let cameraStream = null;
 let lightTimer;
 let capturing = false;
@@ -158,8 +160,9 @@ function resetGuidance() {
 }
 
 function updateDetection() {
-  detectionStatus.hidden = genre === "plush";
-  if (genre === "plush") {
+  const usesGuideWithoutDetection = genre === "plush" || cameraMission?.genre === "auto";
+  detectionStatus.hidden = usesGuideWithoutDetection;
+  if (usesGuideWithoutDetection) {
     closeDetector();
   } else if (!detectionEnabled.checked) {
     closeDetector();
@@ -285,7 +288,15 @@ function syncCameraFormat() {
   video.setAttribute("aria-label", mode === "original" ? "映像全体を撮影する範囲" : `${selectedLayout().ratio}で撮影する範囲`);
 }
 
-function showView(view) {
+function setCameraMission(mission) {
+  cameraMission = mission;
+  missionNote.textContent = mission?.instruction ?? "";
+  missionNote.hidden = !mission;
+  syncDetectionOption();
+}
+
+function showView(view, mission = null) {
+  setCameraMission(mission);
   editorView.hidden = view !== "editor";
   cameraView.hidden = view !== "camera";
   practiceView.hidden = view !== "practice";
@@ -347,6 +358,13 @@ function lightingState(pixels) {
   return "ready";
 }
 
+function syncDetectionOption() {
+  const lightMission = cameraMission?.genre === "auto";
+  detectionOption.hidden = lightMission || genre === "plush";
+  detectionDownload.textContent = lightMission ? "光の向きは映像の明るさを使って案内します。"
+    : genre === "plush" ? "ぬい撮りではガイド線と手動の目印を使います。" : objectModelNote;
+}
+
 function syncCompositionOptions() {
   const choices = compositionPresets[genre];
   compositionOptions.hidden = !choices;
@@ -355,8 +373,7 @@ function syncCompositionOptions() {
       new Option(preset.label, value, false, value === intents[genre])));
   }
   const plush = genre === "plush";
-  detectionOption.hidden = plush;
-  detectionDownload.textContent = plush ? "ぬい撮りではガイド線と手動の目印を使います。" : objectModelNote;
+  syncDetectionOption();
   objectPicker.hidden = (genre !== "object" && !plush) || cameraStop.hidden;
   objectPicker.setAttribute("aria-label", plush ? "ぬいの目印を置く" : "モノ撮りの目印を置く");
   objectHelp.hidden = objectPicker.hidden;
@@ -423,7 +440,8 @@ function checkFrame() {
     const pixels = lightContext.getImageData(0, 0, sampleWidth, sampleHeight).data;
     const lighting = lightingState(pixels);
     const now = performance.now();
-    const canDetect = genre !== "plush" && detectionEnabled.checked && lighting !== "dark" && !objectPoint;
+    const lightMission = cameraMission?.genre === "auto";
+    const canDetect = !lightMission && genre !== "plush" && detectionEnabled.checked && lighting !== "dark" && !objectPoint;
     const intent = compositionIntent.value;
     const preset = compositionPresets[genre]?.[intent];
     let subject = null;
@@ -438,7 +456,7 @@ function checkFrame() {
     }
     const framing = objectPoint && genre === "object" ? "marked" : genreFramingCue(subject, genre, intent, preset);
     const needsMovement = !["uncertain", "framed", "guide", "marked"].includes(framing);
-    const cue = lighting !== "ready" && !needsMovement ? lighting
+    const cue = lightMission || (lighting !== "ready" && !needsMovement) ? lighting
       : !preset && !detectionEnabled.checked ? "ready" : framing;
     const nearby = subject?.kind === lastSubject?.kind && nearbySubject(subject, lastSubject);
     if (cue !== lastCue || !nearby) {
@@ -568,8 +586,12 @@ async function takePhoto() {
     return;
   }
 
+  const missionReview = cameraMission?.review ?? "";
   showView("editor");
-  await selectPhoto(blob, mode === "original" ? "撮影した写真です。寸法を確認してから保存できます。" : "撮影した写真です。枠を確認してから保存できます。", mode === "original");
+  await selectPhoto(blob, mode === "original" ? "撮影した写真です。寸法を確認してから保存できます。" : "撮影した写真です。枠を確認してから保存できます。", {
+    cameraJPEG: mode === "original",
+    missionReview,
+  });
 }
 
 setAdvice(messages.idle);
@@ -612,9 +634,12 @@ subjectMode.addEventListener("change", ({ target }) => {
     genre = target.value;
     setObjectPoint(null);
     syncCompositionOptions();
-    if (!cameraStop.hidden) updateDetection();
+  }
+  if (cameraMission && (cameraMission.genre !== genre || (cameraMission.intent && cameraMission.intent !== compositionIntent.value))) {
+    setCameraMission(null);
   }
   if (cameraStop.hidden) return;
+  if (target !== compositionIntent) updateDetection();
   resetGuidance();
   setAdvice(compositionPresets[genre]?.[compositionIntent.value]?.guide ?? messages.checking);
   checkFrame();

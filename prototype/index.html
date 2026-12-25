@@ -98,6 +98,7 @@
       <div id="editor-heading" class="page-heading" hidden>
         <h1 id="editor-title" tabindex="-1">Instagram投稿用に写真を整える</h1>
         <p id="editor-description">縦長の枠に残したいものを確認し、投稿用のJPEGを保存できます。</p>
+        <p id="mission-review" class="mission-note" role="status" hidden></p>
       </div>
 
       <div id="editor-workspace" class="workspace" hidden>
@@ -310,6 +311,7 @@
           </div>
         </div>
         <section class="camera-controls" aria-label="撮影の操作">
+          <p id="camera-mission" class="camera-note mission-note" hidden></p>
           <p id="camera-advice" class="camera-advice" role="status" aria-live="polite"></p>
           <p id="object-pick-help" class="camera-note" hidden>映像をタップして目印を置けます。キーボードではEnterで置き、矢印キーで移動、Deleteで解除できます。</p>
           <button type="button" id="clear-object-marker" class="secondary" hidden>目印を解除</button>
@@ -325,11 +327,23 @@
     <section id="practice-view" aria-labelledby="practice-title" hidden>
       <div class="page-heading">
         <h1 id="practice-title" tabindex="-1">撮影の傾向と次の練習</h1>
-        <p>選んだ写真の明るさ・色・被写体の位置を見比べます。最大12枚まで、結果はこのページを開いている間だけ表示します。</p>
+        <p>お題を選んで撮影するか、手元の写真から自分の撮り方を振り返れます。</p>
       </div>
+      <section class="controls practice-missions" aria-labelledby="mission-title">
+        <h2 id="mission-title">撮影ミッション</h2>
+        <label for="practice-mission">今日試す撮り方</label>
+        <select id="practice-mission" aria-describedby="mission-instruction">
+          <option value="light">光の向きを変える</option>
+          <option value="space">小物の右に余白を残す</option>
+          <option value="horizon">水平線を下の線に合わせる</option>
+        </select>
+        <p id="mission-instruction"></p>
+        <button type="button" id="open-mission">このお題で撮る</button>
+      </section>
       <div class="practice-layout">
         <section class="controls" aria-labelledby="practice-photos">
           <h2 id="practice-photos">選んだ写真</h2>
+          <p>最大12枚。明るさ・色・被写体の位置を、このページを開いている間だけ見比べます。</p>
           <div class="input-actions">
             <input type="file" id="practice-input" accept="image/*,.heic,.heif" multiple hidden>
             <button type="button" id="practice-add">写真を追加</button>

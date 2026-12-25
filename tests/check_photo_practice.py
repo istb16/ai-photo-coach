@@ -107,13 +107,85 @@ def check_practice(page, url):
     expect(count).to_have_text("選択 0 / 12枚 · 分析済み 0枚")
 
 
+def check_missions(page, url):
+    assert page.goto(url, wait_until="networkidle").ok
+    practice = page.get_by_role("button", name="撮影の傾向")
+    task = page.get_by_label("今日試す撮り方")
+    open_mission = page.get_by_role("button", name="このお題で撮る")
+    camera_mission = page.locator("#camera-mission")
+    review = page.locator("#mission-review")
+    video = page.locator("#camera-video")
+    shutter = page.get_by_role("button", name="撮影する")
+
+    practice.click()
+    expect(open_mission).to_be_in_viewport()
+    expect(page.locator("#practice-list")).to_be_hidden()
+    assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+    workers = []
+    page.on("worker", lambda worker: workers.append(worker.url))
+    for mission, genre, composition, guide in [
+        ("light", "auto", None, "光が当たる角度"),
+        ("space", "object", "left", "右に余白"),
+        ("horizon", "landscape", "sky", "下の三分割線"),
+    ]:
+        task.select_option(mission)
+        expect(page.locator("#mission-instruction")).to_contain_text(guide)
+        open_mission.click()
+        expect(camera_mission).to_contain_text(guide)
+        expect(page.locator(f"#subject-mode input[value={genre}]")).to_be_checked()
+        if composition:
+            expect(page.locator("#composition-intent")).to_have_value(composition)
+        expect(video).to_have_js_property("srcObject", None)
+        expect(shutter).to_be_hidden()
+        if mission == "light":
+            expect(page.get_by_label("自動検出")).to_be_hidden()
+            page.get_by_role("button", name="カメラを開始").click()
+            expect(shutter).to_be_enabled()
+            expect(page.locator("#detection-status")).to_be_hidden()
+            page.get_by_role("button", name="カメラを停止").click()
+            expect(camera_mission).to_be_visible()
+            assert not workers, workers
+        if mission != "horizon":
+            practice.click()
+
+    page.get_by_label("自動検出").uncheck()
+    page.get_by_role("button", name="カメラを開始").click()
+    expect(shutter).to_be_enabled()
+    expect(shutter).to_be_in_viewport()
+    expect(camera_mission).to_be_visible()
+    expect(page.locator("#camera-view")).to_be_visible()
+    expect(review).to_be_hidden()
+    shutter.click()
+    expect(page.locator("#preview")).to_be_visible()
+    expect(review).to_contain_text("水平線の振り返り")
+    expect(page.get_by_role("button", name="JPEGを保存")).to_be_enabled()
+    expect(video).to_have_js_property("srcObject", None)
+    page.get_by_role("radio", name="ストーリー").check()
+    expect(review).to_contain_text("水平線の振り返り")
+    page.get_by_role("button", name="カメラで撮る", exact=True).click()
+    expect(camera_mission).to_be_hidden()
+    practice.click()
+    open_mission.click()
+    page.get_by_label("構図", exact=True).select_option("ground")
+    expect(camera_mission).to_be_hidden()
+    page.get_by_role("button", name="写真を整える", exact=True).click()
+    page.get_by_role("button", name="見本で試す").click()
+    expect(page.get_by_role("button", name="JPEGを保存")).to_be_enabled()
+    expect(review).to_be_hidden()
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("url", nargs="?", default="http://127.0.0.1:3000/")
     args = parser.parse_args()
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
+        browser = playwright.chromium.launch(
+            executable_path=os.environ.get("CHROMIUM_PATH"),
+            args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+        )
         page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
         check_practice(page, args.url)
+        page.set_viewport_size({"width": 320, "height": 740})
+        check_missions(page, args.url)
         browser.close()
-    print("Chromium: selected photos, capture dates, local observations, removal, limits and camera guide passed.")
+    print("Chromium: locally analyzed photos, capture dates, practice guide, missions and manual capture passed.")
