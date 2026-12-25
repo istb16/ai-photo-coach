@@ -22,9 +22,10 @@
   <script src="memory-receipt.js" defer></script>
 </head>
 <body>
-  <header class="site-header">
+  <header class="site-header app-header">
     <div class="shell header-content">
       <span class="wordmark"><span class="camera-mark" aria-hidden="true"></span>AI撮影コーチ</span>
+      <a class="header-guide" href="/guides/ja.html">撮影ガイド</a>
       <details class="privacy-note">
         <summary>写真の取り扱い</summary>
         <div class="privacy-copy">
@@ -36,10 +37,27 @@
     </div>
   </header>
 
-  <main class="shell">
+  <main class="shell app-main">
+    <section id="photo-start" class="photo-start" aria-labelledby="start-title">
+      <div class="photo-start-content">
+        <h1 id="start-title" tabindex="-1">写真を整える</h1>
+        <p class="photo-start-intro">構図を決めて、いつもの写真やInstagram用の一枚に。</p>
+        <div id="start-drop" class="start-drop">
+          <button type="button" id="start-pick" class="start-pick"><span class="choose-mark" aria-hidden="true"></span>写真を選ぶ</button>
+          <p class="drop-hint">ここに写真をドラッグ＆ドロップ</p>
+        </div>
+        <div class="start-actions">
+          <button type="button" id="start-camera" class="secondary" aria-controls="camera-view"><span class="camera-mark" aria-hidden="true"></span>カメラで撮る</button>
+          <button type="button" id="start-sample" class="secondary">見本で試す</button>
+        </div>
+        <p class="start-privacy">写真はこの端末内で処理します。</p>
+        <p id="start-message" role="status"></p>
+      </div>
+      <div class="start-photo" aria-hidden="true"></div>
+    </section>
     <nav class="mode-switch" aria-label="機能を選ぶ">
-      <button type="button" id="edit-mode" aria-pressed="true" aria-controls="editor-view">写真を整える</button>
-      <button type="button" id="camera-mode" aria-pressed="false" aria-controls="camera-view">カメラで撮る</button>
+      <button type="button" id="edit-mode" hidden aria-pressed="true" aria-controls="editor-view">写真を整える</button>
+      <button type="button" id="camera-mode" hidden aria-pressed="false" aria-controls="camera-view">カメラで撮る</button>
       <button type="button" id="practice-mode" aria-pressed="false" aria-controls="practice-view">撮影の傾向</button>
       <button type="button" id="receipt-mode" aria-pressed="false" aria-controls="receipt-view">思い出レシート</button>
     </nav>
@@ -76,12 +94,12 @@
       </div>
     </fieldset>
     <section id="editor-view" aria-labelledby="editor-title">
-      <div class="page-heading">
+      <div id="editor-heading" class="page-heading" hidden>
         <h1 id="editor-title" tabindex="-1">Instagram投稿用に写真を整える</h1>
         <p id="editor-description">縦長の枠に残したいものを確認し、投稿用のJPEGを保存できます。</p>
       </div>
 
-      <div class="workspace">
+      <div id="editor-workspace" class="workspace" hidden>
         <section class="stage" aria-labelledby="preview-title">
           <div class="stage-heading">
             <h2 id="preview-title">仕上がり</h2>

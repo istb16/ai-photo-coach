@@ -300,7 +300,9 @@ function showView(view) {
   } else {
     stopCamera();
   }
-  document.querySelector(`#${view}-title`).focus();
+  syncEditorEntry();
+  const title = view === "editor" && !activeSource() ? "#start-title" : `#${view}-title`;
+  document.querySelector(title).focus();
 }
 
 function frameCrop() {
@@ -573,6 +575,7 @@ async function takePhoto() {
 setAdvice(messages.idle);
 editMode.addEventListener("click", () => showView("editor"));
 cameraMode.addEventListener("click", () => showView("camera"));
+document.querySelector("#start-camera").addEventListener("click", () => showView("camera"));
 practiceMode.addEventListener("click", () => showView("practice"));
 receiptMode.addEventListener("click", () => showView("receipt"));
 cameraStart.addEventListener("click", startCamera);
