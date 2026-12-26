@@ -22,8 +22,7 @@ const objectPicker = document.querySelector("#object-picker");
 const objectMarker = document.querySelector("#object-marker");
 const objectHelp = document.querySelector("#object-pick-help");
 const clearObjectMarker = document.querySelector("#clear-object-marker");
-const detectionEnabled = document.querySelector("#detection-enabled");
-const detectionOption = detectionEnabled.closest("label");
+const detectionOption = document.querySelector("#detection-option");
 const detectionDownload = document.querySelector("#detection-download");
 const detectionStatus = document.querySelector("#detection-status");
 const objectModelNote = detectionDownload.textContent;
@@ -31,6 +30,13 @@ const cameraFrame = video.closest(".camera-frame");
 const captureSize = document.querySelector("#camera-capture-size");
 const cameraControls = cameraView.querySelector(".camera-controls");
 const cameraHeading = cameraView.querySelector(".camera-heading");
+const settingsButton = document.querySelector("#camera-settings-open");
+const activeTools = document.querySelector("#camera-active-tools");
+const cameraTools = document.querySelector("#camera-tools");
+const zoomTool = document.querySelector("#zoom-tool");
+const timerTool = document.querySelector("#timer-tool");
+const countdown = document.querySelector("#camera-countdown");
+const cameraOptions = cameraSettings.options;
 const controlsToggle = document.querySelector("#camera-controls-toggle");
 const cameraIntro = cameraView.querySelector(".camera-intro");
 const mobileCamera = matchMedia("(max-width: 730px), (pointer: coarse) and (max-height: 560px)");
@@ -104,10 +110,21 @@ const intents = {};
 let objectPoint = null;
 let lastBoundary = null;
 let boundaryFrames = 0;
+let detecting = cameraOptions.detection;
+let zoomLevel = 1;
+let zoomChanged = false;
+let countdownTimer = null;
 
 function setAdvice(message, icon = "tip") {
+  cameraAdvice.removeAttribute("data-guidance");
   if (advice.textContent !== message) advice.textContent = message;
   adviceIcon.setAttribute("href", `#icon-${icon}`);
+}
+
+// Framing guidance can be turned off. Camera progress and errors always stay visible.
+function setGuidance(message, icon) {
+  setAdvice(message, icon);
+  cameraAdvice.toggleAttribute("data-guidance", true);
 }
 
 // Routine detection notes stay readable for assistive technology without covering the live picture.
@@ -136,9 +153,9 @@ function updateDetection() {
   detectionStatus.hidden = usesGuideWithoutDetection;
   if (usesGuideWithoutDetection) {
     subjectDetector.close();
-  } else if (!detectionEnabled.checked) {
+  } else if (!cameraOptions.detection) {
     subjectDetector.close();
-    showDetectionStatus("自動検出はオフです。グリッドを見ながら撮影できます。", true);
+    showDetectionStatus("自動検出はオフです。枠を見ながら撮影できます。", true);
   } else if (genre === "landscape") {
     subjectDetector.close();
     showDetectionStatus("長く水平に続く境目があるとき、点線で示します。", true);
@@ -150,6 +167,7 @@ function updateDetection() {
 function stopCamera(message = messages.idle) {
   cameraSession += 1;
   clearInterval(lightTimer);
+  cancelCountdown();
   subjectDetector.close();
   detectionStatus.hidden = true;
   cameraSetup.append(subjectMode);
@@ -164,6 +182,8 @@ function stopCamera(message = messages.idle) {
   }
   video.pause();
   video.srcObject = null;
+  zoomChanged = false;
+  syncTools();
   capturing = false;
   resetGuidance();
   cameraStart.disabled = false;
@@ -196,8 +216,8 @@ function showCameraControls() {
     // Keep controls in place while keyboard focus is using them.
     const focused = document.activeElement;
     const keyboardFocus = focused.matches(":focus-visible")
-      && (subjectMode.contains(focused) || focused === detectionEnabled || focused === clearObjectMarker);
-    if (keyboardFocus) showCameraControls();
+      && [subjectMode, cameraTools, settingsButton, clearObjectMarker].some((control) => control.contains(focused));
+    if (keyboardFocus || cameraSettings.isOpen()) showCameraControls();
     else hideCameraControls();
   }, controlsVisibleFor);
 }
@@ -260,19 +280,20 @@ function syncDetectionOption() {
   const lightMission = cameraMission?.genre === "auto";
   detectionOption.hidden = lightMission || genre === "plush";
   detectionDownload.textContent = lightMission ? "光の向きは映像の明るさを使って案内します。"
-    : genre === "plush" ? "ぬい撮りではガイド線と手動の目印を使います。" : objectModelNote;
+    : genre === "plush" ? "ぬい撮りではガイド線と手動の目印を使います。"
+      : cameraOptions.detection ? objectModelNote : "自動検出はオフです。詳細設定でオンにできます。";
 }
 
-function intentOption(value, name, checked) {
+function radioOption(name, value, text, checked) {
   const label = document.createElement("label");
   const option = document.createElement("input");
   option.type = "radio";
-  option.name = "composition";
+  option.name = name;
   option.value = value;
   option.checked = checked;
-  const text = document.createElement("span");
-  text.textContent = name;
-  label.append(option, text);
+  const caption = document.createElement("span");
+  caption.textContent = text;
+  label.append(option, caption);
   return label;
 }
 
@@ -281,7 +302,7 @@ function syncCompositionOptions() {
   compositionOptions.hidden = !choices;
   const chosen = choices && (intents[genre] in choices ? intents[genre] : Object.keys(choices)[0]);
   compositionIntents.replaceChildren(...Object.entries(choices ?? {}).map(([value, { label }]) =>
-    intentOption(value, label, value === chosen)));
+    radioOption("composition", value, label, value === chosen)));
   const plush = genre === "plush";
   const { labels: [subjectLabel] } = subjectMode.querySelector("[name=subject]:checked");
   const subjectName = subjectLabel.textContent.trim();
@@ -333,16 +354,17 @@ function checkFrame() {
 
   shutter.disabled = capturing;
   shutter.hidden = false;
-  grid.hidden = false;
+  grid.hidden = !cameraOptions.grid;
   if (capturing) return;
   if (!lightContext) {
-    setAdvice(messages.ready);
+    setGuidance(messages.ready);
     return;
   }
 
   try {
     const crop = frameCrop();
-    const cropKey = crop.map(Math.round).join(",");
+    // Zooming changes the picture inside the same crop, so earlier candidates no longer apply.
+    const cropKey = [...crop.map(Math.round), zoomLevel].join(",");
     if (currentCrop !== cropKey) {
       currentCrop = cropKey;
       subjectDetector.track(cropKey);
@@ -354,7 +376,7 @@ function checkFrame() {
     const lighting = lightingState(pixels, sampleWidth, sampleHeight);
     const now = performance.now();
     const lightMission = cameraMission?.genre === "auto";
-    const canDetect = !lightMission && genre !== "plush" && detectionEnabled.checked && lighting !== "dark" && !objectPoint;
+    const canDetect = !lightMission && genre !== "plush" && cameraOptions.detection && lighting !== "dark" && !objectPoint;
     const intent = selectedIntent();
     const preset = compositionPresets[genre]?.[intent];
     let subject = null;
@@ -370,7 +392,7 @@ function checkFrame() {
     const framing = objectPoint && genre === "object" ? "marked" : genreFramingCue(subject, genre, intent, preset);
     const needsMovement = !["uncertain", "framed", "guide", "marked"].includes(framing);
     const cue = lightMission || (lighting !== "ready" && !needsMovement) ? lighting
-      : !preset && !detectionEnabled.checked ? "ready" : framing;
+      : !preset && !cameraOptions.detection ? "ready" : framing;
     const nearby = subject?.kind === lastSubject?.kind && nearbySubject(subject, lastSubject);
     if (cue !== lastCue || !nearby) {
       lastCue = cue;
@@ -383,22 +405,135 @@ function checkFrame() {
     if (consecutive >= 2 || subjectDisappeared) {
       showSubject(subject);
       shownCue = cue;
-      setAdvice(cue === "guide" ? preset.guide : messages[cue], adviceIcons[cue]);
+      const message = cue === "uncertain" && !cameraOptions.grid ? "ready" : cue;
+      setGuidance(cue === "guide" ? preset.guide : messages[message], adviceIcons[cue]);
     }
   } catch {
     resetGuidance();
-    setAdvice(messages.ready);
+    setGuidance(messages.ready);
   }
 }
 
 function showSubject(subject) {
-  subjectFrame.hidden = !subject;
+  subjectFrame.hidden = !subject || !cameraOptions.frame;
   if (!subject) return;
   subjectFrame.style.left = `${subject.left * 100}%`;
   subjectFrame.style.top = `${subject.top * 100}%`;
   subjectFrame.style.width = `${subject.width * 100}%`;
   subjectFrame.style.height = `${subject.height * 100}%`;
   subjectFrame.dataset.label = { person: "人物", food: "料理", dish: "食器", phone: "スマホ" }[subject.kind] ?? "";
+}
+
+function supportedZoomLevels() {
+  const [track] = cameraStream?.getVideoTracks() ?? [];
+  const { min, max } = track?.getCapabilities?.().zoom ?? {};
+  return [0.5, 1, 2].filter((level) => level >= min && level <= max);
+}
+
+async function applyZoom(level) {
+  const [track] = cameraStream.getVideoTracks();
+  zoomLevel = level;
+  zoomChanged = true;
+  syncActiveTools();
+  try {
+    // New constraints replace the old ones, so keep the requested camera and resolution.
+    await track.applyConstraints({ ...track.getConstraints(), advanced: [{ zoom: level }] });
+  } catch {
+    if (cameraStream?.getVideoTracks()[0] !== track || zoomLevel !== level) return;
+    zoomLevel = track.getSettings().zoom ?? 1;
+    for (const option of zoomTool.querySelectorAll("input")) option.checked = Number(option.value) === zoomLevel;
+    syncActiveTools();
+  }
+}
+
+function syncZoomTool() {
+  const levels = supportedZoomLevels();
+  const available = levels.length > 1;
+  if (cameraStream) cameraSettings.showZoom(available);
+  zoomTool.hidden = !available || !cameraOptions.zoom;
+  if (!available) return;
+  if (!cameraOptions.zoom) {
+    if (zoomChanged && zoomLevel !== 1) applyZoom(1);
+    zoomLevel = 1;
+    return;
+  }
+  if (!levels.includes(zoomLevel)) zoomLevel = 1;
+  zoomTool.querySelector(".options").replaceChildren(...levels.map((level) =>
+    radioOption("zoom-level", String(level), `${level}×`, level === zoomLevel)));
+  const [track] = cameraStream.getVideoTracks();
+  if (track.getSettings().zoom !== zoomLevel) applyZoom(zoomLevel);
+}
+
+function timerSeconds() {
+  return timerTool.hidden ? 0 : Number(timerTool.querySelector(":checked").value);
+}
+
+// Tools hide with the other controls, so name the ones that still affect the next photo.
+function syncActiveTools() {
+  const seconds = timerSeconds();
+  const active = [
+    !zoomTool.hidden && zoomLevel !== 1 && `${zoomLevel}×`,
+    seconds > 0 && `${seconds}秒`,
+  ].filter(Boolean);
+  activeTools.textContent = active.join(" · ");
+  activeTools.hidden = !active.length;
+}
+
+function syncTools() {
+  syncZoomTool();
+  if (!cameraOptions.timer) timerTool.querySelector('[value="0"]').checked = true;
+  timerTool.hidden = !cameraOptions.timer || !cameraStream;
+  syncActiveTools();
+}
+
+function applyCameraOptions() {
+  cameraView.classList.toggle("guidance-off", !cameraOptions.advice);
+  syncDetectionOption();
+  const detectionChanged = detecting !== cameraOptions.detection;
+  detecting = cameraOptions.detection;
+  if (cameraStop.hidden) return;
+  syncTools();
+  if (detectionChanged) {
+    resetGuidance();
+    updateDetection();
+  }
+  checkFrame();
+}
+
+function setShutterLabel(label, counting) {
+  shutter.querySelector("span").textContent = label;
+  shutter.toggleAttribute("data-counting", counting);
+}
+
+function cancelCountdown() {
+  clearTimeout(countdownTimer);
+  countdownTimer = null;
+  countdown.hidden = true;
+  setShutterLabel("撮影する", false);
+}
+
+function countDown(seconds) {
+  if (seconds === 0) {
+    cancelCountdown();
+    takePhoto();
+    return;
+  }
+  countdown.textContent = String(seconds);
+  countdown.hidden = false;
+  countdownTimer = setTimeout(() => countDown(seconds - 1), 1000);
+}
+
+function pressShutter() {
+  const seconds = timerSeconds();
+  if (countdownTimer !== null) {
+    cancelCountdown();
+  } else if (seconds) {
+    if (cameraView.classList.contains("camera-live")) hideCameraControls();
+    setShutterLabel("タイマーを止める", true);
+    countDown(seconds);
+  } else {
+    takePhoto();
+  }
 }
 
 async function startCamera() {
@@ -444,8 +579,9 @@ async function startCamera() {
     updateCaptureSize();
     cameraAdvice.after(subjectMode);
     syncCompositionOptions();
+    syncTools();
     updateDetection();
-    setAdvice("映像を確認しています。");
+    setGuidance("映像を確認しています。");
     checkFrame();
     (shutter.disabled ? cameraStop : shutter).focus({ preventScroll: true });
     lightTimer = setInterval(checkFrame, 280);
@@ -572,15 +708,19 @@ cameraView.addEventListener("click", ({ target }) => {
 cameraView.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && cameraView.classList.contains("camera-live")) cameraStop.click();
 });
-detectionEnabled.addEventListener("change", () => {
-  if (!cameraStop.hidden) {
-    resetGuidance();
-    updateDetection();
-    checkFrame();
-  }
+settingsButton.addEventListener("click", () => {
+  cancelCountdown();
+  cameraSettings.open();
 });
-shutter.addEventListener("click", takePhoto);
-subjectMode.addEventListener("change", ({ target }) => {
+cameraSettings.onChange(applyCameraOptions);
+cameraSettings.onClose(showCameraControls);
+zoomTool.addEventListener("change", ({ target }) => applyZoom(Number(target.value)));
+timerTool.addEventListener("change", () => {
+  cancelCountdown();
+  syncActiveTools();
+});
+shutter.addEventListener("click", pressShutter);
+subjectMode.addEventListener("change", ({ target, isTrusted }) => {
   if (target.name === "composition") {
     intents[genre] = target.value;
     syncCompositionTarget();
@@ -589,20 +729,22 @@ subjectMode.addEventListener("change", ({ target }) => {
     setObjectPoint(null);
     syncCompositionOptions();
   }
+  // Practice tasks set the subject from a script. Remember only what the person picked.
+  if (isTrusted) savedChoices.save("subject", { genre, intents });
   if (cameraMission && (cameraMission.genre !== genre || (cameraMission.intent && cameraMission.intent !== selectedIntent()))) {
     setCameraMission(null);
   }
   if (cameraStop.hidden) return;
   if (target.name !== "composition") updateDetection();
   resetGuidance();
-  setAdvice(compositionPresets[genre]?.[selectedIntent()]?.guide ?? messages.checking);
+  setGuidance(compositionPresets[genre]?.[selectedIntent()]?.guide ?? messages.checking);
   checkFrame();
 });
 objectPicker.addEventListener("click", (event) => {
   // A keyboard click has no pointer position, so start from the center.
   setObjectPoint(event.detail === 0 ? { x: 0.5, y: 0.5 } : pointWithin(objectPicker, event));
   resetGuidance();
-  if (genre === "object") setAdvice(messages.marked);
+  if (genre === "object") setGuidance(messages.marked);
 });
 objectPicker.addEventListener("keydown", (event) => {
   if (event.key === "Delete") {
@@ -622,5 +764,12 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden && !cameraView.hidden) stopCamera("カメラを停止しました。続けるには再開してください。");
 });
 window.addEventListener("pagehide", () => stopCamera());
+
+const savedSubject = savedChoices.get("subject");
+checkSavedOption(subjectMode, "subject", savedSubject.genre);
+genre = subjectMode.querySelector("[name=subject]:checked").value;
+Object.assign(intents, savedSubject.intents);
+syncCompositionOptions();
+applyCameraOptions();
 
 if (window.location.hash === "#camera") showView("camera");

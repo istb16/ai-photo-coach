@@ -7,7 +7,7 @@ from playwright.sync_api import expect
 
 from browser_support import (
     PHONE, choose_composition, open_browser, open_camera, open_tool, parse_arguments, record_errors,
-    record_requests,
+    record_requests, set_camera_option,
 )
 
 
@@ -144,7 +144,10 @@ def check_missions(page, url):
         expect(video).to_have_js_property("srcObject", None)
         expect(shutter).to_be_hidden()
         if mission == "light":
-            expect(page.get_by_label("自動検出")).to_be_hidden()
+            page.get_by_role("button", name="詳細設定").click()
+            expect(page.get_by_role("switch", name="グリッド")).to_be_visible()
+            expect(page.locator("#detection-option")).to_be_hidden()
+            page.get_by_role("button", name="完了").click()
             page.get_by_role("button", name="カメラを開始").click()
             expect(shutter).to_be_enabled()
             expect(page.locator("#detection-status")).to_be_hidden()
@@ -173,7 +176,7 @@ def check_missions(page, url):
         return stream;
       };
     }""")
-    page.get_by_label("自動検出").uncheck()
+    set_camera_option(page, "自動検出", False)
     page.get_by_role("button", name="カメラを開始").click()
     expect(shutter).to_be_enabled()
     expect(shutter).to_be_in_viewport()

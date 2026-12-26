@@ -6,7 +6,7 @@ from playwright.sync_api import expect
 
 from browser_support import (
     FIXTURES, PHONE, check_jpeg, choose_composition, download, load_photo, open_browser, open_camera, open_tool,
-    parse_arguments, save_shot, select_format,
+    parse_arguments, save_shot, select_format, set_camera_option,
 )
 
 
@@ -28,7 +28,7 @@ def check_controls_hide(page):
 
     def expect_hidden():
         expect(subjects).to_be_hidden(timeout=6000)
-        expect(page.locator("#detection-enabled")).to_be_hidden()
+        expect(page.get_by_role("button", name="詳細設定")).to_be_hidden()
         expect(toggle).to_have_attribute("aria-expanded", "false")
         for control in (advice, shutter, toggle, page.get_by_role("button", name="カメラを停止")):
             expect(control).to_be_visible()
@@ -275,7 +275,7 @@ def check_genre_advice(page):
     expect(overlay).to_be_hidden()
 
     keep_controls(page)
-    page.locator("#detection-enabled").uncheck()
+    set_camera_option(page, "自動検出", False)
     expect(page.locator("#subject-mode")).to_be_visible()
     picker = page.get_by_role("button", name="モノ撮りの目印を置く")
     marker = page.locator("#object-marker")
@@ -316,8 +316,8 @@ def check_genre_advice(page):
 def check_plush_guides(page):
     select_format(page, "story")
     open_camera(page)
-    detection = page.get_by_role("checkbox", name="自動検出", exact=True)
-    detection.check()
+    set_camera_option(page, "自動検出", True)
+    detection = page.locator("#detection-option")
     page.evaluate("""() => {
         window.plushScene = true;
         window.testSubjects = [
@@ -328,7 +328,7 @@ def check_plush_guides(page):
     plush = page.locator("#subject-mode").get_by_text("ぬい撮り", exact=True)
     keep_controls(page)
     plush.click()
-    expect(detection).to_be_hidden()
+    assert detection.evaluate("(option) => option.hidden")
     page.get_by_role("button", name="カメラを開始").click()
     advice = page.locator("#camera-advice")
     target = page.locator("#composition-target")
@@ -350,7 +350,7 @@ def check_plush_guides(page):
 
     keep_controls(page)
     page.locator("#subject-mode").get_by_text("自動", exact=True).click()
-    expect(detection).to_be_checked()
+    expect(page.locator("#detection-enabled")).to_be_checked()
     expect(overlay).to_be_visible()
     keep_controls(page)
     plush.click()
