@@ -42,6 +42,20 @@ def check_splash(browser, url):
         expect(page.get_by_role("button", name="写真を選ぶ", exact=True)).to_be_visible()
     page.close()
 
+    # The name stays in the middle with one note above and one below, in portrait and landscape.
+    for width, height in ((320, 568), (390, 844), (844, 390), (1280, 800)):
+        page = browser.new_page(viewport={"width": width, "height": height}, reduced_motion="reduce")
+        page.add_init_script("document.addEventListener('animationend', (event) => event.stopPropagation(), true)")
+        assert page.goto(url).ok
+        above, name, below = (page.locator(f".splash-{part}").bounding_box() for part in ("promise", "name", "detail"))
+        assert abs(name["x"] + name["width"] / 2 - width / 2) < 2, name
+        assert abs(name["y"] + name["height"] / 2 - height / 2) < height * 0.03, name
+        assert above["y"] >= 0 and above["y"] + above["height"] <= name["y"], (above, name)
+        assert below["y"] >= name["y"] + name["height"] and below["y"] + below["height"] <= height, (name, below)
+        for box in (above, name, below):
+            assert box["x"] >= 0 and box["x"] + box["width"] <= width, box
+        page.close()
+
     # Without scripts the splash still gets out of the way.
     context = browser.new_context(**PHONE, java_script_enabled=False)
     page = context.new_page()
