@@ -174,7 +174,7 @@ def check_crop_advice(page):
         select_corners((0.36, 0.23), (0.855, 0.8))
         expect(advice).to_contain_text("枠をずらすと")
         page.get_by_role("button", name="収まる位置へ枠を移す").click()
-        expect(advice).to_have_text("指定した範囲はこの投稿枠に入っています。")
+        expect(advice).to_have_text("指定した範囲はこの投稿の枠に入っています。")
         expect(page.locator("#position")).not_to_have_value("50")
         clear.click()
         expect(clear).to_be_hidden()
@@ -194,7 +194,7 @@ def check_crop_advice(page):
         select_corners((0.16, 0.22), (0.86, 0.8))
         expect(advice).to_contain_text("余白を足せます")
         page.get_by_role("button", name="余白を足して全体を残す").click()
-        expect(advice).to_have_text("指定した範囲はこの投稿枠に入っています。")
+        expect(advice).to_have_text("指定した範囲はこの投稿の枠に入っています。")
         open_tool(page, "位置")
         expect(page.get_by_role("slider")).to_be_hidden()
 

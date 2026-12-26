@@ -94,7 +94,7 @@ def check_zip_after_single_edit(page):
     expect(page.locator("#brightness")).to_have_value("30")
     select_format(page, "carousel")
     open_tool(page, "写真")
-    page.get_by_role("button", name="1枚目・表紙", exact=True).click()
+    page.get_by_role("button", name="1枚目・カバー", exact=True).click()
     adjusted = download(page, "この写真を保存").read_bytes()
     assert adjusted != original_first
     page.get_by_role("button", name="ZIPを準備").click()

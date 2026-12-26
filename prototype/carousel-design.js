@@ -149,7 +149,7 @@ const carouselDesign = (() => {
     layout.value = selectedEntry.layout;
     caption.value = selectedEntry.caption;
     caption.hidden = captionLabel.hidden = selectedEntry.layout !== "magazine";
-    referenceStatus.textContent = refIndex < 0 ? "元写真の明るさと色を見本にして、ほかの写真を控えめに調整します。" : `色合わせの見本 · ${refIndex + 1}枚目`;
+    referenceStatus.textContent = refIndex < 0 ? t("元写真の明るさと色を見本にして、ほかの写真を控えめに調整します。") : t("色合わせの見本 · {number}枚目", { number: refIndex + 1 });
     setReference.disabled = !photo?.image.naturalWidth || isReference;
     clearReference.hidden = refIndex < 0;
     matchControls.hidden = refIndex < 0 || isReference;
@@ -181,7 +181,7 @@ const carouselDesign = (() => {
       reference = { entry: selectedEntry, sample: sample(selectedEntry.source, photo.image) };
       change();
     } catch {
-      showStatus("見本の色を読み取れませんでした。別の写真を試してください。", true);
+      showStatus(t("見本の色を読み取れませんでした。別の写真を試してください。"), true);
     }
   });
   clearReference.addEventListener("click", () => {

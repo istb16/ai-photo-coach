@@ -3,28 +3,28 @@
 // Guides fit on one line of a phone screen while framing.
 const compositionPresets = {
   person: {
-    full: { label: "全身", guide: "頭上と足元に余白を残しましょう" },
-    upper: { label: "上半身", guide: "目元を上の線に近づけましょう", y: 1 / 3 },
-    gaze: { label: "視線の先に余白", guide: "視線の先に余白を残しましょう", y: 1 / 3 },
+    full: { label: t("全身"), guide: t("頭上と足元に余白を残しましょう") },
+    upper: { label: t("上半身"), guide: t("目元を上の線に近づけましょう"), y: 1 / 3 },
+    gaze: { label: t("視線の先に余白"), guide: t("視線の先に余白を残しましょう"), y: 1 / 3 },
   },
   food: {
-    plate: { label: "皿全体", guide: "真上から、皿全体を中央に", x: 0.5, y: 0.5 },
-    detail: { label: "高さ・断面", guide: "斜めから高さや断面を見せましょう", x: 0.5 },
-    thirds: { label: "左寄せ", guide: "左の線に寄せ、右に余白を残しましょう", x: 1 / 3 },
+    plate: { label: t("皿全体"), guide: t("真上から、皿全体を中央に"), x: 0.5, y: 0.5 },
+    detail: { label: t("高さ・断面"), guide: t("斜めから高さや断面を見せましょう"), x: 0.5 },
+    thirds: { label: t("左寄せ"), guide: t("左の線に寄せ、右に余白を残しましょう"), x: 1 / 3 },
   },
   object: {
-    center: { label: "中央", guide: "中央に置き、周りに余白を残しましょう", x: 0.5 },
-    left: { label: "左寄せ", guide: "左の線に寄せ、右に余白を残しましょう", x: 1 / 3 },
-    right: { label: "右寄せ", guide: "右の線に寄せ、左に余白を残しましょう", x: 2 / 3 },
+    center: { label: t("中央"), guide: t("中央に置き、周りに余白を残しましょう"), x: 0.5 },
+    left: { label: t("左寄せ"), guide: t("左の線に寄せ、右に余白を残しましょう"), x: 1 / 3 },
+    right: { label: t("右寄せ"), guide: t("右の線に寄せ、左に余白を残しましょう"), x: 2 / 3 },
   },
   plush: {
-    subject: { label: "ぬいを主役に", guide: "ぬいの目の高さで中央に収めましょう", x: 0.5, y: 0.5 },
-    place: { label: "場所も見せる", guide: "ぬいを下の線に置き、景色も入れましょう", y: 2 / 3 },
+    subject: { label: t("ぬいを主役に"), guide: t("ぬいの目の高さで中央に収めましょう"), x: 0.5, y: 0.5 },
+    place: { label: t("場所も見せる"), guide: t("ぬいを下の線に置き、景色も入れましょう"), y: 2 / 3 },
   },
   landscape: {
-    sky: { label: "空を広く", guide: "水平線を下の線に合わせ、空を広く", y: 2 / 3 },
-    ground: { label: "地上を広く", guide: "水平線を上の線に合わせ、地上を広く", y: 1 / 3 },
-    reflection: { label: "水面の反射", guide: "水面の境目を中央に合わせましょう", y: 0.5 },
+    sky: { label: t("空を広く"), guide: t("水平線を下の線に合わせ、空を広く"), y: 2 / 3 },
+    ground: { label: t("地上を広く"), guide: t("水平線を上の線に合わせ、地上を広く"), y: 1 / 3 },
+    reflection: { label: t("水面の反射"), guide: t("水面の境目を中央に合わせましょう"), y: 0.5 },
   },
 };
 

@@ -64,3 +64,38 @@ function drawPickedPoint(context, x, y) {
   context.fill();
   context.stroke();
 }
+
+// Break drawn text between words, or inside a word that is wider than the line.
+function wrapText(context, value, font, maxWidth) {
+  context.font = font;
+  const text = value.trim().replace(/\s+/g, " ");
+  const tokens = typeof Intl.Segmenter === "function"
+    ? Array.from(new Intl.Segmenter(undefined, { granularity: "word" }).segment(text), ({ segment }) => segment)
+    : text.match(/[A-Za-z0-9]+|./gu) ?? [];
+  const lines = [];
+  let line = "";
+  for (const token of tokens) {
+    if (token === " ") {
+      if (line) line += token;
+      continue;
+    }
+    if (line && context.measureText(line + token).width > maxWidth) {
+      lines.push(line.trimEnd());
+      line = "";
+    }
+    if (context.measureText(token).width <= maxWidth) {
+      line += token;
+      continue;
+    }
+    // A long unbroken token still has to fit the line.
+    for (const character of token) {
+      if (line && context.measureText(line + character).width > maxWidth) {
+        lines.push(line);
+        line = "";
+      }
+      line += character;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}

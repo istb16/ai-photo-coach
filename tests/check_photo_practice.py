@@ -216,7 +216,7 @@ def check_missions(page, url):
     expect(shot).to_be_hidden()
     editor_save = page.get_by_role("button", name="JPEGを保存")
     for number, (output, color, channel, size) in enumerate([
-        ("ストーリー", "#1d37dc", 2, (1080, 1920)), ("通常の写真", "#22b33b", 1, (480, 360)),
+        ("ストーリーズ", "#1d37dc", 2, (1080, 1920)), ("通常の写真", "#22b33b", 1, (480, 360)),
     ], start=2):
         open_tool(page, "形")
         page.get_by_role("radio", name=output).check()
@@ -253,7 +253,7 @@ def check_missions(page, url):
         adjust.click()
         if number == 2:
             open_tool(page, "位置")
-            title = page.get_by_label("ひとこと（任意）")
+            title = page.get_by_label("テキスト（任意）", exact=True)
             expect(title).to_be_enabled()
             title.fill("最初の一枚")
             cover = page.locator('#framing input[value="cover"]')

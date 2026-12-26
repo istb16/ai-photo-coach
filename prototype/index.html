@@ -6,9 +6,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
   <script src="/production-host.js"></script>
+  <script src="language.js"></script>
   <meta name="theme-color" content="#f6f7f6">
   <title>AI撮影コーチ – 撮影・写真編集</title>
-  <meta name="description" content="写真の構図を整えて、いつもの写真やInstagramの投稿・ストーリー用に保存。人物・料理・風景などの構図ガイドを見ながらカメラでも撮れます。写真は端末内で処理します。">
+  <meta name="description" content="写真の構図を整えて、いつもの写真やInstagramの投稿・ストーリーズ用に保存。人物・料理・風景などの構図ガイドを見ながらカメラでも撮れます。写真は端末内で処理します。">
   <link rel="canonical" href="https://aipc.tk3.biz/">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://aipc.tk3.biz/">
@@ -22,6 +23,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="favicon.png" type="image/png">
   <link rel="stylesheet" href="styles.css">
+  <script src="messages-en.js" defer></script>
   <script src="ui-tools.js" defer></script>
   <script src="image-tools.js" defer></script>
   <script src="output-files.js" defer></script>
@@ -74,7 +76,8 @@
   <header class="site-header app-header">
     <div class="shell header-content">
       <span class="wordmark"><svg class="icon" aria-hidden="true"><use href="#icon-camera"/></svg>AI撮影コーチ</span>
-      <a class="header-guide" href="/guides/ja.html">撮影ガイド</a>
+      <a id="language-switch" class="header-link" href="/?lang=en" lang="en" hreflang="en">English</a>
+      <a id="header-guide" class="header-link" href="/guides/ja.html">撮影ガイド</a>
       <details class="privacy-note">
         <summary>写真の取り扱い</summary>
         <div class="privacy-copy">
@@ -122,14 +125,14 @@
           <legend>Instagramの形式</legend>
           <div class="options">
             <label><input type="radio" name="instagram-format" value="post" checked><span>投稿</span></label>
-            <label><input type="radio" name="instagram-format" value="story"><span>ストーリー</span></label>
+            <label><input type="radio" name="instagram-format" value="story"><span>ストーリーズ</span></label>
           </div>
         </fieldset>
         <fieldset id="post-photos">
-          <legend>投稿する枚数</legend>
+          <legend>写真の枚数</legend>
           <div class="options">
             <label><input type="radio" name="post-size" value="feed" checked><span>1枚</span></label>
-            <label><input type="radio" name="post-size" value="carousel"><span>複数枚</span></label>
+            <label><input type="radio" name="post-size" value="carousel"><span>カルーセル</span></label>
           </div>
         </fieldset>
         <fieldset id="feed-formats">
@@ -190,7 +193,7 @@
                     <option value="margin">余白</option>
                     <option value="magazine">エディトリアル風</option>
                   </select>
-                  <label id="slide-caption-label" for="slide-caption" hidden>雑誌風のキャプション（任意）</label>
+                  <label id="slide-caption-label" for="slide-caption" hidden>写真に添えるテキスト（任意）</label>
                   <input id="slide-caption" type="text" maxlength="28" hidden>
                   <p id="match-reference" role="status"></p>
                   <div class="coach-actions">
@@ -212,7 +215,7 @@
             <button type="button" id="bundle" hidden>ZIPを準備</button>
           </div>
           <div id="tool-format" class="tool-panel">
-            <p id="editor-description">投稿枠に残したいものを確認し、投稿用のJPEGを保存できます。</p>
+            <p id="editor-description">投稿の枠に残したいものを確認し、投稿用のJPEGを保存できます。</p>
             <button type="button" id="open-photos" class="secondary" hidden>写真を選んで並べる</button>
           </div>
           <div id="tool-framing" class="tool-panel" hidden>
@@ -231,7 +234,7 @@
             </div>
 
             <div class="story-caption" id="story-options" hidden>
-              <label for="story-title">ひとこと（任意）</label>
+              <label for="story-title">テキスト（任意）</label>
               <input type="text" id="story-title" maxlength="40" placeholder="海辺の午後">
             </div>
           </div>
@@ -567,7 +570,7 @@
     </section>
   </main>
   <footer class="shell guide-footer">
-    <a href="/guides/ja.html">スマホ撮影ガイド</a>
+    <a href="/guides/ja.html" lang="ja" hreflang="ja">スマホ撮影ガイド</a>
     <a href="/guides/en.html" lang="en" hreflang="en">English guide</a>
   </footer>
 </body>

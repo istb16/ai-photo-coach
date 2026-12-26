@@ -107,7 +107,7 @@ def check_outputs(browser, url):
         select_format(page, "story")
         empty_story = download(page, "JPEGを保存").read_bytes()
         open_tool(page, "位置")
-        page.get_by_label("ひとこと（任意）").fill("Story caption")
+        page.get_by_label("テキスト（任意）", exact=True).fill("Story caption")
         story = download(page, "JPEGを保存").read_bytes()
         assert story != empty_story and jpeg_size(BytesIO(story)) == (1080, 1920)
         select_format(page, "feed")

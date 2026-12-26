@@ -41,7 +41,7 @@ def check_design(page):
     save = "この写真を保存"
     select("2枚目")
     unadjusted = download(page, save).read_bytes()
-    select("1枚目・表紙")
+    select("1枚目・カバー")
     reference = page.get_by_role("button", name="この写真を見本にする")
     reference.click()
     select("2枚目")
@@ -58,13 +58,13 @@ def check_design(page):
     strength.press("End")
     page.get_by_role("button", name="色合わせを解除").click()
     assert download(page, save).read_bytes() == unadjusted
-    select("1枚目・表紙")
+    select("1枚目・カバー")
     reference.click()
     select("2枚目")
     expect(strength).to_have_value("100")
     layout = page.get_by_label("この写真のレイアウト")
     layout.select_option("magazine")
-    page.get_by_label("雑誌風のキャプション（任意）").fill("カフェの朝")
+    page.get_by_label("写真に添えるテキスト（任意）").fill("カフェの朝")
     magazine = download(page, save)
     with Image.open(magazine) as image:
         assert abs(image.getpixel((28, 100))[0] - 244) <= 3
@@ -84,7 +84,7 @@ def check_design(page):
     expect(position).to_have_value("100")
 
     expected = []
-    for label in ("1枚目・表紙", "2枚目", "3枚目", "4枚目"):
+    for label in ("1枚目・カバー", "2枚目", "3枚目", "4枚目"):
         select(label)
         jpeg = download(page, save)
         check_jpeg(jpeg, (1080, 1440))
@@ -111,7 +111,7 @@ def check_design(page):
     page.get_by_role("button", name="4枚目を削除", exact=True).click()
     collage.click()
     check_jpeg(download(page, "コラージュJPEGを保存"), (1080, 1440))
-    page.get_by_role("button", name="1枚目・表紙を削除", exact=True).click()
+    page.get_by_role("button", name="1枚目・カバーを削除", exact=True).click()
     expect(page.locator("#match-controls")).to_be_hidden()
     expect(page.locator("#collage-preview")).to_be_hidden()
 

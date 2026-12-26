@@ -14,7 +14,7 @@ from browser_support import (
 
 PAGE_ASSETS = {
     "/", "/index.html", "/favicon.png", "/styles.css", "/guide-still-life.webp", "/production-host.js",
-    "/ui-tools.js", "/image-tools.js", "/output-files.js", "/export-zip.js", "/photo-reader.js", "/app-views.js",
+    "/language.js", "/messages-en.js", "/ui-tools.js", "/image-tools.js", "/output-files.js", "/export-zip.js", "/photo-reader.js", "/app-views.js",
     "/camera-settings.js",
     "/photo-coach.js", "/photo-adjustments.js", "/comparison-card.js", "/carousel-design.js", "/shot-review.js",
     "/editor.js", "/composition.js", "/subject-detector.js", "/camera.js",
@@ -99,7 +99,7 @@ def check_privacy(browser, url):
         expect(page.locator("#compare-photos")).to_be_hidden()
         select_format(page, "story")
         open_tool(page, "位置")
-        page.get_by_label("ひとこと（任意）").fill("AIPC-PRIVATE-STORY")
+        page.get_by_label("テキスト（任意）", exact=True).fill("AIPC-PRIVATE-STORY")
         check_jpeg(download(page, "JPEGを保存"), (1080, 1920))
         select_format(page, "carousel")
         load_photo(page, archive, GPS_PHOTO)

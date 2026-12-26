@@ -11,14 +11,19 @@ from xml.etree import ElementTree
 
 from playwright.sync_api import expect
 
-from browser_support import open_browser, record_errors, set_camera_option
+from browser_support import open_browser, record_errors
 
 
 PRODUCTION = "https://aipc.tk3.biz"
 GUIDE_PATHS = {"ja": "/guides/ja.html", "en": "/guides/en.html"}
 LANGUAGES = {
-    "ja": ("English", "カメラで試す", "写真を整える", ("通常の写真", "投稿", "1枚", "複数枚", "ストーリー")),
-    "en": ("日本語", "Try the camera", "Edit a photo", ("Regular photo", "Feed post", "one photo", "multiple photos", "Story")),
+    "ja": ("English", "カメラで試す", "写真を整える", ("通常の写真", "投稿", "1枚", "カルーセル", "ストーリーズ")),
+    "en": ("日本語", "Try the camera", "Edit a photo", ("Regular photo", "Post", "Single photo", "Carousel", "Story")),
+}
+# Each guide opens the app in its own language, with these labels.
+APP = {
+    "ja": ("/", "カメラを開始", "撮影する", "JPEGを保存", "見本で試す"),
+    "en": ("/?lang=en", "Start camera", "Take photo", "Save JPEG", "Try a sample"),
 }
 PROJECT_ID = "aipc-analytics-test"
 ANALYTICS_ORIGIN = f"https://{PROJECT_ID}.web.app"
@@ -77,6 +82,7 @@ def check_guide_flow(page, origin):
     page.get_by_role("link", name="スマホ撮影ガイド").click()
     for language, alternate in (("ja", "en"), ("en", "ja")):
         switch, camera, editor, formats = LANGUAGES[language]
+        app = APP[language][0]
         assert page.url == origin + GUIDE_PATHS[language]
         check_metadata(page, language)
         expect(page.locator(".guide-scene")).to_have_count(3)
@@ -89,10 +95,10 @@ def check_guide_flow(page, origin):
         for label in formats:
             expect(page.locator("dl")).to_contain_text(label)
         entry = page.locator("#guide-entry")
-        expect(entry.get_by_role("link", name=camera, exact=True)).to_have_attribute("href", "/#camera")
-        expect(entry.get_by_role("link", name=editor, exact=True)).to_have_attribute("href", "/")
-        expect(page.locator('.guide-output a[href="/#camera"]')).to_be_visible()
-        expect(page.locator('.guide-output a[href="/"]')).to_be_visible()
+        expect(entry.get_by_role("link", name=camera, exact=True)).to_have_attribute("href", app + "#camera")
+        expect(entry.get_by_role("link", name=editor, exact=True)).to_have_attribute("href", app)
+        expect(page.locator(f'.guide-output a[href="{app}#camera"]')).to_be_visible()
+        expect(page.locator(f'.guide-output a[href="{app}"]')).to_be_visible()
         page.get_by_role("link", name=switch, exact=True).click()
         assert page.url == origin + GUIDE_PATHS[alternate]
 
@@ -105,29 +111,33 @@ def check_guide_flow(page, origin):
 
     for language, path in GUIDE_PATHS.items():
         _, camera, editor, _ = LANGUAGES[language]
+        app, start, shutter, save, sample = APP[language]
         assert page.goto(origin + path, wait_until="networkidle").ok
         camera_link, _ = first_screen_links(page, camera, editor)
         camera_link.click()
-        assert page.url == origin + "/#camera"
+        assert page.url == origin + app + "#camera"
         expect(page.locator("#camera-title")).to_be_focused()
         expect(page.locator("#camera-start")).to_be_visible()
         expect(page.locator("#shutter")).to_be_hidden()
         assert page.evaluate("window.cameraRequests") == 0
-        set_camera_option(page, "自動検出", False)
+        page.locator("#camera-settings-open").click()
+        page.locator("#detection-enabled").uncheck()
+        page.locator("#camera-settings [type=submit]").click()
+        expect(page.locator("#camera-start")).to_have_text(start)
         page.locator("#camera-start").click()
         expect(page.locator("#shutter")).to_be_enabled()
         assert page.evaluate("window.cameraRequests") == 1
         page.locator("#shutter").click()
         expect(page.locator("#preview")).to_be_visible()
-        expect(page.locator("#shutter")).to_have_text("撮影する")
-        expect(page.locator("#save")).to_have_accessible_name("JPEGを保存")
+        expect(page.locator("#shutter")).to_have_text(shutter)
+        expect(page.locator("#save")).to_have_accessible_name(save)
 
         assert page.goto(origin + path, wait_until="networkidle").ok
         _, editor_link = first_screen_links(page, camera, editor)
         editor_link.click()
-        assert page.url == origin + "/"
+        assert page.url == origin + app
         expect(page.locator("#start-title")).to_be_visible()
-        page.get_by_role("button", name="見本で試す").click()
+        page.get_by_role("button", name=sample).click()
         expect(page.locator("#preview")).to_be_visible()
         assert page.evaluate("window.cameraRequests") == 0
     assert not errors, errors

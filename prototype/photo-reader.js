@@ -62,7 +62,7 @@ function captureDates(results) {
   const dates = results.map(({ day }) => day).filter(Boolean).sort();
   const first = dates[0] ?? "";
   const last = dates.at(-1) ?? "";
-  return { dates, sameDay: first === last, label: first === last ? first : `${first}〜${last}` };
+  return { dates, sameDay: first === last, label: first === last ? first : t("{first}〜{last}", { first, last }) };
 }
 
 // Read the queued files one at a time so only one full-size photo is decoded at once.
