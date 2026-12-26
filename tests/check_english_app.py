@@ -123,6 +123,7 @@ def check_screens(browser, url, options):
     click("Settings")
     page.get_by_role("switch", name="Self-timer").check()
     page.get_by_role("switch", name="Brightness control").check()
+    page.get_by_role("switch", name="Night mode").check()
     page.get_by_role("switch", name="Auto detection").uncheck()
     check("camera settings")
     click("Done")

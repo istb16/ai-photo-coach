@@ -50,6 +50,8 @@ const subjectDetector = createSubjectDetector({
   onStatus: showDetectionStatus,
   onUpdate: checkFrame,
 });
+const nightPhoto = createNightPhoto(video);
+const nightLongestSide = 1920;
 
 let frameRatio = 3 / 4;
 const sampleWidth = 48;
@@ -173,6 +175,7 @@ function stopCamera(message = messages.idle) {
   clearInterval(lightTimer);
   cancelCountdown();
   subjectDetector.close();
+  nightPhoto.close();
   detectionStatus.hidden = true;
   cameraSetup.append(subjectMode);
   objectPicker.hidden = true;
@@ -511,6 +514,7 @@ function syncActiveTools() {
   const seconds = timerSeconds();
   const active = [
     !zoomTool.hidden && zoomLevel !== 1 && `${zoomLevel}×`,
+    cameraOptions.night && t("ナイトモード"),
     exposure.valueAsNumber !== 0 && t("明るさ {level}", { level: exposureLabel() }),
     seconds > 0 && t("{seconds}秒", { seconds }),
   ].filter(Boolean);
@@ -534,6 +538,7 @@ function applyCameraOptions() {
   detecting = cameraOptions.detection;
   if (cameraStop.hidden) return;
   syncTools();
+  updateCaptureSize();
   if (detectionChanged) {
     resetGuidance();
     updateDetection();
@@ -635,6 +640,13 @@ async function startCamera() {
   }
 }
 
+// Merging needs several frames in memory, so night photos have a smaller limit.
+function captureDimensions(width, height) {
+  const size = mode === "original" ? originalDimensions(width, height)
+    : { width: Math.max(1, Math.round(width)), height: Math.max(1, Math.round(height)) };
+  return cameraOptions.night ? limitedSize(size.width, size.height, nightLongestSide) : size;
+}
+
 function updateCaptureSize() {
   if (!cameraStream || !video.videoWidth || !video.videoHeight) return;
   captureSize.hidden = false;
@@ -643,7 +655,7 @@ function updateCaptureSize() {
     return;
   }
   setCameraRatio(video.videoWidth / video.videoHeight);
-  const size = originalDimensions(video.videoWidth, video.videoHeight);
+  const size = captureDimensions(video.videoWidth, video.videoHeight);
   captureSize.textContent = `${size.width} × ${size.height} px`;
 }
 
@@ -673,19 +685,27 @@ async function takePhoto() {
   const take = mode === "carousel" ? null : { mission: cameraMission, note: shotNote(), preview: null };
   capturing = true;
   shutter.disabled = true;
-  setAdvice(t("撮った画像を準備しています。"));
+  const night = cameraOptions.night;
+  setAdvice(night ? t("そのまま動かさないでください。") : t("撮った画像を準備しています。"));
 
   const capture = document.createElement("canvas");
   const crop = frameCrop();
-  const size = mode === "original" ? originalDimensions(crop[2], crop[3])
-    : { width: Math.max(1, Math.round(crop[2])), height: Math.max(1, Math.round(crop[3])) };
+  const size = captureDimensions(crop[2], crop[3]);
   capture.width = size.width;
   capture.height = size.height;
 
   let blob = null;
   try {
-    const drawing = capture.getContext("2d", { alpha: false });
-    drawing.drawImage(video, ...crop, 0, 0, capture.width, capture.height);
+    const drawing = capture.getContext("2d", { alpha: false, willReadFrequently: night });
+    if (night) {
+      await nightPhoto.capture(drawing, crop, {
+        isCurrent: () => session === cameraSession,
+        onMerge: () => setAdvice(t("写真を重ねています。")),
+      });
+      if (session !== cameraSession) return;
+    } else {
+      drawing.drawImage(video, ...crop, 0, 0, capture.width, capture.height);
+    }
     applyExposure(drawing, capture);
     blob = await encodeJPEG(capture, mode === "original" ? 0.97 : 0.94);
     if (session === cameraSession && take) take.preview = await captureThumbnail(capture);

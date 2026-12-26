@@ -39,6 +39,7 @@ def check_hosting(origin):
     worker = head(origin, "/detector-worker.js")
     policy = {directive.strip() for directive in worker["Content-Security-Policy"].split(";")}
     assert {"default-src 'none'", "connect-src 'self'", "script-src 'self' 'wasm-unsafe-eval'"} <= policy
+    assert "default-src 'none'" in head(origin, "/night-worker.js")["Content-Security-Policy"]
     wasm = head(origin, "/vendor/onnxruntime/ort-wasm-simd-threaded.wasm")
     assert wasm.get_content_type() == "application/wasm"
     head(origin, "/models/nanodet-416-int8.onnx")
