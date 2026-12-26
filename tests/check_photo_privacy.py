@@ -16,6 +16,7 @@ PAGE_ASSETS = {
     "/", "/index.html", "/favicon.png", "/styles.css", "/guide-still-life.webp", "/production-host.js",
     "/ui-tools.js", "/image-tools.js", "/output-files.js", "/export-zip.js", "/photo-reader.js", "/app-views.js",
     "/camera-settings.js",
+    "/vendor/noto-sans-jp/noto-sans-jp-ui.css", "/vendor/noto-sans-jp/noto-sans-jp-ui.woff2",
     "/photo-coach.js", "/photo-adjustments.js", "/comparison-card.js", "/carousel-design.js", "/shot-review.js",
     "/editor.js", "/composition.js", "/subject-detector.js", "/camera.js",
     "/photo-practice.js", "/receipt-design.js", "/memory-receipt.js",

@@ -24,7 +24,10 @@ PROJECT_ID = "aipc-analytics-test"
 ANALYTICS_ORIGIN = f"https://{PROJECT_ID}.web.app"
 METRICS_PATH = "/guides/metrics.html"
 ROOT = Path(__file__).resolve().parents[1]
-GUIDE_ASSETS = {"/favicon.png", "/styles.css", "/guides/guides.css", "/guides/analytics.js", "/production-host.js"}
+GUIDE_ASSETS = {
+    "/favicon.png", "/styles.css", "/guides/guides.css", "/guides/analytics.js", "/production-host.js",
+    "/vendor/noto-sans-jp/noto-sans-jp-ui.css", "/vendor/noto-sans-jp/noto-sans-jp-ui.woff2",
+}
 
 
 def check_share_image(page, origin):

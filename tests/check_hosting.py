@@ -45,6 +45,7 @@ def check_hosting(origin):
 
     head(origin, "/models/LICENSE.txt")
     head(origin, "/vendor/onnxruntime/ThirdPartyNotices.txt")
+    head(origin, "/vendor/noto-sans-jp/LICENSE.txt")
 
     for path in ("/models/missing-model.onnx", "/firebase.json", "/.github/workflows/deploy.yml",
                  "/docs/verification/free-release.md", "/tests/check_photo_privacy.py"):
