@@ -1,5 +1,10 @@
 "use strict";
 
+// The splash closes by itself. A tap or a key press closes it early.
+const splash = document.querySelector("#splash");
+for (const event of ["animationend", "click"]) splash.addEventListener(event, () => splash.remove());
+document.addEventListener("keydown", () => splash.remove(), { once: true });
+
 // Switch between the editor, camera, practice and receipt views.
 const editorView = document.querySelector("#editor-view");
 const cameraView = document.querySelector("#camera-view");

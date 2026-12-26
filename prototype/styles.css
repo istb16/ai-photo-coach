@@ -57,6 +57,31 @@ input:focus-visible,
   outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
+/* The splash closes with CSS alone, so a script failure cannot leave it covering the app. */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  background: var(--background);
+  touch-action: none;
+  animation: splash-out .3s 3s forwards;
+}
+.splash span { display: inline-block; }
+.splash-name { display: flex; align-items: center; gap: 9px; font-weight: 750; }
+.splash-mark { width: 72px; height: 72px; margin-block: 12px; color: var(--accent); stroke-width: 1.4; }
+.splash-promise { font-size: min(var(--text-title), 7.5vw); font-weight: 750; letter-spacing: -.035em; line-height: 1.35; }
+.splash-detail { color: var(--muted); }
+@keyframes splash-out { to { opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) {
+  .splash { animation-duration: 1ms; }
+}
 .shell { max-width: 1040px; margin-inline: auto; padding-inline: 24px; }
 
 .site-header { border-bottom: 1px solid var(--border); padding-block-start: env(safe-area-inset-top); }
