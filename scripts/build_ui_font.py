@@ -16,7 +16,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 
 SITE = Path(__file__).resolve().parents[1] / "prototype"
 OUTPUT = SITE / "vendor/noto-sans-jp"
-WEIGHTS = (400, 800)
+WEIGHTS = (400, 900)
 
 
 def interface_characters():

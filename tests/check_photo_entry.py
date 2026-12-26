@@ -25,6 +25,7 @@ def check_splash(browser, url):
         assert splash.bounding_box() == {"x": 0, "y": 0, **PHONE["viewport"]}
         close()
         expect(splash).to_have_count(0)
+        expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#f6f7f6")
 
     for motion in ("no-preference", "reduce"):
         page.emulate_media(reduced_motion=motion)

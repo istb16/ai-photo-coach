@@ -66,21 +66,35 @@ input:focus-visible,
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  padding: 24px;
+  gap: 20px;
+  padding: 16px;
+  overflow: hidden;
   text-align: center;
-  background: var(--background);
+  color: #fff;
+  background: #000;
   touch-action: none;
   animation: splash-out .3s 3s forwards;
 }
-.splash span { display: inline-block; }
-.splash-name { display: flex; align-items: center; gap: 9px; font-weight: 750; }
-.splash-mark { width: 72px; height: 72px; margin-block: 12px; color: var(--accent); stroke-width: 1.4; }
-.splash-promise { font-size: min(var(--text-title), 7.5vw); font-weight: 750; letter-spacing: -.035em; line-height: 1.35; }
-.splash-detail { color: var(--muted); }
+/* Six full-width characters fill a phone, and three lines still fit in landscape. */
+.splash-promise {
+  font-size: min(15vw, 17vh, 112px);
+  font-weight: 900;
+  letter-spacing: -.03em;
+  line-height: 1.14;
+  white-space: nowrap;
+  color: #e01b1b;
+  animation: splash-spread .8s cubic-bezier(.05, .6, .4, 1) .1s backwards;
+}
+.splash-promise span { display: block; }
+.splash-detail { padding-block-start: 20px; border-block-start: 2px solid #e01b1b; font-size: min(var(--text-body), 4vw); font-weight: 700; }
+.splash-name { font-size: var(--text-note); font-weight: 700; letter-spacing: .12em; }
+.splash :is(.splash-detail, .splash-name) { animation: splash-in .5s .7s backwards; }
+@keyframes splash-spread { from { opacity: 0; letter-spacing: -.45em; } }
+@keyframes splash-in { from { opacity: 0; } }
 @keyframes splash-out { to { opacity: 0; visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) {
   .splash { animation-duration: 1ms; }
+  .splash p { animation: none; }
 }
 .shell { max-width: 1040px; margin-inline: auto; padding-inline: 24px; }
 
