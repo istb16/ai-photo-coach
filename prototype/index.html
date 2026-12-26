@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
   <script src="/production-host.js"></script>
-  <meta name="theme-color" content="#000000">
+  <meta name="theme-color" content="#b0967c">
   <title>AI撮影コーチ – 撮影・写真編集</title>
   <meta name="description" content="写真の構図を整えて、いつもの写真やInstagramの投稿・ストーリー用に保存。人物・料理・風景などの構図ガイドを見ながらカメラでも撮れます。写真は端末内で処理します。">
   <link rel="canonical" href="https://aipc.tk3.biz/">
@@ -22,6 +22,8 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="favicon.png" type="image/png">
   <link rel="preload" href="/vendor/noto-sans-jp/noto-sans-jp-ui.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/vendor/shippori-mincho/shippori-mincho-splash.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/splash.webp" as="image" type="image/webp">
   <link rel="stylesheet" href="/vendor/noto-sans-jp/noto-sans-jp-ui.css">
   <link rel="stylesheet" href="styles.css">
   <script src="ui-tools.js" defer></script>
@@ -74,9 +76,12 @@
     <symbol id="icon-wider" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" /><line x1="21" x2="16.65" y1="21" y2="16.65" /><line x1="8" x2="14" y1="11" y2="11" /></symbol>
   </svg>
   <div id="splash" class="splash">
-    <p class="splash-name"><span>AI撮影</span><span>コーチ</span></p>
-    <p class="splash-promise"><span>写真も映像も、</span><span>サーバーに送られません</span></p>
-    <p class="splash-detail">撮影も編集も、この端末の中だけで行います。</p>
+    <div class="splash-photo"></div>
+    <div class="splash-text">
+      <p class="splash-name"><span>AI</span>撮影コーチ</p>
+      <p class="splash-promise"><span>写真も映像も、</span><span>サーバーに送られません</span></p>
+      <p class="splash-detail">撮影も編集も、この端末の中だけで行います。</p>
+    </div>
   </div>
   <header class="site-header app-header">
     <div class="shell header-content">

@@ -1,4 +1,4 @@
-"""Check that the bundled font covers the interface and never loads more for typed text."""
+"""Check that the bundled fonts cover the interface and never load more for typed text."""
 import re
 
 from playwright.sync_api import expect
@@ -7,6 +7,7 @@ from browser_support import PHONE, open_browser, parse_arguments, record_request
 
 
 FONT = "/vendor/noto-sans-jp/noto-sans-jp-ui"
+SPLASH_FONT = "/vendor/shippori-mincho/shippori-mincho-splash.woff2"
 
 
 def covered_characters(css):
@@ -16,12 +17,13 @@ def covered_characters(css):
     return covered
 
 
-def check_page(browser, origin, path):
+def check_page(browser, origin, path, fonts):
     page = browser.new_page(**PHONE)
     requests = record_requests(page)
     assert page.goto(origin + path, wait_until="networkidle").ok
-    assert [url for url in requests if ".woff" in url] == [origin + FONT + ".woff2"], requests
-    assert page.evaluate("[...document.fonts].map((font) => font.status)") == ["loaded"]
+    assert sorted(url for url in requests if ".woff" in url) == sorted(origin + font for font in fonts), requests
+    loaded = page.evaluate("[...document.fonts].filter((font) => font.status === 'loaded').length")
+    assert loaded == len(fonts), loaded
 
     covered = covered_characters(page.request.get(origin + FONT + ".css").text())
     sources = page.locator("script[src]").evaluate_all("scripts => scripts.map((script) => script.src)")
@@ -32,8 +34,31 @@ def check_page(browser, origin, path):
     return page, requests
 
 
+def check_splash_font(browser, origin):
+    """The splash font holds only the characters of its title and promise, so new wording needs a rebuild."""
+    page = browser.new_page(**PHONE)
+    assert page.goto(origin + "/", wait_until="networkidle").ok
+    # A missing character is drawn exactly like the fallback font.
+    missing = page.evaluate("""async () => {
+      const text = [...document.querySelectorAll(".splash-name, .splash-promise")].map((line) => line.textContent).join("");
+      await document.fonts.load("600 100px 'Splash Mincho'", text);
+      const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+      context.canvas.width = context.canvas.height = 120;
+      const draw = (character, font) => {
+        context.clearRect(0, 0, 120, 120);
+        context.font = `600 100px ${font}`;
+        context.fillText(character, 5, 100);
+        return context.canvas.toDataURL();
+      };
+      return [...new Set(text)].filter((character) =>
+        draw(character, '"Splash Mincho", sans-serif') === draw(character, "sans-serif"));
+    }""")
+    assert not missing, f"Run scripts/build_ui_font.py to add {''.join(missing)} to the splash font"
+    page.close()
+
+
 def check_ui_font(browser, origin):
-    page, requests = check_page(browser, origin, "/")
+    page, requests = check_page(browser, origin, "/", (FONT + ".woff2", SPLASH_FONT))
     before = len(requests)
     # Loading font pieces on demand would reveal which characters someone typed.
     page.evaluate("""() => {
@@ -48,11 +73,12 @@ def check_ui_font(browser, origin):
     assert len(requests) == before, requests[before:]
     page.close()
     for path in ("/guides/ja.html", "/guides/en.html"):
-        check_page(browser, origin, path)[0].close()
+        check_page(browser, origin, path, (FONT + ".woff2",))[0].close()
 
 
 if __name__ == "__main__":
     origin = parse_arguments(__doc__).url.rstrip("/")
     with open_browser() as browser:
         check_ui_font(browser, origin)
-    print("Passed: one bundled font covers the interface, and typed text loads nothing.")
+        check_splash_font(browser, origin)
+    print("Passed: the bundled fonts cover the interface, and typed text loads nothing.")

@@ -1,13 +1,15 @@
-"""Build the bundled UI font from the characters used in the app and guides.
+"""Build the bundled fonts: one for the app and guides, and one for the splash title and promise.
 
 Run this again after adding text with new characters; tests/check_ui_font.py reports what is missing.
 
     python3 -m pip install fonttools brotli
     curl -L -o NotoSansJP.ttf 'https://raw.githubusercontent.com/google/fonts/main/ofl/notosansjp/NotoSansJP%5Bwght%5D.ttf'
-    python3 scripts/build_ui_font.py NotoSansJP.ttf
+    curl -L -o ShipporiMincho.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/shipporimincho/ShipporiMincho-SemiBold.ttf
+    python3 scripts/build_ui_font.py NotoSansJP.ttf ShipporiMincho.ttf
 """
 import argparse
 from pathlib import Path
+import re
 
 from fontTools.subset import Options, Subsetter
 from fontTools.ttLib import TTFont
@@ -16,7 +18,8 @@ from fontTools.varLib.instancer import instantiateVariableFont
 
 SITE = Path(__file__).resolve().parents[1] / "prototype"
 OUTPUT = SITE / "vendor/noto-sans-jp"
-WEIGHTS = (400, 900)
+WEIGHTS = (400, 800)
+SPLASH_OUTPUT = SITE / "vendor/shippori-mincho/shippori-mincho-splash.woff2"
 
 
 def interface_characters():
@@ -38,15 +41,33 @@ def unicode_ranges(points):
     return ", ".join(f"U+{first:X}" if first == last else f"U+{first:X}-{last:X}" for first, last in ranges)
 
 
-def build(source):
-    font = TTFont(source)
-    points = interface_characters() & font.getBestCmap().keys()
+def splash_characters():
+    html = (SITE / "index.html").read_text(encoding="utf-8")
+    lines = re.findall(r'<p class="splash-(?:name|promise)">(.*?)</p>', html)
+    return {ord(character) for character in re.sub(r"<[^>]+>", "", "".join(lines))}
+
+
+def subset(font, points):
     options = Options()
     options.flavor = "woff2"
     options.hinting = False
     subsetter = Subsetter(options)
     subsetter.populate(unicodes=points)
     subsetter.subset(font)
+    font.flavor = "woff2"
+
+
+def build_splash(source):
+    font = TTFont(source)
+    subset(font, splash_characters())
+    SPLASH_OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    font.save(SPLASH_OUTPUT)
+
+
+def build(source):
+    font = TTFont(source)
+    points = interface_characters() & font.getBestCmap().keys()
+    subset(font, points)
     font = instantiateVariableFont(font, {"wght": WEIGHTS})
     font.flavor = "woff2"
     OUTPUT.mkdir(parents=True, exist_ok=True)
@@ -65,4 +86,7 @@ def build(source):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("source", type=Path, help="the Noto Sans JP variable TTF")
-    build(parser.parse_args().source)
+    parser.add_argument("splash_source", type=Path, help="the Shippori Mincho SemiBold TTF")
+    args = parser.parse_args()
+    build(args.source)
+    build_splash(args.splash_source)

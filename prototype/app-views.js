@@ -4,11 +4,11 @@
 const splash = document.querySelector("#splash");
 function closeSplash() {
   splash.remove();
-  // The browser's bars match the black splash until it closes.
+  // The browser's bars match the splash until it closes.
   document.querySelector('meta[name="theme-color"]').content = "#f6f7f6";
 }
 splash.addEventListener("animationend", ({ target }) => {
-  // The text inside has its own entrance animations.
+  // The photo and text inside have their own animations.
   if (target === splash) closeSplash();
 });
 splash.addEventListener("click", closeSplash);
