@@ -191,7 +191,7 @@ const carouselDesign = (() => {
   });
   collageButton.addEventListener("click", () => prepareCarousel(true));
   collageSave.addEventListener("click", () => {
-    if (collageFile) downloadFile(collageFile);
+    if (collageFile) saveImage(collageFile);
   });
 
   return { refresh, drawSlide, apply, clearCollage, collageContext, drawCollageTile, finishCollage, collagePreview };

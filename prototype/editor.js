@@ -644,10 +644,10 @@ position.addEventListener("input", changeLayout);
 storyTitle.addEventListener("input", changeLayout);
 bundle.addEventListener("click", () => prepareCarousel());
 
-function saveOutput() {
-  if (!prepared) return;
-  downloadFile(prepared);
-  showStatus("JPEGの保存を開始しました。");
+async function saveOutput() {
+  const file = prepared;
+  if (!file || !await saveImage(file)) return;
+  if (file === prepared) showStatus("JPEGの保存を開始しました。");
 }
 
 async function shareOutput() {

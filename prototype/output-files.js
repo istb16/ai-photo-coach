@@ -40,14 +40,26 @@ function canShareFile(file) {
   return Boolean(navigator.share && navigator.canShare?.({ files: [file] }));
 }
 
-// Resolve to false only when sharing failed. Closing the share sheet is not a failure.
+// Resolve to false only when sharing failed. Closing the share sheet, or tapping again while it is open, is not a failure.
 async function shareFile(file) {
   try {
     await navigator.share({ files: [file] });
     return true;
   } catch (error) {
-    return error.name === "AbortError";
+    return error.name === "AbortError" || error.name === "InvalidStateError";
   }
+}
+
+// iPhone and iPad downloads go to the Files app. Only the share sheet can add an image to Photos.
+// iPadOS reports itself as a Mac, so touch support tells them apart.
+const savesFromShareSheet = /iPhone|iPad|iPod/.test(navigator.userAgent)
+  || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+// Resolve to true when a download started, and to false when the share sheet handled the image.
+async function saveImage(file) {
+  if (savesFromShareSheet && canShareFile(file) && await shareFile(file)) return false;
+  downloadFile(file);
+  return true;
 }
 
 window.addEventListener("pagehide", (event) => {
