@@ -35,6 +35,10 @@ const activeTools = document.querySelector("#camera-active-tools");
 const cameraTools = document.querySelector("#camera-tools");
 const zoomTool = document.querySelector("#zoom-tool");
 const timerTool = document.querySelector("#timer-tool");
+const exposureTool = document.querySelector("#exposure-tool");
+const exposure = document.querySelector("#exposure");
+const exposureValue = document.querySelector("#exposure-value");
+const resetExposure = document.querySelector("#reset-exposure");
 const countdown = document.querySelector("#camera-countdown");
 const cameraOptions = cameraSettings.options;
 const controlsToggle = document.querySelector("#camera-controls-toggle");
@@ -391,8 +395,10 @@ function checkFrame() {
     }
     const framing = objectPoint && genre === "object" ? "marked" : genreFramingCue(subject, genre, intent, preset);
     const needsMovement = !["uncertain", "framed", "guide", "marked"].includes(framing);
-    const cue = lightMission || (lighting !== "ready" && !needsMovement) ? lighting
+    const observed = lightMission || (lighting !== "ready" && !needsMovement) ? lighting
       : !preset && !cameraOptions.detection ? "ready" : framing;
+    // Overall brightness is now the person's choice, so the camera's own level no longer describes the photo.
+    const cue = exposure.valueAsNumber && ["dark", "bright"].includes(observed) ? "ready" : observed;
     const nearby = subject?.kind === lastSubject?.kind && nearbySubject(subject, lastSubject);
     if (cue !== lastCue || !nearby) {
       lastCue = cue;
@@ -468,11 +474,44 @@ function timerSeconds() {
   return timerTool.hidden ? 0 : Number(timerTool.querySelector(":checked").value);
 }
 
+function exposureLabel() {
+  const level = exposure.valueAsNumber;
+  return level ? `${level > 0 ? "+" : "−"}${Math.abs(level).toFixed(1)}` : "0";
+}
+
+// Safari cannot change the camera's exposure. Scale display values instead: one step is about one stop.
+function exposureFactor() {
+  return 2 ** (exposure.valueAsNumber / 2.2);
+}
+
+function syncExposure() {
+  const changed = exposure.valueAsNumber !== 0;
+  exposureValue.value = exposureLabel();
+  exposure.setAttribute("aria-valuetext", exposureLabel());
+  resetExposure.disabled = !changed;
+  video.style.filter = changed ? `brightness(${exposureFactor()})` : "";
+  syncActiveTools();
+}
+
+// Match the preview's CSS brightness() without the canvas filter, which Safari lacks.
+function applyExposure(drawing, { width, height }) {
+  const factor = exposureFactor();
+  if (factor === 1) return;
+  // Color dodge divides by the inverse of the fill, and a black veil multiplies by what it leaves.
+  const level = Math.round(255 * (1 - 1 / factor));
+  drawing.save();
+  drawing.globalCompositeOperation = factor > 1 ? "color-dodge" : "source-over";
+  drawing.fillStyle = factor > 1 ? `rgb(${level}, ${level}, ${level})` : `rgba(0, 0, 0, ${1 - factor})`;
+  drawing.fillRect(0, 0, width, height);
+  drawing.restore();
+}
+
 // Tools hide with the other controls, so name the ones that still affect the next photo.
 function syncActiveTools() {
   const seconds = timerSeconds();
   const active = [
     !zoomTool.hidden && zoomLevel !== 1 && `${zoomLevel}×`,
+    exposure.valueAsNumber !== 0 && t("明るさ {level}", { level: exposureLabel() }),
     seconds > 0 && t("{seconds}秒", { seconds }),
   ].filter(Boolean);
   activeTools.textContent = active.join(" · ");
@@ -483,7 +522,9 @@ function syncTools() {
   syncZoomTool();
   if (!cameraOptions.timer) timerTool.querySelector('[value="0"]').checked = true;
   timerTool.hidden = !cameraOptions.timer || !cameraStream;
-  syncActiveTools();
+  if (!cameraOptions.exposure) exposure.value = "0";
+  exposureTool.hidden = !cameraOptions.exposure || !cameraStream;
+  syncExposure();
 }
 
 function applyCameraOptions() {
@@ -645,6 +686,7 @@ async function takePhoto() {
   try {
     const drawing = capture.getContext("2d", { alpha: false });
     drawing.drawImage(video, ...crop, 0, 0, capture.width, capture.height);
+    applyExposure(drawing, capture);
     blob = await encodeJPEG(capture, mode === "original" ? 0.97 : 0.94);
     if (session === cameraSession && take) take.preview = await captureThumbnail(capture);
   } catch {
@@ -718,6 +760,16 @@ zoomTool.addEventListener("change", ({ target }) => applyZoom(Number(target.valu
 timerTool.addEventListener("change", () => {
   cancelCountdown();
   syncActiveTools();
+});
+exposure.addEventListener("input", () => {
+  syncExposure();
+  // A long drag has no click until it ends, so keep the slider in place meanwhile.
+  showCameraControls();
+});
+resetExposure.addEventListener("click", () => {
+  exposure.value = "0";
+  exposure.focus({ preventScroll: true });
+  syncExposure();
 });
 shutter.addEventListener("click", pressShutter);
 subjectMode.addEventListener("change", ({ target, isTrusted }) => {

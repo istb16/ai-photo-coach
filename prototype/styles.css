@@ -412,8 +412,22 @@ body:has(.shot-review[open]) { overflow: hidden; }
 .camera-active-tools { display: none; }
 .guidance-off .camera-advice[data-guidance] { visibility: hidden; }
 .camera-tools { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-block: 8px 12px; }
-.camera-live .camera-tools { justify-content: center; gap: 8px; margin: 0; }
+.camera-live .camera-tools { justify-content: center; width: 100%; gap: 8px; margin: 0; }
 .camera-tools fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.exposure-tool:not([hidden]) { display: flex; flex: 1 0 100%; align-items: center; gap: 8px; }
+.exposure-tool input { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: var(--accent); touch-action: none; }
+.exposure-tool output { min-width: 2.4em; text-align: end; font-size: var(--text-note); font-variant-numeric: tabular-nums; }
+.exposure-tool button { min-height: 44px; padding-inline: 12px; font-size: var(--text-note); }
+.camera-live .exposure-tool {
+  flex: none;
+  width: min(100%, 360px);
+  padding-inline: 14px 4px;
+  border-radius: var(--radius-round);
+  background: var(--camera-glass);
+  pointer-events: auto;
+}
+.camera-live .exposure-tool input { accent-color: white; }
+.camera-live .exposure-tool button { border: 0; color: white; background: none; }
 .camera-countdown {
   position: absolute;
   inset: 0;

@@ -387,6 +387,7 @@
         <fieldset>
           <legend>追加する道具</legend>
           <label><span>ズーム<small>対応するカメラで倍率を選べます</small></span><input type="checkbox" role="switch" name="zoom"></label>
+          <label><span>明るさ調整<small>見えている明るさのまま撮れます</small></span><input type="checkbox" role="switch" name="exposure"></label>
           <label><span>セルフタイマー<small>3秒・10秒から選べます</small></span><input type="checkbox" role="switch" name="timer"></label>
         </fieldset>
         <button type="reset" class="secondary">最初の状態に戻す</button>
@@ -445,6 +446,12 @@
             <button type="button" id="clear-object-marker" class="secondary" hidden>目印を解除</button>
             <p id="detection-status" class="camera-note" role="status" hidden></p>
             <div id="camera-tools" class="camera-tools">
+              <div id="exposure-tool" class="exposure-tool" role="group" aria-label="明るさ調整" hidden>
+                <svg class="icon" aria-hidden="true"><use href="#icon-sun"/></svg>
+                <input type="range" id="exposure" min="-2" max="2" step="0.1" value="0" aria-label="明るさ">
+                <output id="exposure-value" for="exposure">0</output>
+                <button type="button" id="reset-exposure" class="secondary" aria-label="明るさを元に戻す" disabled>戻す</button>
+              </div>
               <fieldset id="zoom-tool" hidden>
                 <legend>ズーム</legend>
                 <div class="options"></div>
