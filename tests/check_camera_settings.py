@@ -1,4 +1,5 @@
 """Check the optional camera tools, their saved state and the choices kept for the next visit."""
+from PIL import Image
 from playwright.sync_api import expect
 
 from browser_support import (
@@ -130,6 +131,81 @@ def check_zoom(page):
     set_camera_option(page, "ズーム", True)
 
 
+def check_exposure(page):
+    """The saved photo has the brightness of the preview."""
+    tool = page.locator("#exposure-tool")
+    slider = page.get_by_role("slider", name="明るさ", exact=True)
+    active = page.locator("#camera-active-tools")
+    shot = page.get_by_role("dialog", name="撮った写真")
+    expect(tool).to_be_hidden()
+    set_camera_option(page, "明るさ調整", True)
+    show_controls(page)
+    expect(tool).to_be_visible()
+    assert page.evaluate("getComputedStyle(video).filter") == "none"
+
+    for value, label in (("1", "+1.0"), ("2", "+2.0"), ("-1.5", "−1.5")):
+        show_controls(page)
+        slider.fill(value)
+        expect(page.locator("#exposure-value")).to_have_text(label)
+        page.evaluate("hideCameraControls()")
+        expect(active).to_contain_text(f"明るさ {label}")
+        factor = page.evaluate("Number(getComputedStyle(video).filter.match(/brightness\\((.+)\\)/)[1])")
+        assert (factor > 1) == (float(value) > 0), factor
+        page.get_by_role("button", name="撮影する").click()
+        expect(shot).to_be_visible()
+        with Image.open(save_shot(page)) as photo:
+            saved = photo.convert("RGB").getpixel((photo.width // 2, photo.height // 2))
+        # The fake camera shows #b2c1b5.
+        expected = [min(255, channel * factor) for channel in (0xB2, 0xC1, 0xB5)]
+        assert all(abs(a - b) <= 4 for a, b in zip(saved, expected)), (value, saved, expected)
+        page.get_by_role("button", name="撮った写真の確認に戻る").click()
+        page.get_by_role("button", name="撮り直す").click()
+        expect(page.locator("#shutter")).to_be_enabled()
+        # A retake keeps the brightness.
+        expect(slider).to_have_value(value)
+
+    show_controls(page)
+    page.get_by_role("button", name="明るさを元に戻す").tap()
+    expect(slider).to_have_value("0")
+    assert page.evaluate("getComputedStyle(video).filter") == "none"
+    slider.fill("1")
+    set_camera_option(page, "明るさ調整", False)
+    expect(tool).to_be_hidden()
+    assert page.evaluate("getComputedStyle(video).filter") == "none"
+    assert page.evaluate("exposureFactor()") == 1
+
+
+def check_exposure_drawing(url, browser_name):
+    """Every tone is scaled like the preview, also in Safari's engine."""
+    with open_browser(browser_name) as browser:
+        page = browser.new_page()
+        assert page.goto(url).ok
+        difference = page.evaluate("""() => {
+            const canvas = document.createElement("canvas");
+            canvas.width = 256;
+            canvas.height = 1;
+            const drawing = canvas.getContext("2d", {alpha: false});
+            let largest = 0;
+            for (const value of [-2, -1, -0.1, 0, 0.1, 1, 2]) {
+                exposure.value = String(value);
+                for (let x = 0; x < 256; x += 1) {
+                    drawing.fillStyle = `rgb(${x}, ${255 - x}, 128)`;
+                    drawing.fillRect(x, 0, 1, 1);
+                }
+                applyExposure(drawing, canvas);
+                const pixels = drawing.getImageData(0, 0, 256, 1).data;
+                for (let x = 0; x < 256; x += 1) {
+                    [x, 255 - x, 128].forEach((tone, channel) => {
+                        const expected = Math.min(255, tone * exposureFactor());
+                        largest = Math.max(largest, Math.abs(pixels[x * 4 + channel] - expected));
+                    });
+                }
+            }
+            return largest;
+        }""")
+        assert difference <= 2, (browser_name, difference)
+
+
 def check_timer(page):
     timer = page.locator("#timer-tool")
     countdown = page.locator("#camera-countdown")
@@ -229,10 +305,13 @@ def main():
         errors = record_errors(page)
         check_guidance_options(page)
         check_zoom(page)
+        check_exposure(page)
         check_timer(page)
         assert not errors, errors
         check_saved_choices(context, page, args.url)
-    print("Passed: guidance options, zoom, self timer and choices kept for the next visit.")
+    for browser_name in ("chromium", "webkit"):
+        check_exposure_drawing(args.url, browser_name)
+    print("Passed: guidance options, zoom, brightness, self timer and choices kept for the next visit.")
 
 
 if __name__ == "__main__":
