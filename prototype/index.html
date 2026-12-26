@@ -32,7 +32,7 @@
   <script src="photo-adjustments.js" defer></script>
   <script src="comparison-card.js" defer></script>
   <script src="carousel-design.js" defer></script>
-  <script src="mission-review.js" defer></script>
+  <script src="shot-review.js" defer></script>
   <script src="editor.js" defer></script>
   <script src="composition.js" defer></script>
   <script src="subject-detector.js" defer></script>
@@ -117,19 +117,7 @@
       <div id="editor-heading" class="page-heading" hidden>
         <h1 id="editor-title" tabindex="-1">Instagram投稿用に写真を整える</h1>
         <p id="editor-description">縦長の枠に残したいものを確認し、投稿用のJPEGを保存できます。</p>
-        <p id="mission-review" class="mission-note" role="status" hidden></p>
-        <button type="button" id="mission-retake" class="secondary" aria-controls="camera-view" hidden>同じお題で撮り直す</button>
-        <section id="mission-comparison" class="mission-comparison" aria-label="撮影ミッションの比較" hidden>
-          <figure><img id="mission-first" alt="編集前の最初の写真"><figcaption>最初の写真</figcaption></figure>
-          <figure><img id="mission-latest" alt="編集前の撮り直した写真"><figcaption>撮り直した写真</figcaption></figure>
-        </section>
-        <fieldset id="mission-choice" class="mission-choice" hidden>
-          <legend>編集・保存する写真</legend>
-          <div class="options">
-            <label><input type="radio" name="mission-choice" value="first"><span>最初の写真</span></label>
-            <label><input type="radio" name="mission-choice" value="latest"><span>撮り直した写真</span></label>
-          </div>
-        </fieldset>
+        <button type="button" id="shot-back" class="secondary" aria-haspopup="dialog" hidden>撮った写真の確認に戻る</button>
       </div>
 
       <div id="editor-workspace" class="workspace" hidden>
@@ -295,6 +283,37 @@
       </div>
     </section>
 
+    <dialog id="shot-review" class="shot-review" aria-labelledby="shot-title">
+      <header class="shot-bar">
+        <h2 id="shot-title" tabindex="-1">撮った写真</h2>
+        <button type="button" id="shot-save" disabled>保存</button>
+      </header>
+      <div class="shot-stage">
+        <canvas id="shot-picture" role="img" aria-label="撮った写真の仕上がり" hidden></canvas>
+      </div>
+      <div class="shot-panel">
+        <p class="shot-note">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M8.5 15a6 6 0 1 1 7 0v0H8.5z"/></svg>
+          <span id="shot-note"></span>
+        </p>
+        <fieldset id="shot-choice" class="shot-choice" hidden>
+          <legend>使う写真を選ぶ</legend>
+          <div id="shot-list" class="shot-list"></div>
+        </fieldset>
+        <p id="shot-status" class="shot-status" role="status"></p>
+        <div class="shot-actions">
+          <button type="button" id="shot-retake" class="secondary">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v5h5"/></svg>撮り直す
+          </button>
+          <button type="button" id="shot-adjust" class="secondary">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5v5M8 14.5v5"/></svg>調整する
+          </button>
+          <button type="button" id="shot-share" class="secondary" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M6 11H5v10h14V11h-1"/></svg>共有
+          </button>
+        </div>
+      </div>
+    </dialog>
     <section id="camera-view" aria-labelledby="camera-title" hidden>
       <div class="page-heading camera-heading">
         <h1 id="camera-title" tabindex="-1">撮影ガイド</h1>
@@ -306,7 +325,7 @@
             <input type="checkbox" id="detection-enabled" aria-describedby="detection-download" checked>
             自動検出
           </label>
-          <button type="button" id="mission-cancel" class="secondary" hidden>撮り直しをやめる</button>
+          <button type="button" id="retake-cancel" class="secondary" hidden>撮り直しをやめる</button>
         </div>
         <p id="detection-download" class="camera-note">人物・一部の料理・スマホを検出します。初回に配信元から約14 MBを取得し、映像は端末内で処理します。</p>
       </div>

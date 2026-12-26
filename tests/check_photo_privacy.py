@@ -8,14 +8,14 @@ from playwright.sync_api import expect
 
 from browser_support import (
     FIXTURES, GPS_PHOTO, PHONE, check_jpeg, download, load_photo, open_browser, parse_arguments, record_errors,
-    select_format,
+    save_shot, select_format,
 )
 
 
 PAGE_ASSETS = {
     "/", "/index.html", "/favicon.png", "/styles.css", "/guide-still-life.webp", "/production-host.js",
     "/ui-tools.js", "/image-tools.js", "/output-files.js", "/export-zip.js", "/photo-reader.js", "/app-views.js",
-    "/photo-coach.js", "/photo-adjustments.js", "/comparison-card.js", "/carousel-design.js", "/mission-review.js",
+    "/photo-coach.js", "/photo-adjustments.js", "/comparison-card.js", "/carousel-design.js", "/shot-review.js",
     "/editor.js", "/composition.js", "/subject-detector.js", "/camera.js",
     "/photo-practice.js", "/receipt-design.js", "/memory-receipt.js",
 }
@@ -119,7 +119,7 @@ def check_privacy(browser, url):
     page.evaluate('() => window.dispatchEvent(new Event("test-offline"))')
     expect(frames).to_have_attribute("data-offline-detection-completed", "yes")
     page.get_by_role("button", name="撮影する").click()
-    check_jpeg(download(page, "JPEGを保存"), (1080, 1920))
+    check_jpeg(save_shot(page), (1080, 1920))
     assert len(requests) == loaded_requests, [r.url for r in requests[loaded_requests:]]
 
     origin = urlsplit(url).netloc

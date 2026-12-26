@@ -16,6 +16,7 @@ def start_camera(page):
 
 def capture_and_edit(page):
     page.get_by_role("button", name="撮影する").click()
+    page.get_by_role("button", name="調整する").click()
     expect(page.locator("#editor-view")).to_be_visible()
     expect(page.get_by_role("button", name="JPEGを保存")).to_be_enabled()
 
