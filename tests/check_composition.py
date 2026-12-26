@@ -5,7 +5,8 @@ from PIL import Image
 from playwright.sync_api import expect
 
 from browser_support import (
-    FIXTURES, PHONE, check_jpeg, download, load_photo, open_browser, parse_arguments, save_shot, select_format,
+    FIXTURES, PHONE, check_jpeg, choose_composition, download, load_photo, open_browser, open_camera, open_tool,
+    parse_arguments, save_shot, select_format,
 )
 
 
@@ -16,7 +17,7 @@ def keep_controls(page):
 
 def check_controls_hide(page):
     select_format(page, "feed")
-    page.get_by_role("button", name="カメラで撮る").click()
+    open_camera(page)
     page.get_by_role("button", name="カメラを開始").click()
     subjects = page.locator("#subject-mode")
     toggle = page.locator("#camera-controls-toggle")
@@ -24,7 +25,6 @@ def check_controls_hide(page):
     shutter = page.get_by_role("button", name="撮影する")
     marker = page.locator("#object-marker")
     picker = page.locator("#object-picker")
-    choice = page.get_by_label("構図", exact=True)
 
     def expect_hidden():
         expect(subjects).to_be_hidden(timeout=6000)
@@ -52,18 +52,14 @@ def check_controls_hide(page):
     expect(marker).to_be_visible()
     expect(subjects).to_be_visible()
 
-    # An open native picker keeps the settings until a choice is made.
-    choice.dispatch_event("pointerdown")
-    page.wait_for_timeout(4600)
-    expect(subjects).to_be_visible()
-    choice.select_option("right")
+    choose_composition(page, "右寄せ")
     expect_hidden()
 
     # Keyboard users keep the settings while focus is inside them.
     toggle.press("Enter")
     expect(subjects).to_be_visible()
-    subjects.locator("input:checked").focus()
-    expect(subjects.locator("input:checked")).to_be_focused()
+    subjects.locator("[name=subject]:checked").focus()
+    expect(subjects.locator("[name=subject]:checked")).to_be_focused()
     page.keyboard.press("ArrowLeft")
     page.wait_for_timeout(4600)
     expect(subjects).to_be_visible()
@@ -72,7 +68,7 @@ def check_controls_hide(page):
 
     toggle.tap()
     subjects.get_by_text("モノ撮り", exact=True).tap()
-    choice.select_option("center")
+    choose_composition(page, "中央")
     subjects.get_by_text("料理", exact=True).tap()
     page.get_by_role("button", name="カメラを停止").click()
     page.wait_for_timeout(4600)
@@ -92,7 +88,7 @@ def check_live_advice(page):
     right = {"left": 0.63, "top": 0.32, "width": 0.25, "height": 0.36, "kind": "person", "confidence": 0.95}
     left = {**right, "left": 0.12}
     candidates(right)
-    page.get_by_role("button", name="カメラで撮る").click()
+    open_camera(page)
     page.get_by_role("button", name="カメラを開始").click()
     expect(advice).to_contain_text("カメラを少し右に")
     expect(overlay).to_have_attribute("data-label", "人物")
@@ -102,7 +98,8 @@ def check_live_advice(page):
     expect(shutter).to_be_enabled()
     expect(page.locator("#camera-view")).to_have_attribute("aria-modal", "true")
     full = page.locator(".camera-frame").bounding_box()
-    assert full["width"] >= 389 and full["height"] >= 843, full
+    controls = page.locator(".camera-controls").bounding_box()
+    assert full["width"] >= 389 and full["y"] + full["height"] <= controls["y"], (full, controls)
 
     # Moving the camera right brings the subject left toward the center, and vice versa.
     centered = {**right, "left": 0.375}
@@ -116,7 +113,7 @@ def check_live_advice(page):
     expect(advice).to_contain_text("もう少し近づいて")
 
     candidates(left, {**right, "kind": "food"})
-    expect(advice).to_contain_text("主役の候補を絞れません")
+    expect(advice).to_contain_text("グリッドを目安に")
     expect(overlay).to_be_hidden()
     expect(shutter).to_be_enabled()
     keep_controls(page)
@@ -125,7 +122,7 @@ def check_live_advice(page):
     expect(overlay).to_have_attribute("data-label", "料理")
 
     page.evaluate("window.darkFrame = true")
-    expect(advice).to_contain_text("画面が暗めです")
+    expect(advice).to_contain_text("光のある方へ")
     expect(overlay).to_be_hidden()
     shutter.click()
     expect(page.locator("#shot-note")).to_contain_text("暗めに写っています")
@@ -144,9 +141,9 @@ def check_deliberate_crop(page):
             {left: 0, top: 0.2, width: 0.3, height: 0.6, kind: "dish", confidence: 0.9},
         ];
     }""")
-    page.get_by_role("button", name="カメラで撮る").click()
+    open_camera(page)
     page.get_by_role("button", name="カメラを開始").click()
-    expect(page.locator("#camera-advice")).to_contain_text("被写体が枠の端")
+    expect(page.locator("#camera-advice")).to_contain_text("枠の端にあります")
     expect(page.locator("#editor-view")).to_be_hidden()
     page.get_by_role("button", name="撮影する").click()
     jpeg = save_shot(page)
@@ -172,13 +169,13 @@ def check_crop_advice(page):
     with ZipFile(FIXTURES) as images:
         load_photo(page, images, "01-crop-movable.jpg")
         expect(page.get_by_role("button", name="JPEGを保存")).to_be_enabled()
-        page.locator("#photo-coach summary").click()
+        open_tool(page, "比べる")
         mark.click()
         select_corners((0.36, 0.23), (0.855, 0.8))
         expect(advice).to_contain_text("枠をずらすと")
         page.get_by_role("button", name="収まる位置へ枠を移す").click()
         expect(advice).to_have_text("指定した範囲はこの投稿枠に入っています。")
-        expect(page.get_by_role("slider")).not_to_have_value("50")
+        expect(page.locator("#position")).not_to_have_value("50")
         clear.click()
         expect(clear).to_be_hidden()
 
@@ -198,13 +195,14 @@ def check_crop_advice(page):
         expect(advice).to_contain_text("余白を足せます")
         page.get_by_role("button", name="余白を足して全体を残す").click()
         expect(advice).to_have_text("指定した範囲はこの投稿枠に入っています。")
+        open_tool(page, "位置")
         expect(page.get_by_role("slider")).to_be_hidden()
 
 
 def check_story_capture(page):
     select_format(page, "story")
     page.evaluate("window.darkFrame = false")
-    page.get_by_role("button", name="カメラで撮る").click()
+    open_camera(page)
     page.get_by_role("button", name="カメラを開始").click()
     expect(page.locator("#camera-grid")).to_be_visible()
     expect(page.locator("#subject-frame")).to_be_visible()
@@ -226,7 +224,6 @@ def check_genre_advice(page):
     advice = page.locator("#camera-advice")
     guides = page.locator("#composition-target")
     shutter = page.get_by_role("button", name="撮影する")
-    choice = page.get_by_label("構図", exact=True)
     overlay = page.locator("#subject-frame")
 
     def candidates(*subjects):
@@ -237,21 +234,21 @@ def check_genre_advice(page):
     phone = {"left": 0.61, "top": 0.25, "width": 0.18, "height": 0.45, "kind": "phone", "confidence": 0.88}
     candidates(person, phone)
     select_format(page, "story")
-    page.get_by_role("button", name="カメラで撮る").click()
+    open_camera(page)
     page.get_by_role("button", name="カメラを開始").click()
     keep_controls(page)
     page.locator("#subject-mode").get_by_text("人物", exact=True).click()
     expect(guides).to_have_attribute("data-guide", "full")
-    expect(advice).to_contain_text("枠の上下端")
+    expect(advice).to_contain_text("頭上と足元が入る")
     candidates({**person, "top": 0.1, "height": 0.89})
-    expect(advice).to_contain_text("少し引いて")
+    expect(advice).to_contain_text("引きましょう")
     candidates({**person, "top": 0.14, "height": 0.65})
-    expect(advice).to_contain_text("頭を中央の列")
+    expect(advice).to_contain_text("頭上と足元に余白")
     keep_controls(page)
-    choice.select_option("upper")
-    expect(advice).to_contain_text("目元を上の三分割線")
+    choose_composition(page, "上半身")
+    expect(advice).to_contain_text("目元を上の線")
     keep_controls(page)
-    choice.select_option("gaze")
+    choose_composition(page, "視線の先に余白")
     expect(advice).to_contain_text("視線の先に余白")
     expect(shutter).to_be_enabled()
 
@@ -259,10 +256,10 @@ def check_genre_advice(page):
     candidates(plate, food)
     keep_controls(page)
     page.locator("#subject-mode").get_by_text("料理", exact=True).click()
-    expect(advice).to_contain_text("被写体が枠の端")
+    expect(advice).to_contain_text("枠の端にあります")
     expect(overlay).to_have_attribute("data-label", "食器")
     keep_controls(page)
-    choice.select_option("detail")
+    choose_composition(page, "高さ・断面")
     expect(advice).to_contain_text("もう少し近づいて")
     expect(overlay).to_have_attribute("data-label", "料理")
 
@@ -272,7 +269,7 @@ def check_genre_advice(page):
     expect(advice).to_contain_text("カメラを少し右に")
     expect(overlay).to_have_attribute("data-label", "スマホ")
     keep_controls(page)
-    choice.select_option("right")
+    choose_composition(page, "右寄せ")
     expect(advice).to_contain_text("左に余白")
     candidates(phone, {**phone, "left": 0.21})
     expect(overlay).to_be_hidden()
@@ -284,7 +281,7 @@ def check_genre_advice(page):
     marker = page.locator("#object-marker")
     picker.tap(position={"x": 100, "y": 140})
     expect(marker).to_be_visible()
-    expect(advice).to_contain_text("目印は画面上に固定")
+    expect(advice).to_contain_text("目印を見ながら")
     keep_controls(page)
     page.get_by_role("button", name="目印を解除").click()
     expect(marker).to_be_hidden()
@@ -302,7 +299,7 @@ def check_genre_advice(page):
     # manual marker both use the region that will be captured in each format.
     for mode, ratio in [("story", 9 / 16), ("feed", 3 / 4), ("original", 4 / 3)]:
         select_format(page, mode)
-        page.get_by_role("button", name="カメラで撮る").click()
+        open_camera(page)
         page.get_by_role("button", name="カメラを開始").click()
         expect(shutter).to_be_enabled()
         _, _, width, height = page.evaluate("frameCrop()")
@@ -318,7 +315,7 @@ def check_genre_advice(page):
 
 def check_plush_guides(page):
     select_format(page, "story")
-    page.get_by_role("button", name="カメラで撮る").click()
+    open_camera(page)
     detection = page.get_by_role("checkbox", name="自動検出", exact=True)
     detection.check()
     page.evaluate("""() => {
@@ -334,7 +331,6 @@ def check_plush_guides(page):
     expect(detection).to_be_hidden()
     page.get_by_role("button", name="カメラを開始").click()
     advice = page.locator("#camera-advice")
-    choice = page.get_by_label("構図", exact=True)
     target = page.locator("#composition-target")
     overlay = page.locator("#subject-frame")
     expect(advice).to_contain_text("ぬいの目の高さ")
@@ -343,14 +339,14 @@ def check_plush_guides(page):
     expect(overlay).to_be_hidden()
 
     keep_controls(page)
-    choice.select_option(label="場所も見せる")
-    expect(advice).to_contain_text("看板や景色")
+    choose_composition(page, "場所も見せる")
+    expect(advice).to_contain_text("景色も入れ")
     assert target.evaluate("(element) => parseFloat(element.style.getPropertyValue('--target-y'))") > 66
     assert not target.evaluate("(element) => element.classList.contains('target-x')")
     picker = page.get_by_role("button", name="ぬいの目印を置く")
     picker.tap(position={"x": 100, "y": 140})
     expect(page.locator("#object-marker")).to_be_visible()
-    expect(advice).to_contain_text("看板や景色")
+    expect(advice).to_contain_text("景色も入れ")
 
     keep_controls(page)
     page.locator("#subject-mode").get_by_text("自動", exact=True).click()
@@ -360,7 +356,7 @@ def check_plush_guides(page):
     plush.click()
     expect(overlay).to_be_hidden()
     expect(page.locator("#object-marker")).to_be_hidden()
-    expect(choice).to_have_value("place")
+    expect(page.locator("#composition-intents :checked")).to_have_value("place")
     expect(page.locator("#editor-view")).to_be_hidden()
     page.get_by_role("button", name="撮影する").click()
     jpeg = save_shot(page)
@@ -415,7 +411,7 @@ def check_landscape_capture(browser, url, mobile=True):
         };
     """)
     assert page.goto(url).ok
-    page.get_by_role("button", name="カメラで撮る").click()
+    open_camera(page)
     select_format(page, "original")
     keep_controls(page)
     page.locator("#subject-mode").get_by_text("風景", exact=True).click()
@@ -425,7 +421,7 @@ def check_landscape_capture(browser, url, mobile=True):
     page.get_by_role("button", name="カメラを開始").click()
     expect(page.locator("#camera-capture-size")).to_have_text("2560 × 1440 px")
     if not mobile:
-        page.get_by_role("button", name="カメラで撮る").click()
+        open_camera(page)
         box = page.locator(".camera-frame").bounding_box()
         assert abs(box["width"] / box["height"] - 16 / 9) < 0.01, box
     boundary = page.locator("#landscape-line")
@@ -433,10 +429,10 @@ def check_landscape_capture(browser, url, mobile=True):
     assert not worker_requests
     expect(page.locator("#camera-advice")).to_contain_text("空を広く")
     keep_controls(page)
-    page.get_by_label("構図", exact=True).select_option("ground")
+    choose_composition(page, "地上を広く")
     expect(page.locator("#camera-advice")).to_contain_text("地上を広く")
     keep_controls(page)
-    page.get_by_label("構図", exact=True).select_option("reflection")
+    choose_composition(page, "水面の反射")
     expect(page.locator("#camera-advice")).to_contain_text("水面の境目")
     for scene in ("slope", "ridge"):
         page.evaluate("(scene) => { window.scene = scene; }", scene)

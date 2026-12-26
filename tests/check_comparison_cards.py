@@ -4,7 +4,7 @@ from io import BytesIO
 from PIL import Image
 from playwright.sync_api import expect
 
-from browser_support import PHONE, check_jpeg, download, open_browser, parse_arguments, select_format
+from browser_support import PHONE, check_jpeg, download, open_browser, open_tool, parse_arguments, select_format
 
 
 def solid_photo(color, name):
@@ -23,7 +23,7 @@ def check_cards(page):
     share_card = page.get_by_role("button", name="カードを共有")
 
     file_input.set_input_files(first)
-    page.locator("#photo-coach summary").click()
+    open_tool(page, "比べる")
     page.get_by_role("button", name="最初の一枚にする").click()
     file_input.set_input_files(second)
     page.locator("#comparison-card summary").click()
@@ -45,17 +45,21 @@ def check_cards(page):
     assert page.evaluate("window.sharedCards") == [{"name": "ai-photo-coach-post-card.jpg", "type": "image/jpeg"}]
 
     select_format(page, "story")
+    open_tool(page, "比べる")
     expect(card_kind).to_have_value("edit")
     expect(card_kind.locator('option[value="retake"]')).to_be_disabled()
     expect(card_note).to_have_value("")
-    page.locator("#photo-adjustments summary").click()
+    open_tool(page, "明るさ")
     page.locator("#brightness").press("End")
+    open_tool(page, "比べる")
     story = download(page, "カードを保存")
     check_jpeg(story, (1080, 1920))
     with Image.open(story) as card:
         left, right = card.getpixel((240, 850)), card.getpixel((790, 850))
         assert right[0] >= left[0] + 45 and right[2] >= left[2] + 15, (left, right)
+    open_tool(page, "位置")
     page.get_by_label("ひとこと（任意）").fill("PRIVATE TEXT IN STORY ONLY")
+    open_tool(page, "比べる")
     expect(save_card).to_be_enabled()
     assert download(page, "カードを保存").read_bytes() == story.read_bytes()
 

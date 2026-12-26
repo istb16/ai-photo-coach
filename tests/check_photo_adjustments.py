@@ -5,7 +5,7 @@ from zipfile import ZipFile
 from PIL import Image, ImageDraw
 from playwright.sync_api import expect
 
-from browser_support import PHONE, check_jpeg, download, open_browser, parse_arguments, select_format
+from browser_support import PHONE, check_jpeg, download, open_browser, open_tool, parse_arguments, select_format
 
 
 def fixture(second=False):
@@ -26,7 +26,7 @@ def check_adjustments(page):
     page.locator("#photo-input").set_input_files(first)
     expect(page.get_by_role("button", name="JPEGを保存")).to_be_enabled()
     original = download(page, "JPEGを保存").read_bytes()
-    page.locator("#photo-adjustments summary").click()
+    open_tool(page, "明るさ")
     expect(page.locator("#brightness-observation")).to_contain_text("全体の平均明るさ")
     expect(page.locator("#brightness")).to_have_value("0")
     expect(page.locator("#straighten")).to_have_value("0")
@@ -36,9 +36,10 @@ def check_adjustments(page):
     bright = download(page, "JPEGを保存")
     with Image.open(bright) as result:
         assert all(80 <= channel <= 105 for channel in result.getpixel((80, 200)))
-    page.get_by_role("button", name="明るさと水平を元に戻す").click()
+    page.get_by_role("button", name="明るさを元に戻す").click()
     assert download(page, "JPEGを保存").read_bytes() == original
 
+    open_tool(page, "水平")
     page.get_by_role("button", name="水平にしたい線を指定").click()
     picker = page.locator("#level-line-preview")
     rect = picker.bounding_box()
@@ -59,10 +60,10 @@ def check_adjustments(page):
             "canvas => Array.from(canvas.getContext('2d').getImageData(540, 720, 1, 1).data).slice(0, 3)"
         )
         assert all(abs(a - b) <= 12 for a, b in zip(output.getpixel((540, 720)), expected))
-    page.get_by_role("button", name="明るさと水平を元に戻す").click()
+    page.get_by_role("button", name="水平を元に戻す").click()
     assert download(page, "JPEGを保存").read_bytes() == original
 
-    page.locator("#photo-coach summary").click()
+    open_tool(page, "比べる")
     page.get_by_role("button", name="最初の一枚にする").click()
     page.locator("#photo-input").set_input_files(fixture(second=True))
     page.get_by_role("button", name="輪郭を比べる").click()
@@ -82,14 +83,17 @@ def check_zip_after_single_edit(page):
     expect(page.get_by_role("button", name="JPEGを保存")).to_be_enabled()
     select_format(page, "carousel")
     page.locator("#photo-input").set_input_files(fixture(second=True))
+    open_tool(page, "写真")
     page.get_by_role("button", name="ZIPを準備").click()
     with ZipFile(download(page, "ZIPを保存")) as bundle:
         original_first, original_second = bundle.read("01.jpg"), bundle.read("02.jpg")
     select_format(page, "feed")
     expect(page.get_by_role("button", name="JPEGを保存")).to_be_enabled()
+    open_tool(page, "明るさ")
     page.locator("#brightness").press("End")
     expect(page.locator("#brightness")).to_have_value("30")
     select_format(page, "carousel")
+    open_tool(page, "写真")
     page.get_by_role("button", name="1枚目・表紙", exact=True).click()
     adjusted = download(page, "この写真を保存").read_bytes()
     assert adjusted != original_first

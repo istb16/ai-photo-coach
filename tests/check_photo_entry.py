@@ -3,7 +3,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect
 
-from browser_support import open_browser, parse_arguments, record_requests
+from browser_support import open_browser, open_camera, parse_arguments, record_requests
 
 
 PHOTO = Path(__file__).resolve().parent / "fixtures/composition/pizza.jpg"
@@ -46,8 +46,22 @@ def check_mobile(browser, url, width, height):
     assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
     assert outbound == before, outbound[len(before):]
 
+    # The picture, save and every tool share one screen, and leaving keeps the photo.
+    tools = page.locator("#tool-tabs button")
+    for control in (page.get_by_role("button", name="JPEGを保存"), *tools.all()):
+        in_viewport(page, control)
+    for tool in tools.all():
+        tool.click()
+        expect(tool).to_have_attribute("aria-pressed", "true")
+        expect(page.locator(".tool-panel:visible")).to_have_count(1)
+        assert page.locator(".stage").bounding_box()["height"] > height * 0.35
+    page.get_by_role("button", name="トップに戻る").click()
+    expect(pick).to_be_visible()
+    page.get_by_role("button", name="編集に戻る").click()
+    expect(page.locator("#preview")).to_be_visible()
+
     if width == 390:
-        camera.click()
+        open_camera(page)
         expect(page.locator("#camera-start")).to_be_visible()
         expect(page.locator("#shutter")).to_be_hidden()
         assert page.evaluate("window.mediaStarts") == 0

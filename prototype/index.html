@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
   <script src="/production-host.js"></script>
-  <meta name="theme-color" content="#f4f4ed">
+  <meta name="theme-color" content="#f6f7f6">
   <title>AI撮影コーチ – 撮影・写真編集</title>
   <meta name="description" content="写真の構図を整えて、いつもの写真やInstagramの投稿・ストーリー用に保存。人物・料理・風景などの構図ガイドを見ながらカメラでも撮れます。写真は端末内で処理します。">
   <link rel="canonical" href="https://aipc.tk3.biz/">
@@ -42,9 +42,36 @@
   <script src="memory-receipt.js" defer></script>
 </head>
 <body>
+  <!-- Lucide icons: vendor/lucide/LICENSE.txt -->
+  <svg class="icon-sprite" aria-hidden="true">
+    <symbol id="icon-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol>
+    <symbol id="icon-camera" viewBox="0 0 24 24"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" /><circle cx="12" cy="13" r="3" /></symbol>
+    <symbol id="icon-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></symbol>
+    <symbol id="icon-images" viewBox="0 0 24 24"><path d="m22 11-1.296-1.296a2.4 2.4 0 0 0-3.408 0L11 16" /><path d="M4 8a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2" /><circle cx="13" cy="7" r="1" fill="currentColor" /><rect x="8" y="2" width="14" height="14" rx="2" /></symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></symbol>
+    <symbol id="icon-share" viewBox="0 0 24 24"><path d="M12 2v13" /><path d="m16 6-4-4-4 4" /><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" /></symbol>
+    <symbol id="icon-crop" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14" /><path d="M18 22V8a2 2 0 0 0-2-2H2" /></symbol>
+    <symbol id="icon-move" viewBox="0 0 24 24"><path d="M12 2v20" /><path d="m15 19-3 3-3-3" /><path d="m19 9 3 3-3 3" /><path d="M2 12h20" /><path d="m5 9-3 3 3 3" /><path d="m9 5 3-3 3 3" /></symbol>
+    <symbol id="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /><path d="M12 2v2" /><path d="M12 20v2" /><path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" /><path d="M2 12h2" /><path d="M20 12h2" /><path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" /></symbol>
+    <symbol id="icon-level" viewBox="0 0 24 24"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z" /><path d="m14.5 12.5 2-2" /><path d="m11.5 9.5 2-2" /><path d="m8.5 6.5 2-2" /><path d="m17.5 15.5 2-2" /></symbol>
+    <symbol id="icon-compare" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M12 3v18" /></symbol>
+    <symbol id="icon-auto" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /><path d="M20 2v4" /><path d="M22 4h-4" /><circle cx="4" cy="20" r="2" /></symbol>
+    <symbol id="icon-person" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></symbol>
+    <symbol id="icon-food" viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2" /><path d="M7 2v20" /><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2zm0 0v7" /></symbol>
+    <symbol id="icon-object" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" /><path d="m3.3 7 8.7 5 8.7-5" /><path d="M12 22V12" /></symbol>
+    <symbol id="icon-plush" viewBox="0 0 24 24"><path d="M13 16a3 3 0 0 1 2.24 5" /><path d="M18 12h.01" /><path d="M18 21h-8a4 4 0 0 1-4-4 7 7 0 0 1 7-7h.2L9.6 6.4a1 1 0 1 1 2.8-2.8L15.8 7h.2c3.3 0 6 2.7 6 6v1a2 2 0 0 1-2 2h-1a3 3 0 0 0-3 3" /><path d="M20 8.54V4a2 2 0 1 0-4 0v3" /><path d="M7.612 12.524a3 3 0 1 0-1.6 4.3" /></symbol>
+    <symbol id="icon-landscape" viewBox="0 0 24 24"><path d="M9.895 2.553a1 1 0 0 0-1.777-.021l-.061.135-6 17A1 1 0 0 0 3 21h18a1 1 0 0 0 .942-1.336l-5-14a1 1 0 0 0-1.717-.296l-1.208 1.993a1 1 0 0 1-1.752-.067z" /></symbol>
+    <symbol id="icon-tip" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" /><path d="M9 18h6" /><path d="M10 22h4" /></symbol>
+    <symbol id="icon-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></symbol>
+    <symbol id="icon-right" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></symbol>
+    <symbol id="icon-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7" /><path d="M12 19V5" /></symbol>
+    <symbol id="icon-down" viewBox="0 0 24 24"><path d="M12 5v14" /><path d="m19 12-7 7-7-7" /></symbol>
+    <symbol id="icon-closer" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" /><line x1="21" x2="16.65" y1="21" y2="16.65" /><line x1="11" x2="11" y1="8" y2="14" /><line x1="8" x2="14" y1="11" y2="11" /></symbol>
+    <symbol id="icon-wider" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" /><line x1="21" x2="16.65" y1="21" y2="16.65" /><line x1="8" x2="14" y1="11" y2="11" /></symbol>
+  </svg>
   <header class="site-header app-header">
     <div class="shell header-content">
-      <span class="wordmark"><span class="camera-mark" aria-hidden="true"></span>AI撮影コーチ</span>
+      <span class="wordmark"><svg class="icon" aria-hidden="true"><use href="#icon-camera"/></svg>AI撮影コーチ</span>
       <a class="header-guide" href="/guides/ja.html">撮影ガイド</a>
       <details class="privacy-note">
         <summary>写真の取り扱い</summary>
@@ -63,11 +90,11 @@
         <h1 id="start-title" tabindex="-1">写真を整える</h1>
         <p class="photo-start-intro">構図を決めて、いつもの写真やInstagram用の一枚に。</p>
         <div id="start-drop" class="start-drop">
-          <button type="button" id="start-pick" class="start-pick"><span class="choose-mark" aria-hidden="true"></span>写真を選ぶ</button>
+          <button type="button" id="start-pick" class="start-pick"><svg class="icon" aria-hidden="true"><use href="#icon-image"/></svg>写真を選ぶ</button>
           <p class="drop-hint">ここに写真をドラッグ＆ドロップ</p>
         </div>
         <div class="start-actions">
-          <button type="button" id="start-camera" class="secondary" aria-controls="camera-view"><span class="camera-mark" aria-hidden="true"></span>カメラで撮る</button>
+          <button type="button" id="start-camera" class="secondary" aria-controls="camera-view"><svg class="icon" aria-hidden="true"><use href="#icon-camera"/></svg>カメラで撮る</button>
           <button type="button" id="start-sample" class="secondary">見本で試す</button>
         </div>
         <p class="start-privacy">写真はこの端末内で処理します。</p>
@@ -114,10 +141,12 @@
       </div>
     </fieldset>
     <section id="editor-view" aria-labelledby="editor-title">
-      <div id="editor-heading" class="page-heading" hidden>
-        <h1 id="editor-title" tabindex="-1">Instagram投稿用に写真を整える</h1>
-        <p id="editor-description">縦長の枠に残したいものを確認し、投稿用のJPEGを保存できます。</p>
-        <button type="button" id="shot-back" class="secondary" aria-haspopup="dialog" hidden>撮った写真の確認に戻る</button>
+      <div id="editor-heading" class="editor-bar" hidden>
+        <button type="button" id="editor-back" class="secondary icon-button"><svg class="icon" aria-hidden="true"><use href="#icon-back"/></svg><span>トップに戻る</span></button>
+        <button type="button" id="shot-back" class="secondary icon-button" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true"><use href="#icon-images"/></svg><span>撮った写真の確認に戻る</span></button>
+        <h1 id="editor-title" tabindex="-1">写真を整える</h1>
+        <button type="button" id="share" class="secondary icon-button" hidden><svg class="icon" aria-hidden="true"><use href="#icon-share"/></svg><span>共有</span></button>
+        <button type="button" id="save" disabled>保存</button>
       </div>
 
       <div id="editor-workspace" class="workspace" hidden>
@@ -128,156 +157,165 @@
           </div>
           <div class="preview-frame">
             <div id="empty-preview" class="empty-preview">
-              <span class="preview-icon" aria-hidden="true"></span>
+              <svg class="icon" aria-hidden="true"><use href="#icon-image"/></svg>
               <p>写真を選ぶと、<br>ここに仕上がりが表示されます。</p>
             </div>
             <canvas id="preview" width="1080" height="1440" role="img" aria-label="投稿用画像のプレビュー" hidden></canvas>
           </div>
         </section>
 
-        <section class="controls" aria-labelledby="controls-title">
-          <h2 id="controls-title">元の写真</h2>
-          <div class="input-actions">
-            <input id="photo-input" type="file" accept="image/*,.heic,.heif" hidden>
-            <button type="button" id="pick">写真を選ぶ</button>
-            <button type="button" id="sample" class="secondary">見本で試す</button>
-          </div>
-          <p id="source-size" class="source-size" hidden></p>
-          <fieldset id="carousel-controls" class="carousel-controls" hidden>
-            <legend>写真の順番</legend>
-            <p id="carousel-count" class="source-size"></p>
-            <ol id="carousel-list"></ol>
-            <details id="carousel-design" class="photo-coach" hidden>
-              <summary>色合わせ・レイアウト</summary>
-              <div class="carousel-design-fields">
-                <label for="slide-layout">この写真のレイアウト</label>
-                <select id="slide-layout">
-                  <option value="plain">標準</option>
-                  <option value="margin">余白</option>
-                  <option value="magazine">エディトリアル風</option>
-                </select>
-                <label id="slide-caption-label" for="slide-caption" hidden>雑誌風のキャプション（任意）</label>
-                <input id="slide-caption" type="text" maxlength="28" hidden>
-                <p id="match-reference" role="status"></p>
-                <div class="coach-actions">
-                  <button type="button" class="secondary" id="set-match-reference">この写真を見本にする</button>
-                  <button type="button" class="secondary" id="clear-match-reference" hidden>色合わせを解除</button>
-                </div>
-                <div id="match-controls" hidden>
-                  <label for="match-strength">この写真の色合わせ <output id="match-value" for="match-strength"></output></label>
-                  <input id="match-strength" type="range" min="0" max="100" step="5" value="60">
-                </div>
-              </div>
-              <div id="collage-controls" hidden>
-                <button type="button" id="prepare-collage" class="secondary">コラージュを作る</button>
-                <canvas id="collage-preview" role="img" aria-label="コラージュの仕上がり" hidden></canvas>
-                <button type="button" id="save-collage" hidden>コラージュJPEGを保存</button>
-              </div>
-            </details>
-          </fieldset>
+        <section class="controls editor-controls" aria-label="写真の調整">
           <p id="status" role="status" aria-live="polite"></p>
-
-          <fieldset id="framing" disabled>
-            <legend>枠に入れる方法</legend>
-            <div class="options">
-              <label><input type="radio" name="fit" value="cover" checked><span>枠いっぱい</span></label>
-              <label><input type="radio" name="fit" value="contain"><span>写真全体を残す</span></label>
+          <div id="tool-photo" class="tool-panel" hidden>
+            <div class="input-actions">
+              <input id="photo-input" type="file" accept="image/*,.heic,.heif" hidden>
+              <button type="button" id="pick">写真を選ぶ</button>
+              <button type="button" id="sample" class="secondary">見本で試す</button>
             </div>
-          </fieldset>
-
-          <div id="position-controls" class="position-controls" hidden>
-            <label for="position" id="position-label">枠の位置</label>
-            <input type="range" id="position" min="0" max="100" step="any" value="50">
-            <p id="position-hint"></p>
+            <p id="source-size" class="source-size" hidden></p>
+            <p id="output-size" class="source-size">JPEG · 1080 × 1440 px</p>
+            <fieldset id="carousel-controls" class="carousel-controls" hidden>
+              <legend>写真の順番</legend>
+              <p id="carousel-count" class="source-size"></p>
+              <ol id="carousel-list"></ol>
+              <details id="carousel-design" class="photo-coach" hidden>
+                <summary>色合わせ・レイアウト</summary>
+                <div class="carousel-design-fields">
+                  <label for="slide-layout">この写真のレイアウト</label>
+                  <select id="slide-layout">
+                    <option value="plain">標準</option>
+                    <option value="margin">余白</option>
+                    <option value="magazine">エディトリアル風</option>
+                  </select>
+                  <label id="slide-caption-label" for="slide-caption" hidden>雑誌風のキャプション（任意）</label>
+                  <input id="slide-caption" type="text" maxlength="28" hidden>
+                  <p id="match-reference" role="status"></p>
+                  <div class="coach-actions">
+                    <button type="button" class="secondary" id="set-match-reference">この写真を見本にする</button>
+                    <button type="button" class="secondary" id="clear-match-reference" hidden>色合わせを解除</button>
+                  </div>
+                  <div id="match-controls" hidden>
+                    <label for="match-strength">この写真の色合わせ <output id="match-value" for="match-strength"></output></label>
+                    <input id="match-strength" type="range" min="0" max="100" step="5" value="60">
+                  </div>
+                </div>
+                <div id="collage-controls" hidden>
+                  <button type="button" id="prepare-collage" class="secondary">コラージュを作る</button>
+                  <canvas id="collage-preview" role="img" aria-label="コラージュの仕上がり" hidden></canvas>
+                  <button type="button" id="save-collage" hidden>コラージュJPEGを保存</button>
+                </div>
+              </details>
+            </fieldset>
+            <button type="button" id="bundle" hidden>ZIPを準備</button>
           </div>
-
-          <div class="story-caption" id="story-options" hidden>
-            <label for="story-title">ひとこと（任意）</label>
-            <input type="text" id="story-title" maxlength="40" placeholder="海辺の午後">
+          <div id="tool-format" class="tool-panel">
+            <p id="editor-description">投稿枠に残したいものを確認し、投稿用のJPEGを保存できます。</p>
+            <button type="button" id="open-photos" class="secondary" hidden>写真を選んで並べる</button>
           </div>
+          <div id="tool-framing" class="tool-panel" hidden>
+            <fieldset id="framing" disabled>
+              <legend>枠に入れる方法</legend>
+              <div class="options">
+                <label><input type="radio" name="fit" value="cover" checked><span>枠いっぱい</span></label>
+                <label><input type="radio" name="fit" value="contain"><span>写真全体を残す</span></label>
+              </div>
+            </fieldset>
 
-          <details id="photo-adjustments" class="photo-coach" hidden>
-            <summary>明るさ・水平を調整</summary>
+            <div id="position-controls" class="position-controls" hidden>
+              <label for="position" id="position-label">枠の位置</label>
+              <input type="range" id="position" min="0" max="100" step="any" value="50">
+              <p id="position-hint"></p>
+            </div>
+
+            <div class="story-caption" id="story-options" hidden>
+              <label for="story-title">ひとこと（任意）</label>
+              <input type="text" id="story-title" maxlength="40" placeholder="海辺の午後">
+            </div>
+          </div>
+          <div id="tool-brightness" class="tool-panel" hidden>
             <div class="adjustment-sliders">
               <label for="brightness">明るさ <output id="brightness-value" for="brightness">0</output></label>
               <input type="range" id="brightness" min="-30" max="30" value="0">
               <p id="brightness-observation"></p>
+            </div>
+            <button type="button" class="secondary" id="reset-brightness" disabled>明るさを元に戻す</button>
+          </div>
+          <div id="tool-level" class="tool-panel" hidden>
+            <div class="adjustment-sliders">
               <label for="straighten">水平補正 <output id="straighten-value" for="straighten">0°</output></label>
               <input type="range" id="straighten" min="-15" max="15" step="0.1" value="0" aria-describedby="straighten-notice">
               <p id="straighten-notice" role="status" hidden>傾きを補正すると写真の周囲が切れます。仕上がりを確認してから保存してください。</p>
             </div>
             <div class="coach-actions">
               <button type="button" class="secondary" id="pick-level-line" aria-expanded="false">水平にしたい線を指定</button>
-              <button type="button" class="secondary" id="reset-adjustments" disabled>明るさと水平を元に戻す</button>
+              <button type="button" class="secondary" id="reset-level" disabled>水平を元に戻す</button>
             </div>
             <div id="level-line-picker" hidden>
               <p id="level-line-help" role="status">水平にしたい線の両端を選んでください。角度はスライダーでも調整できます。</p>
               <canvas id="level-line-preview" role="img" aria-label="水平にしたい線を選ぶ元の写真" aria-describedby="level-line-help"></canvas>
             </div>
-          </details>
-
-          <details id="photo-coach" class="photo-coach" hidden>
-            <summary>見切れ・撮り直しを確認</summary>
-            <div class="coach-actions">
-              <button type="button" class="secondary" id="mark-area">残す範囲を指定</button>
-              <button type="button" class="secondary" id="clear-area" hidden>範囲の指定を解除</button>
-            </div>
-            <div id="area-picker" hidden>
-              <p id="area-instructions">残したい範囲の角を、対角線上の二か所で選んでください。キーボードでは矢印キーとEnterを使えます。</p>
-              <canvas id="area-preview" tabindex="0" aria-label="元の写真で残す範囲を選択" aria-describedby="area-instructions"></canvas>
-            </div>
-            <p id="framing-advice" role="status" hidden></p>
-            <button type="button" class="secondary" id="apply-advice" hidden></button>
-            <div class="coach-compare">
-              <h3>撮り直しを比べる</h3>
-              <p id="compare-guidance">最初の一枚を指定してから、次の写真を選ぶかカメラで撮ってください。</p>
+          </div>
+          <div id="tool-compare" class="tool-panel" hidden>
+            <div id="photo-coach" hidden>
               <div class="coach-actions">
-                <button type="button" class="secondary" id="mark-before" disabled>最初の一枚にする</button>
-                <button type="button" class="secondary" id="clear-before" hidden>比較を終える</button>
+                <button type="button" class="secondary" id="mark-area">残す範囲を指定</button>
+                <button type="button" class="secondary" id="clear-area" hidden>範囲の指定を解除</button>
               </div>
-              <div class="compare-photos" id="compare-photos" hidden>
-                <figure><img id="compare-before" alt="最初に選んだ写真の仕上がり"><figcaption>最初の写真</figcaption></figure>
-                <figure id="after-figure" hidden><img id="compare-after" alt="次に選んだ写真の仕上がり"><figcaption>次の写真</figcaption></figure>
+              <div id="area-picker" hidden>
+                <p id="area-instructions">残したい範囲の角を、対角線上の二か所で選んでください。キーボードでは矢印キーとEnterを使えます。</p>
+                <canvas id="area-preview" tabindex="0" aria-label="元の写真で残す範囲を選択" aria-describedby="area-instructions"></canvas>
               </div>
-              <button type="button" class="secondary" id="toggle-contours" aria-expanded="false" hidden>輪郭を比べる</button>
-              <div id="contour-comparison" hidden>
-                <p id="contour-note" role="status"></p>
-                <div class="compare-photos">
-                  <figure><canvas id="contours-before" role="img" aria-label="最初の写真の輪郭"></canvas><figcaption>最初の写真</figcaption></figure>
-                  <figure><canvas id="contours-after" role="img" aria-label="次の写真の輪郭"></canvas><figcaption>次の写真</figcaption></figure>
+              <p id="framing-advice" role="status" hidden></p>
+              <button type="button" class="secondary" id="apply-advice" hidden></button>
+              <div class="coach-compare">
+                <h3>撮り直しを比べる</h3>
+                <p id="compare-guidance">最初の一枚を指定してから、次の写真を選ぶかカメラで撮ってください。</p>
+                <div class="coach-actions">
+                  <button type="button" class="secondary" id="mark-before" disabled>最初の一枚にする</button>
+                  <button type="button" class="secondary" id="clear-before" hidden>比較を終える</button>
+                </div>
+                <div class="compare-photos" id="compare-photos" hidden>
+                  <figure><img id="compare-before" alt="最初に選んだ写真の仕上がり"><figcaption>最初の写真</figcaption></figure>
+                  <figure id="after-figure" hidden><img id="compare-after" alt="次に選んだ写真の仕上がり"><figcaption>次の写真</figcaption></figure>
+                </div>
+                <button type="button" class="secondary" id="toggle-contours" aria-expanded="false" hidden>輪郭を比べる</button>
+                <div id="contour-comparison" hidden>
+                  <p id="contour-note" role="status"></p>
+                  <div class="compare-photos">
+                    <figure><canvas id="contours-before" role="img" aria-label="最初の写真の輪郭"></canvas><figcaption>最初の写真</figcaption></figure>
+                    <figure><canvas id="contours-after" role="img" aria-label="次の写真の輪郭"></canvas><figcaption>次の写真</figcaption></figure>
+                  </div>
                 </div>
               </div>
             </div>
-          </details>
 
-          <details id="comparison-card" class="photo-coach comparison-card" hidden>
-            <summary>比較カードを作る</summary>
-            <div class="card-fields">
-              <label for="card-kind">比較の種類</label>
-              <select id="card-kind">
-                <option value="retake">撮り直し（最初と次の写真）</option>
-                <option value="edit">画像編集（明るさ・水平）</option>
-              </select>
-              <p id="card-retake-help" hidden>撮り直しは「最初の一枚にする」を押してから、次の写真を選ぶか撮影してください。</p>
-              <label for="card-note">試したこと（任意）</label>
-              <input type="text" id="card-note" maxlength="60" placeholder="例　窓側から光を当てた">
-            </div>
-            <p id="card-status" role="status"></p>
-            <canvas id="card-preview" role="img" aria-label="比較カードの仕上がり" hidden></canvas>
-            <div class="coach-actions">
-              <button type="button" id="save-card" disabled>カードを保存</button>
-              <button type="button" id="share-card" class="secondary" hidden>カードを共有</button>
-            </div>
-          </details>
-
-          <div class="export">
-            <h2>書き出し</h2>
-            <p id="output-size">JPEG · 1080 × 1440 px</p>
-            <div class="output-actions">
-              <button type="button" id="save" disabled>JPEGを保存</button>
-              <button type="button" id="share" class="secondary" hidden>共有</button>
-              <button type="button" id="bundle" class="secondary" hidden>ZIPを準備</button>
-            </div>
+            <details id="comparison-card" class="photo-coach comparison-card" hidden>
+              <summary>比較カードを作る</summary>
+              <div class="card-fields">
+                <label for="card-kind">比較の種類</label>
+                <select id="card-kind">
+                  <option value="retake">撮り直し（最初と次の写真）</option>
+                  <option value="edit">画像編集（明るさ・水平）</option>
+                </select>
+                <p id="card-retake-help" hidden>撮り直しは「最初の一枚にする」を押してから、次の写真を選ぶか撮影してください。</p>
+                <label for="card-note">試したこと（任意）</label>
+                <input type="text" id="card-note" maxlength="60" placeholder="例　窓側から光を当てた">
+              </div>
+              <p id="card-status" role="status"></p>
+              <canvas id="card-preview" role="img" aria-label="比較カードの仕上がり" hidden></canvas>
+              <div class="coach-actions">
+                <button type="button" id="save-card" disabled>カードを保存</button>
+                <button type="button" id="share-card" class="secondary" hidden>カードを共有</button>
+              </div>
+            </details>
+          </div>
+          <div id="tool-tabs" class="tool-tabs" role="group" aria-label="編集の道具">
+            <button type="button" data-tool="photo" aria-pressed="false" aria-controls="tool-photo"><svg class="icon" aria-hidden="true"><use href="#icon-image"/></svg>写真</button>
+            <button type="button" data-tool="format" aria-pressed="true" aria-controls="tool-format"><svg class="icon" aria-hidden="true"><use href="#icon-crop"/></svg>形</button>
+            <button type="button" data-tool="framing" aria-pressed="false" aria-controls="tool-framing"><svg class="icon" aria-hidden="true"><use href="#icon-move"/></svg>位置</button>
+            <button type="button" data-tool="brightness" aria-pressed="false" aria-controls="tool-brightness"><svg class="icon" aria-hidden="true"><use href="#icon-sun"/></svg>明るさ</button>
+            <button type="button" data-tool="level" aria-pressed="false" aria-controls="tool-level"><svg class="icon" aria-hidden="true"><use href="#icon-level"/></svg>水平</button>
+            <button type="button" data-tool="compare" aria-pressed="false" aria-controls="tool-compare"><svg class="icon" aria-hidden="true"><use href="#icon-compare"/></svg>比べる</button>
           </div>
         </section>
       </div>
@@ -293,7 +331,7 @@
       </div>
       <div class="shot-panel">
         <p class="shot-note">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M8.5 15a6 6 0 1 1 7 0v0H8.5z"/></svg>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M8.5 15a6 6 0 1 1 7 0v0H8.5z"/></svg>
           <span id="shot-note"></span>
         </p>
         <fieldset id="shot-choice" class="shot-choice" hidden>
@@ -303,13 +341,13 @@
         <p id="shot-status" class="shot-status" role="status"></p>
         <div class="shot-actions">
           <button type="button" id="shot-retake" class="secondary">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v5h5"/></svg>撮り直す
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v5h5"/></svg>撮り直す
           </button>
           <button type="button" id="shot-adjust" class="secondary">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5v5M8 14.5v5"/></svg>調整する
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5v5M8 14.5v5"/></svg>調整する
           </button>
           <button type="button" id="shot-share" class="secondary" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M6 11H5v10h14V11h-1"/></svg>共有
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M6 11H5v10h14V11h-1"/></svg>共有
           </button>
         </div>
       </div>
@@ -320,7 +358,7 @@
         <p class="camera-intro">枠を見ながら、好きなタイミングで撮影できます。</p>
         <div class="camera-toolbar">
           <button type="button" id="camera-start">カメラを開始</button>
-          <button type="button" id="camera-stop" class="secondary" hidden>カメラを停止</button>
+          <button type="button" id="camera-stop" class="secondary icon-button" hidden><svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg><span>カメラを停止</span></button>
           <label class="detection-option">
             <input type="checkbox" id="detection-enabled" aria-describedby="detection-download" checked>
             自動検出
@@ -333,17 +371,17 @@
         <fieldset id="subject-mode" class="subject-mode">
           <legend>案内する被写体</legend>
           <div class="options">
-            <label><input type="radio" name="subject" value="auto" checked><span>自動</span></label>
-            <label><input type="radio" name="subject" value="person"><span>人物</span></label>
-            <label><input type="radio" name="subject" value="food"><span>料理</span></label>
-            <label><input type="radio" name="subject" value="object"><span>モノ撮り</span></label>
-            <label><input type="radio" name="subject" value="plush"><span>ぬい撮り</span></label>
-            <label><input type="radio" name="subject" value="landscape"><span>風景</span></label>
+            <label><input type="radio" name="subject" value="auto" checked><span><svg class="icon" aria-hidden="true"><use href="#icon-auto"/></svg>自動</span></label>
+            <label><input type="radio" name="subject" value="person"><span><svg class="icon" aria-hidden="true"><use href="#icon-person"/></svg>人物</span></label>
+            <label><input type="radio" name="subject" value="food"><span><svg class="icon" aria-hidden="true"><use href="#icon-food"/></svg>料理</span></label>
+            <label><input type="radio" name="subject" value="object"><span><svg class="icon" aria-hidden="true"><use href="#icon-object"/></svg>モノ撮り</span></label>
+            <label><input type="radio" name="subject" value="plush"><span><svg class="icon" aria-hidden="true"><use href="#icon-plush"/></svg>ぬい撮り</span></label>
+            <label><input type="radio" name="subject" value="landscape"><span><svg class="icon" aria-hidden="true"><use href="#icon-landscape"/></svg>風景</span></label>
           </div>
-          <div class="composition-options" id="composition-options" hidden>
-            <label for="composition-intent">構図</label>
-            <select id="composition-intent"></select>
-          </div>
+          <fieldset class="composition-options" id="composition-options" hidden>
+            <legend>構図</legend>
+            <div class="options" id="composition-intents"></div>
+          </fieldset>
         </fieldset>
       </div>
       <div class="camera-layout">
@@ -358,20 +396,22 @@
             <button type="button" id="object-picker" aria-label="モノ撮りの目印を置く" aria-describedby="object-pick-help" hidden></button>
           </div>
           <div id="camera-placeholder" class="camera-placeholder">
-            <span class="camera-mark" aria-hidden="true"></span>
+            <svg class="icon" aria-hidden="true"><use href="#icon-camera"/></svg>
           </div>
         </div>
         <section class="camera-controls" aria-label="撮影の操作">
-          <p id="camera-mission" class="camera-note mission-note" hidden></p>
-          <p id="camera-advice" class="camera-advice" role="status" aria-live="polite"></p>
-          <p id="object-pick-help" class="camera-note" hidden>映像をタップして目印を置けます。キーボードではEnterで置き、矢印キーで移動、Deleteで解除できます。</p>
-          <button type="button" id="clear-object-marker" class="secondary" hidden>目印を解除</button>
-          <p id="detection-status" class="camera-note" role="status" hidden></p>
+          <div class="camera-notes">
+            <p id="camera-mission" class="camera-note mission-note" hidden></p>
+            <p id="object-pick-help" class="camera-note" hidden>映像をタップして目印を置けます。<span class="keyboard-help">キーボードではEnterで置き、矢印キーで移動、Deleteで解除できます。</span></p>
+            <button type="button" id="clear-object-marker" class="secondary" hidden>目印を解除</button>
+            <p id="detection-status" class="camera-note" role="status" hidden></p>
+          </div>
+          <p id="camera-advice" class="camera-advice" role="status" aria-live="polite"><svg class="icon" aria-hidden="true"><use href="#icon-tip"/></svg><span></span></p>
           <p class="camera-note camera-explanation">ブラウザの映像から静止画を作ります。撮影した画像は、保存する前に確認できます。</p>
           <div class="camera-actions">
-            <button type="button" id="camera-controls-toggle" class="secondary" aria-expanded="true" aria-controls="subject-mode"></button>
+            <button type="button" id="camera-controls-toggle" class="secondary" aria-expanded="true" aria-controls="subject-mode"><svg class="icon" aria-hidden="true"><use href="#icon-auto"/></svg><span></span></button>
             <span id="camera-capture-size" class="camera-note" hidden></span>
-            <button type="button" id="shutter" disabled hidden>撮影する</button>
+            <button type="button" id="shutter" disabled hidden><span>撮影する</span></button>
           </div>
         </section>
       </div>

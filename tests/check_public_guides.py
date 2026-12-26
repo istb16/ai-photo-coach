@@ -120,7 +120,7 @@ def check_guide_flow(page, origin):
         page.locator("#shutter").click()
         expect(page.locator("#preview")).to_be_visible()
         expect(page.locator("#shutter")).to_have_text("撮影する")
-        expect(page.locator("#save")).to_have_text("JPEGを保存")
+        expect(page.locator("#save")).to_have_accessible_name("JPEGを保存")
 
         assert page.goto(origin + path, wait_until="networkidle").ok
         _, editor_link = first_screen_links(page, camera, editor)

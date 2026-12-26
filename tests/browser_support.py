@@ -53,7 +53,25 @@ def load_photo(page, archive, name, mime_type="image/jpeg"):
     })
 
 
+def open_tool(page, name):
+    page.locator("#tool-tabs").get_by_role("button", name=name, exact=True).click()
+
+
+def open_camera(page):
+    """Open the camera view, leaving the editor first when it fills the screen."""
+    back = page.get_by_role("button", name="トップに戻る")
+    if back.is_visible():
+        back.click()
+    page.get_by_role("button", name="カメラで撮る", exact=True).click()
+
+
+def choose_composition(page, label):
+    page.locator("#composition-intents").get_by_text(label, exact=True).click()
+
+
 def select_format(page, mode):
+    if page.locator("#tool-tabs").is_visible():
+        open_tool(page, "形")
     choices = page.locator("#output-modes")
     choices.get_by_text("通常の写真" if mode == "original" else "Instagram", exact=True).click()
     if mode != "original":
