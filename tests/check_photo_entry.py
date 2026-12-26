@@ -3,7 +3,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect
 
-from browser_support import open_browser, open_camera, parse_arguments, record_requests, set_camera_option
+from browser_support import PHONE, open_browser, open_camera, parse_arguments, record_requests, set_camera_option
 
 
 PHOTO = Path(__file__).resolve().parent / "fixtures/composition/pizza.jpg"
@@ -13,6 +13,55 @@ def in_viewport(page, locator):
     bounds = locator.bounding_box()
     assert bounds and bounds["height"] >= 44 and bounds["y"] >= 0, bounds
     assert bounds["y"] + bounds["height"] <= page.viewport_size["height"], bounds
+
+
+def check_splash(browser, url):
+    """The privacy promise covers the first screen for about three seconds, or until a tap or key press."""
+    page = browser.new_page(**PHONE)
+    splash = page.locator("#splash")
+    for close in (lambda: splash.click(), lambda: page.keyboard.press("Tab")):
+        assert page.goto(url).ok
+        expect(splash).to_contain_text("サーバーに送られません")
+        assert splash.bounding_box() == {"x": 0, "y": 0, **PHONE["viewport"]}
+        close()
+        expect(splash).to_have_count(0)
+        expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#f6f7f6")
+
+    for motion in ("no-preference", "reduce"):
+        page.emulate_media(reduced_motion=motion)
+        assert page.goto(url).ok
+        # Seek the animation instead of depending on how fast this machine is.
+        page.evaluate("""() => {
+          const [animation] = document.querySelector("#splash").getAnimations();
+          animation.pause();
+          animation.currentTime = 2900;
+        }""")
+        expect(splash).to_have_css("opacity", "1")
+        page.evaluate("document.querySelector('#splash').getAnimations()[0].play()")
+        expect(splash).to_have_count(0)
+        expect(page.get_by_role("button", name="写真を選ぶ", exact=True)).to_be_visible()
+    page.close()
+
+    # The name stays in the middle with one note above and one below, in portrait and landscape.
+    for width, height in ((320, 568), (390, 844), (844, 390), (1280, 800)):
+        page = browser.new_page(viewport={"width": width, "height": height}, reduced_motion="reduce")
+        page.add_init_script("document.addEventListener('animationend', (event) => event.stopPropagation(), true)")
+        assert page.goto(url).ok
+        above, name, below = (page.locator(f".splash-{part}").bounding_box() for part in ("promise", "name", "detail"))
+        assert abs(name["x"] + name["width"] / 2 - width / 2) < 2, name
+        assert abs(name["y"] + name["height"] / 2 - height / 2) < height * 0.03, name
+        assert above["y"] >= 0 and above["y"] + above["height"] <= name["y"], (above, name)
+        assert below["y"] >= name["y"] + name["height"] and below["y"] + below["height"] <= height, (name, below)
+        for box in (above, name, below):
+            assert box["x"] >= 0 and box["x"] + box["width"] <= width, box
+        page.close()
+
+    # Without scripts the splash still gets out of the way.
+    context = browser.new_context(**PHONE, java_script_enabled=False)
+    page = context.new_page()
+    assert page.goto(url).ok
+    expect(page.locator("#splash")).to_be_hidden()
+    context.close()
 
 
 def check_mobile(browser, url, width, height):
@@ -131,7 +180,8 @@ def check_desktop(browser, url):
 if __name__ == "__main__":
     url = parse_arguments(__doc__).url
     with open_browser(fake_camera=True) as browser:
+        check_splash(browser, url)
         check_mobile(browser, url, 320, 568)
         check_mobile(browser, url, 390, 844)
         check_desktop(browser, url)
-    print("Chromium: photo and camera above the fold, keyboard access, drop, manual shutter, and JPEG export passed.")
+    print("Chromium: splash, photo and camera above the fold, keyboard access, drop, manual shutter, and JPEG export passed.")

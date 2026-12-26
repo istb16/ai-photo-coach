@@ -1,0 +1,64 @@
+/* The opening splash. Only the app page loads this file; the guides share styles.css. */
+@font-face {
+  font-family: "Splash Mincho";
+  font-weight: 600;
+  src: url("/vendor/shippori-mincho/shippori-mincho-splash.woff2") format("woff2");
+}
+/* The splash closes with CSS alone, so a script failure cannot leave it covering the app. */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  overflow: hidden;
+  color: #2a2018;
+  background: #b89d82;
+  touch-action: none;
+  animation: splash-out .4s 3s forwards;
+}
+.splash-photo {
+  position: absolute;
+  inset: 0;
+  background: url("/splash.webp") 50% 60% / cover;
+  transform-origin: 65% 70%;
+  animation: splash-settle 3.4s cubic-bezier(.2, .6, .3, 1) backwards;
+}
+/* Equal rows above and below keep the name in the middle of the screen, over the open wall. */
+.splash-text {
+  position: absolute;
+  inset: 0 0 2dvh;
+  display: grid;
+  grid-template-rows: 1fr auto 1fr;
+  justify-items: center;
+  gap: min(3.4dvh, 28px);
+  text-align: center;
+  white-space: nowrap;
+}
+.splash-name, .splash-promise { font-family: "Splash Mincho", "Hiragino Mincho ProN", "Yu Mincho", serif; font-weight: 600; }
+.splash-name { font-size: min(13vw, 9dvh, 84px); letter-spacing: .04em; line-height: 1.2; }
+.splash-promise { align-self: end; font-size: min(6.2vw, 4dvh, 36px); letter-spacing: .06em; line-height: 1.6; }
+.splash-promise span { display: block; }
+.splash-detail { font-size: max(12px, min(3.7vw, 2.2dvh, 18px)); font-weight: 500; letter-spacing: .04em; }
+.splash-name { animation: splash-in 1s .1s ease-out backwards; }
+.splash-promise { animation: splash-in .8s .4s ease-out backwards; }
+.splash-detail { animation: splash-in .8s .6s ease-out backwards; }
+/* In landscape the wall from the same photo fills the screen, and the glass moves right of the centered text. */
+@media (min-aspect-ratio: 1/1) {
+  .splash { background: #b89d82 url("/splash.webp") 50% 35% / cover; }
+  .splash-photo {
+    left: auto;
+    width: 44vw;
+    background-position: 50% 74%;
+    mask-image: linear-gradient(to right, transparent, #000 30%), linear-gradient(transparent 20%, #000 50%);
+    mask-composite: intersect;
+  }
+  .splash-name { font-size: min(6vw, 15dvh, 88px); }
+  .splash-promise { font-size: min(2.9vw, 7dvh, 38px); }
+  .splash-detail { font-size: max(12px, min(1.5vw, 18px)); }
+}
+@keyframes splash-settle { from { transform: scale(1.07); } }
+@keyframes splash-in { from { opacity: 0; filter: blur(6px); } }
+@keyframes splash-out { to { opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) {
+  .splash { animation-duration: 1ms; }
+  .splash :is(.splash-photo, p) { animation: none; }
+}

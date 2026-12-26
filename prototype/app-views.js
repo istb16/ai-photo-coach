@@ -1,5 +1,19 @@
 "use strict";
 
+// The splash closes by itself. A tap or a key press closes it early.
+const splash = document.querySelector("#splash");
+function closeSplash() {
+  splash.remove();
+  // The browser's bars match the splash until it closes.
+  document.querySelector('meta[name="theme-color"]').content = "#f6f7f6";
+}
+splash.addEventListener("animationend", ({ target }) => {
+  // The photo and text inside have their own animations.
+  if (target === splash) closeSplash();
+});
+splash.addEventListener("click", closeSplash);
+document.addEventListener("keydown", closeSplash, { once: true });
+
 // Switch between the editor, camera, practice and receipt views.
 const editorView = document.querySelector("#editor-view");
 const cameraView = document.querySelector("#camera-view");
