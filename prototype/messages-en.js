@@ -5,6 +5,9 @@ if (appLanguage === "en") {
   const english = {
     "AI撮影コーチ – 撮影・写真編集": "AI Photo Coach – Camera and photo editor",
     "AI撮影コーチ": "AI Photo Coach",
+    "写真も映像も、": "Your photos and video",
+    "サーバーに送られません": "are never sent to a server",
+    "撮影も編集も、この端末の中だけで行います。": "You shoot and edit entirely on this device.",
     "撮影ガイド": "Shooting guide",
     "写真の取り扱い": "Photo privacy",
     "写真・カメラ映像・入力した文字はこの端末のブラウザ内で処理し、サーバーに送りません。編集内容はこのページを開いている間だけ保持します。": "Your photos, camera video and text are processed in this browser on your device and are never sent to a server. Edits last only while this page is open.",

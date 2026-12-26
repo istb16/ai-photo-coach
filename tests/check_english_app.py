@@ -69,6 +69,10 @@ def check_screens(browser, url, options):
     page.goto(url + "?lang=en")
     expect(page.locator("html")).to_have_attribute("lang", "en")
     expect(page.locator("#start-title")).to_have_text("Edit a photo")
+    expect(page.locator(".splash-promise")).to_have_text("Your photos and videoare never sent to a server")
+    check("splash")
+    page.keyboard.press("Escape")
+    expect(page.locator("#splash")).to_have_count(0)
     assert page.title() == "AI Photo Coach – Camera and photo editor"
     check("start")
 
