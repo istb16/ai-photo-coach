@@ -34,10 +34,10 @@ def check_page(browser, origin, path, fonts):
     return page, requests
 
 
-def check_splash_font(browser, origin):
+def check_splash_font(browser, origin, path):
     """The splash font holds only the characters of its title and promise, so new wording needs a rebuild."""
     page = browser.new_page(**PHONE)
-    assert page.goto(origin + "/", wait_until="networkidle").ok
+    assert page.goto(origin + path, wait_until="networkidle").ok
     # A missing character is drawn exactly like the fallback font.
     missing = page.evaluate("""async () => {
       const text = [...document.querySelectorAll(".splash-name, .splash-promise")].map((line) => line.textContent).join("");
@@ -51,7 +51,7 @@ def check_splash_font(browser, origin):
         return context.canvas.toDataURL();
       };
       return [...new Set(text)].filter((character) =>
-        draw(character, '"Splash Mincho", sans-serif') === draw(character, "sans-serif"));
+        character.trim() && draw(character, '"Splash Mincho", sans-serif') === draw(character, "sans-serif"));
     }""")
     assert not missing, f"Run scripts/build_ui_font.py to add {''.join(missing)} to the splash font"
     page.close()
@@ -80,5 +80,6 @@ if __name__ == "__main__":
     origin = parse_arguments(__doc__).url.rstrip("/")
     with open_browser() as browser:
         check_ui_font(browser, origin)
-        check_splash_font(browser, origin)
+        for path in ("/", "/?lang=en"):
+            check_splash_font(browser, origin, path)
     print("Passed: the bundled fonts cover the interface, and typed text loads nothing.")

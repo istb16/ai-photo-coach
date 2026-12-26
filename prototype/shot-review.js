@@ -39,7 +39,7 @@ const shotReview = (() => {
       label.append(image);
     }
     const name = document.createElement("span");
-    name.textContent = `${index + 1}枚目`;
+    name.textContent = t("{number}枚目", { number: index + 1 });
     label.append(name);
     return label;
   }

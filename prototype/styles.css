@@ -52,13 +52,15 @@ input:focus-visible,
 .photo-coach summary:focus-visible,
 #area-preview:focus-visible,
 .receipt-design-controls select:focus-visible,
-.header-guide:focus-visible,
+.header-link:focus-visible,
 .guide-footer a:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
 .shell { max-width: 1040px; margin-inline: auto; padding-inline: 24px; }
 
+/* language.js sets this until the English text is in place. */
+.translating body { visibility: hidden; }
 .site-header { border-bottom: 1px solid var(--border); padding-block-start: env(safe-area-inset-top); }
 .header-content {
   position: relative;
@@ -868,7 +870,7 @@ body:has(.camera-live) { overflow: hidden; }
 
 .app-header .header-content {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
   align-items: center;
   gap: clamp(4px, 1.6vw, 20px);
 }
@@ -886,7 +888,7 @@ body:has(.camera-live) { overflow: hidden; }
   margin-block: 0;
   box-shadow: 0 10px 28px #26352b20;
 }
-.header-guide {
+.header-link {
   display: flex;
   min-height: 44px;
   align-items: center;
@@ -979,7 +981,7 @@ body:has(.camera-live) { overflow: hidden; }
 
 @media (max-width: 730px) {
   .app-header .wordmark { gap: 5px; font-size: var(--text-note); }
-  .app-header .privacy-note summary, .header-guide { font-size: var(--text-note); }
+  .app-header .privacy-note summary, .header-link { font-size: var(--text-note); }
   .app-main { padding-block-start: 16px; }
   .photo-start {
     display: block;
@@ -1109,3 +1111,13 @@ body:has(.camera-live) { overflow: hidden; }
   .editing .editor-controls { max-height: none; }
   .editing .tool-panel { flex: 1; }
 }
+
+/* The footer also links to the guides, so narrow headers keep the language and privacy links. */
+@media (max-width: 360px) {
+  #header-guide { display: none; }
+}
+@media (max-width: 430px) {
+  :lang(en) #header-guide { display: none; }
+}
+/* English tool names differ more in length. */
+.tool-tabs:lang(en) button { flex: 1 1 auto; }

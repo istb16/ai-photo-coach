@@ -33,16 +33,7 @@ const comparisonCard = (() => {
     if (!text) return;
     context.font = `700 31px ${outputFont}`;
     context.fillText("試したこと", 62, y);
-    context.font = `400 42px ${outputFont}`;
-    let line = "";
-    for (const letter of text) {
-      if (context.measureText(line + letter).width > 956 && line) {
-        context.fillText(line, 62, y += 57, 956);
-        line = "";
-      }
-      line += letter;
-    }
-    context.fillText(line, 62, y + 57, 956);
+    for (const line of wrapText(context, text, `400 42px ${outputFont}`, 956)) context.fillText(line, 62, y += 57, 956);
   }
 
   function drawCard(context, first, second, type, text) {
@@ -52,14 +43,14 @@ const comparisonCard = (() => {
     const photoTop = isStory ? 480 : 292;
     const photoHeight = isStory ? 830 : 620;
     const cells = [
-      { thumb: first, x: 62, label: isEdit ? "調整前" : "最初の写真" },
-      { thumb: second, x: 552, label: isEdit ? "調整後" : "次の写真" },
+      { thumb: first, x: 62, label: isEdit ? t("調整前") : t("最初の写真") },
+      { thumb: second, x: 552, label: isEdit ? t("調整後") : t("次の写真") },
     ];
     context.fillStyle = outputPaper;
     context.fillRect(0, 0, preview.width, preview.height);
     context.fillStyle = "#234338";
     context.font = `700 72px ${outputFont}`;
-    context.fillText(isEdit ? "画像編集" : "撮り直し", 62, headlineY);
+    context.fillText(isEdit ? t("画像編集") : t("撮り直し"), 62, headlineY);
     for (const { thumb, x, label } of cells) {
       context.fillStyle = "#234338";
       context.font = `700 36px ${outputFont}`;
@@ -93,9 +84,9 @@ const comparisonCard = (() => {
       preview.hidden = false;
       save.disabled = false;
       share.hidden = !canShareFile(file);
-      status.textContent = key === "story" ? "ストーリー用 · 9:16" : "投稿用 · 4:5";
+      status.textContent = key === "story" ? t("ストーリーズ用 · 9:16") : t("投稿用 · 4:5");
     } catch {
-      if (expected === revision) status.textContent = "カードを作れませんでした。写真か入力内容を選び直してください。";
+      if (expected === revision) status.textContent = t("カードを作れませんでした。写真か入力内容を選び直してください。");
     }
   }
 
@@ -110,7 +101,7 @@ const comparisonCard = (() => {
       status.textContent = "";
       return;
     }
-    status.textContent = "カードを準備しています。";
+    status.textContent = t("カードを準備しています。");
     timer = setTimeout(() => generate(expected), 120);
   }
 
@@ -139,7 +130,7 @@ const comparisonCard = (() => {
   share.addEventListener("click", async () => {
     const sharedFile = file;
     if (!sharedFile || await shareFile(sharedFile)) return;
-    if (sharedFile === file) status.textContent = "共有を開けませんでした。「カードを保存」を試してください。";
+    if (sharedFile === file) status.textContent = t("共有を開けませんでした。「カードを保存」を試してください。");
   });
 
   return { capture, refresh };

@@ -7,7 +7,7 @@ function encodeJPEG(canvas, quality = 0.92) {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (!blob || blob.type !== "image/jpeg") {
-        reject(new Error("JPEGを準備できませんでした。"));
+        reject(new Error("The JPEG could not be prepared."));
       } else {
         resolve(blob);
       }

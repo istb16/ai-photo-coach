@@ -44,7 +44,8 @@ def unicode_ranges(points):
 def splash_characters():
     html = (SITE / "index.html").read_text(encoding="utf-8")
     lines = re.findall(r'<p class="splash-(?:name|promise)">(.*?)</p>', html)
-    return {ord(character) for character in re.sub(r"<[^>]+>", "", "".join(lines))}
+    # ASCII covers the English lines in messages-en.js.
+    return {ord(character) for character in re.sub(r"<[^>]+>", "", "".join(lines))} | set(range(0x20, 0x7F))
 
 
 def subset(font, points):

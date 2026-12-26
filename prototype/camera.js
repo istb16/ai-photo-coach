@@ -55,22 +55,22 @@ lightSample.width = sampleWidth;
 lightSample.height = sampleHeight;
 const lightContext = lightSample.getContext("2d", { willReadFrequently: true });
 const messages = {
-  idle: "カメラを開始すると、構図と明るさのガイドが表示されます。",
-  ready: "撮りたい位置でシャッターを押せます",
-  checking: "位置と明るさを確認しています",
-  uncertain: "グリッドを目安に構図を決めましょう",
-  right: "カメラを少し右に向けましょう",
-  left: "カメラを少し左に向けましょう",
-  up: "カメラを少し上に向けましょう",
-  down: "カメラを少し下に向けましょう",
-  closer: "もう少し近づいてみましょう",
-  edge: "枠の端にあります。少し引きましょう",
-  fullEdge: "頭上と足元が入るよう引きましょう",
-  marked: "目印を見ながら位置を決めましょう",
-  framed: "主役が中央付近に入っています",
-  dark: "暗めです。光のある方へ向けましょう",
-  backlit: "中央が暗めです。光の向きを変えましょう",
-  bright: "明るめです。光源を枠から外しましょう",
+  idle: t("カメラを開始すると、構図と明るさのガイドが表示されます。"),
+  ready: t("撮りたい位置でシャッターを押せます"),
+  checking: t("位置と明るさを確認しています"),
+  uncertain: t("グリッドを目安に構図を決めましょう"),
+  right: t("カメラを少し右に向けましょう"),
+  left: t("カメラを少し左に向けましょう"),
+  up: t("カメラを少し上に向けましょう"),
+  down: t("カメラを少し下に向けましょう"),
+  closer: t("もう少し近づいてみましょう"),
+  edge: t("枠の端にあります。少し引きましょう"),
+  fullEdge: t("頭上と足元が入るよう引きましょう"),
+  marked: t("目印を見ながら位置を決めましょう"),
+  framed: t("主役が中央付近に入っています"),
+  dark: t("暗めです。光のある方へ向けましょう"),
+  backlit: t("中央が暗めです。光の向きを変えましょう"),
+  bright: t("明るめです。光源を枠から外しましょう"),
 };
 
 const adviceIcons = {
@@ -80,17 +80,17 @@ const adviceIcons = {
 
 // The same observations after the capture, when the camera can no longer be moved for this photo.
 const shotNotes = {
-  right: "主役が右寄りです。撮り直すなら、カメラを少し右へ向けましょう。",
-  left: "主役が左寄りです。撮り直すなら、カメラを少し左へ向けましょう。",
-  up: "主役が上寄りです。撮り直すなら、カメラを少し上へ向けましょう。",
-  down: "主役が下寄りです。撮り直すなら、カメラを少し下へ向けましょう。",
-  closer: "主役が小さめです。撮り直すなら、もう少し近づきましょう。",
-  edge: "主役が枠の端にあります。全体を残すなら、少し引いて撮り直しましょう。",
-  fullEdge: "頭上か足元の余白が少なめです。撮り直すなら、少し引きましょう。",
-  framed: "主役が中央付近に入っています。",
-  dark: "暗めに写っています。撮り直すなら、光のある方へ向きを変えましょう。",
-  backlit: "中央が周りより暗めです。撮り直すなら、主役に光が当たる向きを試しましょう。",
-  bright: "明るい部分が広めです。撮り直すなら、光源を枠から外してみましょう。",
+  right: t("主役が右寄りです。撮り直すなら、カメラを少し右へ向けましょう。"),
+  left: t("主役が左寄りです。撮り直すなら、カメラを少し左へ向けましょう。"),
+  up: t("主役が上寄りです。撮り直すなら、カメラを少し上へ向けましょう。"),
+  down: t("主役が下寄りです。撮り直すなら、カメラを少し下へ向けましょう。"),
+  closer: t("主役が小さめです。撮り直すなら、もう少し近づきましょう。"),
+  edge: t("主役が枠の端にあります。全体を残すなら、少し引いて撮り直しましょう。"),
+  fullEdge: t("頭上か足元の余白が少なめです。撮り直すなら、少し引きましょう。"),
+  framed: t("主役が中央付近に入っています。"),
+  dark: t("暗めに写っています。撮り直すなら、光のある方へ向きを変えましょう。"),
+  backlit: t("中央が周りより暗めです。撮り直すなら、主役に光が当たる向きを試しましょう。"),
+  bright: t("明るい部分が広めです。撮り直すなら、光源を枠から外してみましょう。"),
 };
 
 let cameraSession = 0;
@@ -155,10 +155,10 @@ function updateDetection() {
     subjectDetector.close();
   } else if (!cameraOptions.detection) {
     subjectDetector.close();
-    showDetectionStatus("自動検出はオフです。枠を見ながら撮影できます。", true);
+    showDetectionStatus(t("自動検出はオフです。枠を見ながら撮影できます。"), true);
   } else if (genre === "landscape") {
     subjectDetector.close();
-    showDetectionStatus("長く水平に続く境目があるとき、点線で示します。", true);
+    showDetectionStatus(t("長く水平に続く境目があるとき、点線で示します。"), true);
   } else {
     subjectDetector.start();
   }
@@ -188,7 +188,7 @@ function stopCamera(message = messages.idle) {
   resetGuidance();
   cameraStart.disabled = false;
   cameraStart.hidden = false;
-  cameraStart.textContent = "カメラを開始";
+  cameraStart.textContent = t("カメラを開始");
   modes.disabled = exporting;
   cameraStop.hidden = true;
   captureSize.hidden = true;
@@ -246,10 +246,10 @@ function syncCameraFormat() {
   cameraView.classList.toggle("original-camera", mode === "original");
   cameraView.classList.toggle("story-camera", mode === "story");
   cameraIntro.textContent = mode === "original"
-    ? "通常の写真は映像全体を保存します。横長で撮るには、端末を横に構えてください。"
-    : "枠を見ながら、好きなタイミングで撮影できます。";
+    ? t("通常の写真は映像全体を保存します。横長で撮るには、端末を横に構えてください。")
+    : t("枠を見ながら、好きなタイミングで撮影できます。");
   setCameraRatio(mode === "original" ? 4 / 3 : selectedOutputRatio());
-  video.setAttribute("aria-label", mode === "original" ? "映像全体を撮影する範囲" : `${selectedLayout().ratio}で撮影する範囲`);
+  video.setAttribute("aria-label", mode === "original" ? t("映像全体を撮影する範囲") : t("{ratio}で撮影する範囲", { ratio: selectedLayout().ratio }));
 }
 
 function setCameraMission(mission) {
@@ -279,9 +279,9 @@ function frameCrop() {
 function syncDetectionOption() {
   const lightMission = cameraMission?.genre === "auto";
   detectionOption.hidden = lightMission || genre === "plush";
-  detectionDownload.textContent = lightMission ? "光の向きは映像の明るさを使って案内します。"
-    : genre === "plush" ? "ぬい撮りではガイド線と手動の目印を使います。"
-      : cameraOptions.detection ? objectModelNote : "自動検出はオフです。詳細設定でオンにできます。";
+  detectionDownload.textContent = lightMission ? t("光の向きは映像の明るさを使って案内します。")
+    : genre === "plush" ? t("ぬい撮りではガイド線と手動の目印を使います。")
+      : cameraOptions.detection ? objectModelNote : t("自動検出はオフです。詳細設定でオンにできます。");
 }
 
 function radioOption(name, value, text, checked) {
@@ -308,10 +308,10 @@ function syncCompositionOptions() {
   const subjectName = subjectLabel.textContent.trim();
   controlsToggle.querySelector("span").textContent = subjectName;
   controlsToggle.querySelector("use").setAttribute("href", subjectLabel.querySelector("use").getAttribute("href"));
-  controlsToggle.setAttribute("aria-label", `${subjectName}：撮影モードと構図の設定`);
+  controlsToggle.setAttribute("aria-label", t("{subject}：撮影モードと構図の設定", { subject: subjectName }));
   syncDetectionOption();
   objectPicker.hidden = (genre !== "object" && !plush) || cameraStop.hidden;
-  objectPicker.setAttribute("aria-label", plush ? "ぬいの目印を置く" : "モノ撮りの目印を置く");
+  objectPicker.setAttribute("aria-label", plush ? t("ぬいの目印を置く") : t("モノ撮りの目印を置く"));
   objectHelp.hidden = objectPicker.hidden;
   syncCompositionTarget();
 }
@@ -421,7 +421,7 @@ function showSubject(subject) {
   subjectFrame.style.top = `${subject.top * 100}%`;
   subjectFrame.style.width = `${subject.width * 100}%`;
   subjectFrame.style.height = `${subject.height * 100}%`;
-  subjectFrame.dataset.label = { person: "人物", food: "料理", dish: "食器", phone: "スマホ" }[subject.kind] ?? "";
+  subjectFrame.dataset.label = { person: t("人物"), food: t("料理"), dish: t("食器"), phone: t("スマホ") }[subject.kind] ?? "";
 }
 
 function supportedZoomLevels() {
@@ -473,7 +473,7 @@ function syncActiveTools() {
   const seconds = timerSeconds();
   const active = [
     !zoomTool.hidden && zoomLevel !== 1 && `${zoomLevel}×`,
-    seconds > 0 && `${seconds}秒`,
+    seconds > 0 && t("{seconds}秒", { seconds }),
   ].filter(Boolean);
   activeTools.textContent = active.join(" · ");
   activeTools.hidden = !active.length;
@@ -509,7 +509,7 @@ function cancelCountdown() {
   clearTimeout(countdownTimer);
   countdownTimer = null;
   countdown.hidden = true;
-  setShutterLabel("撮影する", false);
+  setShutterLabel(t("撮影する"), false);
 }
 
 function countDown(seconds) {
@@ -529,7 +529,7 @@ function pressShutter() {
     cancelCountdown();
   } else if (seconds) {
     if (cameraView.classList.contains("camera-live")) hideCameraControls();
-    setShutterLabel("タイマーを止める", true);
+    setShutterLabel(t("タイマーを止める"), true);
     countDown(seconds);
   } else {
     takePhoto();
@@ -538,15 +538,15 @@ function pressShutter() {
 
 async function startCamera() {
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-    setAdvice("この環境ではカメラを使えません。Safariのプレビューを開くか、写真を整える画面で既存の写真を選んでください。");
+    setAdvice(t("この環境ではカメラを使えません。Safariのプレビューを開くか、写真を整える画面で既存の写真を選んでください。"));
     return;
   }
 
   const session = ++cameraSession;
   cameraStart.disabled = true;
   modes.disabled = true;
-  cameraStart.textContent = "カメラに接続中";
-  setAdvice("カメラへのアクセスを許可してください。");
+  cameraStart.textContent = t("カメラに接続中");
+  setAdvice(t("カメラへのアクセスを許可してください。"));
 
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -565,7 +565,7 @@ async function startCamera() {
     cameraStream = stream;
     for (const track of stream.getVideoTracks()) {
       track.addEventListener("ended", () => {
-        if (session === cameraSession) stopCamera("カメラとの接続が切れました。もう一度開始できます。");
+        if (session === cameraSession) stopCamera(t("カメラとの接続が切れました。もう一度開始できます。"));
       });
     }
     video.srcObject = stream;
@@ -581,15 +581,15 @@ async function startCamera() {
     syncCompositionOptions();
     syncTools();
     updateDetection();
-    setGuidance("映像を確認しています。");
+    setGuidance(t("映像を確認しています。"));
     checkFrame();
     (shutter.disabled ? cameraStop : shutter).focus({ preventScroll: true });
     lightTimer = setInterval(checkFrame, 280);
   } catch (error) {
     if (session !== cameraSession) return;
     const message = error.name === "NotAllowedError"
-      ? "カメラへのアクセスが許可されませんでした。設定を確認するか、既存の写真を選んでください。"
-      : "カメラを開始できませんでした。もう一度試すか、既存の写真を選んでください。";
+      ? t("カメラへのアクセスが許可されませんでした。設定を確認するか、既存の写真を選んでください。")
+      : t("カメラを開始できませんでした。もう一度試すか、既存の写真を選んでください。");
     stopCamera(message);
   }
 }
@@ -622,8 +622,8 @@ async function captureThumbnail(capture) {
 function shotNote() {
   if (cameraMission) return cameraMission.review;
   const preset = compositionPresets[genre]?.[selectedIntent()];
-  if (shownCue === "guide" && preset) return `構図の目安：${preset.guide}。`;
-  return shotNotes[shownCue] ?? "残したいものが枠に入っているか確認しましょう。";
+  if (shownCue === "guide" && preset) return t("構図の目安：{guide}。", { guide: preset.guide });
+  return shotNotes[shownCue] ?? t("残したいものが枠に入っているか確認しましょう。");
 }
 
 async function takePhoto() {
@@ -632,7 +632,7 @@ async function takePhoto() {
   const take = mode === "carousel" ? null : { mission: cameraMission, note: shotNote(), preview: null };
   capturing = true;
   shutter.disabled = true;
-  setAdvice("撮った画像を準備しています。");
+  setAdvice(t("撮った画像を準備しています。"));
 
   const capture = document.createElement("canvas");
   const crop = frameCrop();
@@ -658,12 +658,12 @@ async function takePhoto() {
   if (!blob) {
     capturing = false;
     checkFrame();
-    setAdvice("画像にできませんでした。映像が表示されてからもう一度押してください。");
+    setAdvice(t("画像にできませんでした。映像が表示されてからもう一度押してください。"));
     return;
   }
 
   showView("editor");
-  const loading = selectPhoto(blob, take ? "" : "撮影した写真です。枠を確認してから保存できます。", {
+  const loading = selectPhoto(blob, take ? "" : t("撮影した写真です。枠を確認してから保存できます。"), {
     cameraJPEG: mode === "original",
     take,
   });
@@ -678,7 +678,7 @@ retakeCancel.addEventListener("click", () => {
 });
 cameraStart.addEventListener("click", startCamera);
 cameraStop.addEventListener("click", () => {
-  stopCamera("カメラを停止しました。");
+  stopCamera(t("カメラを停止しました。"));
   cameraStart.focus();
 });
 modes.addEventListener("change", () => {
@@ -761,7 +761,7 @@ clearObjectMarker.addEventListener("click", () => {
   objectPicker.focus({ preventScroll: true });
 });
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden && !cameraView.hidden) stopCamera("カメラを停止しました。続けるには再開してください。");
+  if (document.hidden && !cameraView.hidden) stopCamera(t("カメラを停止しました。続けるには再開してください。"));
 });
 window.addEventListener("pagehide", () => stopCamera());
 

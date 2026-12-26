@@ -38,7 +38,7 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
     clearTimeout(timeout);
     if (data.type === "ready") {
       ready = true;
-      onStatus("人物・料理・スマホの候補を端末内で検出します。", true);
+      onStatus(t("人物・料理・スマホの候補を端末内で検出します。"), true);
       onUpdate();
     } else if (data.type === "result") {
       if (requestedCrop === currentCrop) {
@@ -53,12 +53,12 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
   }
 
   function useGrid() {
-    closeWith("検出を利用できません。枠を見ながら撮影できます。");
+    closeWith(t("検出を利用できません。枠を見ながら撮影できます。"));
   }
 
   function start() {
     if (worker) return;
-    onStatus("検出モデルを準備中です。準備中も撮影できます。");
+    onStatus(t("検出モデルを準備中です。準備中も撮影できます。"));
     try {
       if (!context) throw new Error("Canvas unavailable");
       const started = new Worker("detector-worker.js", { type: "module" });
@@ -99,7 +99,7 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
     sentAt = now;
     requestedCrop = currentCrop;
     timeout = setTimeout(() => {
-      closeWith("検出に時間がかかっています。枠を見ながら撮影できます。");
+      closeWith(t("検出に時間がかかっています。枠を見ながら撮影できます。"));
     }, 5000);
     worker.postMessage({ type: "frame", buffer: data.buffer, content: { x, y, width, height } }, [data.buffer]);
   }

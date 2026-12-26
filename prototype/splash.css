@@ -38,6 +38,7 @@
 .splash-promise { align-self: end; font-size: min(6.2vw, 4dvh, 36px); letter-spacing: .06em; line-height: 1.6; }
 .splash-promise span { display: block; }
 .splash-detail { font-size: max(12px, min(3.7vw, 2.2dvh, 18px)); font-weight: 500; letter-spacing: .04em; }
+.splash-name:lang(en) { font-size: min(11vw, 9dvh, 84px); }
 .splash-name { animation: splash-in 1s .1s ease-out backwards; }
 .splash-promise { animation: splash-in .8s .4s ease-out backwards; }
 .splash-detail { animation: splash-in .8s .6s ease-out backwards; }

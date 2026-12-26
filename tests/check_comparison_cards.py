@@ -58,7 +58,7 @@ def check_cards(page):
         left, right = card.getpixel((240, 850)), card.getpixel((790, 850))
         assert right[0] >= left[0] + 45 and right[2] >= left[2] + 15, (left, right)
     open_tool(page, "位置")
-    page.get_by_label("ひとこと（任意）").fill("PRIVATE TEXT IN STORY ONLY")
+    page.get_by_label("テキスト（任意）", exact=True).fill("PRIVATE TEXT IN STORY ONLY")
     open_tool(page, "比べる")
     expect(save_card).to_be_enabled()
     assert download(page, "カードを保存").read_bytes() == story.read_bytes()

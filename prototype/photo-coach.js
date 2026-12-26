@@ -36,7 +36,7 @@ const photoCoach = (() => {
   function closePicker() {
     picker.hidden = true;
     firstCorner = null;
-    markArea.textContent = "残す範囲を指定";
+    markArea.textContent = t("残す範囲を指定");
     preview.width = 0;
     preview.height = 0;
   }
@@ -92,7 +92,7 @@ const photoCoach = (() => {
       && range.bottom * height <= y + cropHeight + tolerance;
 
     if (config.fit === "contain" || fitsCurrentFrame) {
-      advice.textContent = "指定した範囲はこの投稿枠に入っています。";
+      advice.textContent = t("指定した範囲はこの投稿の枠に入っています。");
       return;
     }
 
@@ -104,12 +104,12 @@ const photoCoach = (() => {
     const min = Math.max(0, end - cropSpan);
     const max = Math.min(start, span - cropSpan);
     if (min <= max && span > cropSpan) {
-      advice.textContent = "今の枠では指定した範囲の一部が切れます。枠をずらすと、両端を残せます。";
-      apply.textContent = "収まる位置へ枠を移す";
+      advice.textContent = t("今の枠では指定した範囲の一部が切れます。枠をずらすと、両端を残せます。");
+      apply.textContent = t("収まる位置へ枠を移す");
       recommended = { fit: "cover", position: (min + max) / 2 / (span - cropSpan) * 100 };
     } else {
-      advice.textContent = "この比率で枠をいっぱいにすると、指定した範囲の一部が切れます。余白を足せます。撮り直すなら、残したいものが両方入るよう少し引いてみてください。";
-      apply.textContent = "余白を足して全体を残す";
+      advice.textContent = t("この比率で枠をいっぱいにすると、指定した範囲の一部が切れます。余白を足せます。撮り直すなら、残したいものが両方入るよう少し引いてみてください。");
+      apply.textContent = t("余白を足して全体を残す");
       recommended = { fit: "contain", position: config.position };
     }
     apply.hidden = false;
@@ -153,7 +153,7 @@ const photoCoach = (() => {
     contourToggle.hidden = !afterUrl;
     contourPanel.hidden = !afterUrl || !contoursOpen;
     contourToggle.setAttribute("aria-expanded", String(!contourPanel.hidden));
-    contourToggle.textContent = contoursOpen ? "輪郭比較を閉じる" : "輪郭を比べる";
+    contourToggle.textContent = contoursOpen ? t("輪郭比較を閉じる") : t("輪郭を比べる");
     if (contourPanel.hidden) {
       contourPair = "";
       return;
@@ -162,7 +162,7 @@ const photoCoach = (() => {
     if (contourPair === pair) return;
     contourPair = pair;
     contoursBefore.hidden = contoursAfter.hidden = true;
-    contourNote.textContent = "輪郭を表示しています。";
+    contourNote.textContent = t("輪郭を表示しています。");
     try {
       await Promise.all([before.decode(), after.decode()]);
       if (contourPair !== pair) return;
@@ -172,9 +172,9 @@ const photoCoach = (() => {
       drawContours(before, contoursBefore, width, height);
       drawContours(after, contoursAfter, width, height);
       contoursBefore.hidden = contoursAfter.hidden = false;
-      contourNote.textContent = "同じ投稿枠を同じ大きさで表示しています。白い線は明暗の境目です。模様やノイズにも線が出ます。";
+      contourNote.textContent = t("同じ投稿の枠を同じ大きさで表示しています。白い線は明暗の境目です。模様やノイズにも線が出ます。");
     } catch {
-      if (contourPair === pair) contourNote.textContent = "輪郭を表示できませんでした。写真の比較は引き続き使えます。";
+      if (contourPair === pair) contourNote.textContent = t("輪郭を表示できませんでした。写真の比較は引き続き使えます。");
     }
   }
 
@@ -197,12 +197,12 @@ const photoCoach = (() => {
     updateAdvice(hasImage && !straightened ? ranges.get(source) : null);
     if (straightened) {
       advice.hidden = false;
-      advice.textContent = "水平補正中の見切れは仕上がりで確認できます。範囲指定を使うには水平補正を0°に戻してください。";
+      advice.textContent = t("水平補正中の見切れは仕上がりで確認できます。範囲指定を使うには水平補正を0°に戻してください。");
     }
     drawPicker();
 
     markBefore.disabled = !hasImage || !prepared;
-    markBefore.textContent = reference ? "最初の一枚を入れ替える" : "最初の一枚にする";
+    markBefore.textContent = reference ? t("最初の一枚を入れ替える") : t("最初の一枚にする");
     clearBefore.hidden = !reference;
     comparison.hidden = !reference;
     afterFigure.hidden = !second;
@@ -214,15 +214,15 @@ const photoCoach = (() => {
     refreshContours();
     photoAdjustments.refreshObservation();
     guide.textContent = second
-      ? "同じ投稿比率で、残したいものや写り方の違いを見比べられます。"
-      : "最初の一枚を指定してから、次の写真を選ぶかカメラで撮ってください。";
+      ? t("同じ投稿比率で、残したいものや写り方の違いを見比べられます。")
+      : t("最初の一枚を指定してから、次の写真を選ぶかカメラで撮ってください。");
   }
 
   function selectCorner(point) {
     cursor = point;
     if (!firstCorner) {
       firstCorner = point;
-      advice.textContent = "反対側の角を選んでください。";
+      advice.textContent = t("反対側の角を選んでください。");
       apply.hidden = true;
       advice.hidden = false;
       drawPicker();
@@ -234,7 +234,7 @@ const photoCoach = (() => {
     const top = Math.min(point.y, firstCorner.y);
     const bottom = Math.max(point.y, firstCorner.y);
     if (right - left < 0.015 || bottom - top < 0.015) {
-      advice.textContent = "最初の角から少し離れた場所を選んでください。";
+      advice.textContent = t("最初の角から少し離れた場所を選んでください。");
       drawPicker();
       return;
     }
@@ -247,7 +247,7 @@ const photoCoach = (() => {
   markArea.addEventListener("click", () => {
     if (picker.hidden) {
       picker.hidden = false;
-      markArea.textContent = "元の写真を閉じる";
+      markArea.textContent = t("元の写真を閉じる");
       drawPicker();
       preview.focus();
     } else {
@@ -296,7 +296,7 @@ const photoCoach = (() => {
       cardPhoto: comparisonCard.capture(photo.image, { fit, position }, photoAdjustments.get(source)),
     });
     refresh();
-    showStatus("最初の一枚に指定しました。次の写真を選ぶか、カメラで撮影してください。");
+    showStatus(t("最初の一枚に指定しました。次の写真を選ぶか、カメラで撮影してください。"));
   });
   clearBefore.addEventListener("click", () => {
     const reference = references.get(comparisonKey());

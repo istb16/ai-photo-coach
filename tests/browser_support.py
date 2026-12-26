@@ -86,9 +86,9 @@ def select_format(page, mode):
     choices = page.locator("#output-modes")
     choices.get_by_text("通常の写真" if mode == "original" else "Instagram", exact=True).click()
     if mode != "original":
-        choices.get_by_text("ストーリー" if mode == "story" else "投稿", exact=True).click()
+        choices.get_by_text("ストーリーズ" if mode == "story" else "投稿", exact=True).click()
     if mode in {"feed", "carousel"}:
-        choices.get_by_text("1枚" if mode == "feed" else "複数枚", exact=True).click()
+        choices.get_by_text("1枚" if mode == "feed" else "カルーセル", exact=True).click()
 
 
 def download(page, label):

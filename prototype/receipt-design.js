@@ -134,40 +134,6 @@ const receiptDesign = (() => {
     return best;
   }
 
-  function wrap(context, value, font, maxWidth) {
-    context.font = font;
-    const text = value.trim().replace(/\s+/g, " ");
-    const tokens = typeof Intl.Segmenter === "function"
-      ? Array.from(new Intl.Segmenter(undefined, { granularity: "word" }).segment(text), ({ segment }) => segment)
-      : text.match(/[A-Za-z0-9]+|./gu) ?? [];
-    const lines = [];
-    let line = "";
-    for (const token of tokens) {
-      if (token === " ") {
-        if (line) line += token;
-        continue;
-      }
-      if (line && context.measureText(line + token).width > maxWidth) {
-        lines.push(line.trimEnd());
-        line = "";
-      }
-      if (context.measureText(token).width <= maxWidth) {
-        line += token;
-        continue;
-      }
-      // A long unbroken token still has to fit the line.
-      for (const character of token) {
-        if (line && context.measureText(line + character).width > maxWidth) {
-          lines.push(line);
-          line = "";
-        }
-        line += character;
-      }
-    }
-    if (line) lines.push(line);
-    return lines;
-  }
-
   function insetForRotation(area, angle) {
     const sine = Math.abs(Math.sin(angle));
     const cosine = Math.cos(angle);
@@ -192,8 +158,8 @@ const receiptDesign = (() => {
     const textWidth = width - 2 * (Math.max(margin, 16) + pad) - rail;
     const dateWidth = sideBySide ? textWidth * 0.29 : textWidth;
     const noteWidth = sideBySide ? textWidth - dateWidth - 34 : textWidth;
-    const dateLines = rail ? [] : wrap(context, date, theme.dateFont, dateWidth);
-    const noteLines = wrap(context, note, theme.noteFont, noteWidth);
+    const dateLines = rail ? [] : wrapText(context, date, theme.dateFont, dateWidth);
+    const noteLines = wrapText(context, note, theme.noteFont, noteWidth);
     const dateHeight = dateLines.length * dateStep;
     const noteHeight = noteLines.length * noteStep;
     const separator = dateHeight && noteHeight ? 8 : 0;

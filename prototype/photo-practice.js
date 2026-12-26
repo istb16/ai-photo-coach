@@ -64,20 +64,20 @@ function observePracticePhoto(image, preview) {
   const missions = {
     light: {
       genre: "auto",
-      instruction: "窓や照明の方から、主役に光が当たる角度を探して撮ります。",
-      review: "光の向きの振り返り。主役の見せたい部分に光が当たり、明るすぎる部分が目立たないか確認しましょう。",
+      instruction: t("窓や照明の方から、主役に光が当たる角度を探して撮ります。"),
+      review: t("光の向きの振り返り。主役の見せたい部分に光が当たり、明るすぎる部分が目立たないか確認しましょう。"),
     },
     space: {
       genre: "object",
       intent: "left",
-      instruction: "小物を左の三分割線に寄せて、右に余白を残します。",
-      review: "余白の振り返り。小物の形が切れず、右の余白に主役より目立つものが入っていないか確認しましょう。",
+      instruction: t("小物を左の三分割線に寄せて、右に余白を残します。"),
+      review: t("余白の振り返り。小物の形が切れず、右の余白に主役より目立つものが入っていないか確認しましょう。"),
     },
     horizon: {
       genre: "landscape",
       intent: "sky",
-      instruction: "水平線を下の三分割線に寄せて、空を広く撮ります。",
-      review: "水平線の振り返り。水平線の傾きと、空が入ったことで風景の印象がどう変わったかを確認しましょう。",
+      instruction: t("水平線を下の三分割線に寄せて、空を広く撮ります。"),
+      review: t("水平線の振り返り。水平線の傾きと、空が入ったことで風景の印象がどう変わったかを確認しましょう。"),
     },
   };
   const maxPhotos = 12;
@@ -85,13 +85,13 @@ function observePracticePhoto(image, preview) {
   let notice = "";
   let thirdsExercise = false;
 
-  const shapes = { portrait: "縦長", landscape: "横長", square: "正方形に近い" };
-  const colors = { warm: "赤系が多め", cool: "青系が多め", other: "赤・青の偏りが小さい", unknown: "色不明" };
-  const positions = { left: "左寄り", center: "中央", right: "右寄り", unknown: "判定を保留" };
+  const shapes = { portrait: t("縦長"), landscape: t("横長"), square: t("正方形に近い") };
+  const colors = { warm: t("赤系が多め"), cool: t("青系が多め"), other: t("赤・青の偏りが小さい"), unknown: t("色不明") };
+  const positions = { left: t("左寄り"), center: t("中央"), right: t("右寄り"), unknown: t("判定を保留") };
   const readPhotos = createPhotoReader(items, {
-    onStart: ({ detail }) => { detail.textContent = "読み取り中"; },
+    onStart: ({ detail }) => { detail.textContent = t("読み取り中"); },
     onRead: showObservation,
-    onFail: ({ detail }) => { detail.textContent = "読み込めません。別の写真を追加できます。"; },
+    onFail: ({ detail }) => { detail.textContent = t("読み込めません。別の写真を追加できます。"); },
     onSettled: refresh,
   });
   const thirdsIntents = { object: "left", person: "upper", food: "thirds", plush: "place", landscape: "sky" };
@@ -106,9 +106,9 @@ function observePracticePhoto(image, preview) {
     const name = document.createElement("strong");
     name.textContent = file.name;
     const detail = document.createElement("p");
-    detail.textContent = "読み取り待ち";
+    detail.textContent = t("読み取り待ち");
     description.append(name, detail);
-    const remove = button("除外", () => {
+    const remove = button(t("除外"), () => {
       const next = row.nextElementSibling ?? row.previousElementSibling;
       items.splice(items.indexOf(item), 1);
       row.remove();
@@ -116,7 +116,7 @@ function observePracticePhoto(image, preview) {
       refresh();
       (next?.querySelector("button") ?? add).focus();
     });
-    remove.setAttribute("aria-label", `${file.name}を除外`);
+    remove.setAttribute("aria-label", t("{name}を除外", { name: file.name }));
     row.append(preview, description, remove);
     list.append(row);
     return Object.assign(item, { row, preview, detail });
@@ -126,8 +126,8 @@ function observePracticePhoto(image, preview) {
     const info = observePracticePhoto(image, item.preview);
     item.information = { ...info, day };
     item.preview.hidden = false;
-    const light = info.mean === null ? "明るさ不明" : `明るさ ${info.mean}/255`;
-    item.detail.textContent = `${shapes[info.shape]} · ${light} · ${colors[info.color]} · 位置 ${positions[info.position]}`;
+    const light = info.mean === null ? t("明るさ不明") : t("明るさ {mean}/255", { mean: info.mean });
+    item.detail.textContent = [shapes[info.shape], light, colors[info.color], t("位置 {position}", { position: positions[info.position] })].join(" · ");
   }
 
   function refresh() {
@@ -138,20 +138,24 @@ function observePracticePhoto(image, preview) {
     const waiting = items.length - total - failed;
     add.disabled = items.length >= maxPhotos;
     clear.hidden = list.hidden = items.length === 0;
-    const extra = [waiting ? `読み取り中 ${waiting}枚` : "", failed ? `読み込めない写真 ${failed}枚` : "", notice];
-    count.textContent = `選択 ${items.length} / ${maxPhotos}枚 · 分析済み ${total}枚${extra.filter(Boolean).map((label) => ` · ${label}`).join("")}`;
+    const extra = [waiting ? t("読み取り中 {count}枚", { count: waiting }) : "", failed ? t("読み込めない写真 {count}枚", { count: failed }) : "", notice];
+    count.textContent = [
+      t("選択 {count} / {max}枚", { count: items.length, max: maxPhotos }),
+      t("分析済み {count}枚", { count: total }),
+      ...extra.filter(Boolean),
+    ].join(" · ");
     const { dates, sameDay, label: span } = captureDates(analyzed);
     period.textContent = total ? (dates.length
-      ? `確認できた撮影日 ${span}（${dates.length}枚 · 日付不明 ${total - dates.length}枚）`
-      : `撮影日不明 ${total}枚。撮影日はJPEGのEXIFから確認します。`) : "";
+      ? t("確認できた撮影日 {span}（{dated}枚 · 日付不明 {undated}枚）", { span, dated: dates.length, undated: total - dates.length })
+      : t("撮影日不明 {count}枚。撮影日はJPEGのEXIFから確認します。", { count: total })) : "";
     summary.hidden = exercise.hidden = total === 0;
     if (!total) {
-      limits.textContent = "写真を選ぶと、傾向と練習が表示されます。";
+      limits.textContent = t("写真を選ぶと、傾向と練習が表示されます。");
       summary.replaceChildren();
       return;
     }
     const tally = (property, value) => analyzed.filter((result) => result[property] === value).length;
-    const spread = Object.entries(shapes).map(([key, title]) => `${title} ${tally("shape", key)}枚`).join("、");
+    const spread = Object.entries(shapes).map(([key, title]) => t("{title} {count}枚", { title, count: tally("shape", key) })).join(t("、"));
     const dark = analyzed.filter(({ mean }) => mean !== null && mean < 90).length;
     const bright = analyzed.filter(({ mean }) => mean !== null && mean >= 170).length;
     const centered = tally("position", "center");
@@ -159,37 +163,41 @@ function observePracticePhoto(image, preview) {
     const warm = tally("color", "warm");
     const cool = tally("color", "cool");
     const observations = [
-      `縦横比　${spread}`,
-      `明るさ　暗め ${dark}枚、明るめ ${bright}枚（0–255の画面上の値）`,
-      `色　赤系が多め ${warm}枚、青系が多め ${cool}枚`,
-      `位置の候補　左 ${tally("position", "left")}枚、中央 ${centered}枚、右 ${tally("position", "right")}枚、判定保留 ${unknown}枚`,
+      t("縦横比　{spread}", { spread }),
+      t("明るさ　暗め {dark}枚、明るめ {bright}枚（0–255の画面上の値）", { dark, bright }),
+      t("色　赤系が多め {warm}枚、青系が多め {cool}枚", { warm, cool }),
+      t("位置の候補　左 {left}枚、中央 {centered}枚、右 {right}枚、判定保留 {unknown}枚", {
+        left: tally("position", "left"), centered, right: tally("position", "right"), unknown,
+      }),
     ];
     summary.replaceChildren(...observations.map((message) => {
       const row = document.createElement("li");
       row.textContent = message;
       return row;
     }));
-    const narrowSample = total < 3 ? " 枚数が少ないため、写真を足すと違いを見比べやすくなります。"
-      : dates.length === total && sameDay ? " 分析した写真は同じ撮影日のものです。"
+    const narrowSample = total < 3 ? t(" 枚数が少ないため、写真を足すと違いを見比べやすくなります。")
+      : dates.length === total && sameDay ? t(" 分析した写真は同じ撮影日のものです。")
       : Math.max(...Object.keys(shapes).map((shape) => tally("shape", shape))) === total
-        ? " 分析した写真は同じ向きに偏っています。" : "";
-    limits.textContent = `結果は今回選んだ写真に限ります。${narrowSample}`;
+        ? t(" 分析した写真は同じ向きに偏っています。") : "";
+    limits.textContent = t("結果は今回選んだ写真に限ります。") + narrowSample;
     if (total >= 3 && dark / total >= 0.6) {
-      task.textContent = `暗めの写真が${dark}枚あります。同じ被写体を、今の向きと光が当たる向きで一枚ずつ撮り、見え方を比べてみましょう。`;
+      task.textContent = t("暗めの写真が{count}枚あります。同じ被写体を、今の向きと光が当たる向きで一枚ずつ撮り、見え方を比べてみましょう。", { count: dark });
     } else if (centered >= 3 && centered / Math.max(1, total - unknown) >= 2 / 3) {
       thirdsExercise = true;
-      task.textContent = `中央に位置の候補がある写真が${centered}枚あります。同じ被写体を、次は三分割線の近くに置いて一枚撮ってみましょう。`;
+      task.textContent = t("中央に位置の候補がある写真が{count}枚あります。同じ被写体を、次は三分割線の近くに置いて一枚撮ってみましょう。", { count: centered });
     } else if (total >= 3 && Math.max(warm, cool) / total >= 0.6) {
-      task.textContent = `${warm > cool ? "赤系" : "青系"}が多めの写真が${Math.max(warm, cool)}枚あります。同じ被写体で、背景の色だけ変えて一枚撮ってみましょう。`;
+      task.textContent = t("{color}が多めの写真が{count}枚あります。同じ被写体で、背景の色だけ変えて一枚撮ってみましょう。", {
+        color: warm > cool ? t("赤系") : t("青系"), count: Math.max(warm, cool),
+      });
     } else {
-      task.textContent = "同じ被写体を、今の位置から一枚、少し引いて周りを入れた位置からもう一枚撮ってみましょう。";
+      task.textContent = t("同じ被写体を、今の位置から一枚、少し引いて周りを入れた位置からもう一枚撮ってみましょう。");
     }
   }
 
   add.addEventListener("click", () => input.click());
   onFilesChosen(input, (files) => {
     const accepted = files.slice(0, maxPhotos - items.length);
-    notice = accepted.length < files.length ? "上限を超えた写真は追加していません" : "";
+    notice = accepted.length < files.length ? t("上限を超えた写真は追加していません") : "";
     items.push(...accepted.map(entry));
     refresh();
     readPhotos();

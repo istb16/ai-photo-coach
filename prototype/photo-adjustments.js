@@ -69,8 +69,9 @@ const photoAdjustments = (() => {
       total += pixels[i + 3] * luminance(pixels[i], pixels[i + 1], pixels[i + 2]);
       opacity += pixels[i + 3];
     }
-    const area = range ? "指定範囲" : "全体";
-    return opacity ? `元の写真の${area}の平均明るさ ${Math.round(total / opacity)} / 255` : "";
+    if (!opacity) return "";
+    const mean = Math.round(total / opacity);
+    return range ? t("元の写真の指定範囲の平均明るさ {mean} / 255", { mean }) : t("元の写真の全体の平均明るさ {mean} / 255", { mean });
   }
 
   function refreshObservation() {
@@ -137,7 +138,7 @@ const photoAdjustments = (() => {
     if (!firstPoint) {
       firstPoint = point;
       drawPickedPoint(drawing, point.x * preview.width, point.y * preview.height);
-      instructions.textContent = "線のもう一方の端を選んでください。";
+      instructions.textContent = t("線のもう一方の端を選んでください。");
       return;
     }
     const dx = (point.x - firstPoint.x) * image.naturalWidth;
@@ -145,7 +146,7 @@ const photoAdjustments = (() => {
     const angle = Math.round(-Math.atan(dy / dx) * 1800 / Math.PI) / 10;
     if (Math.abs(point.x - firstPoint.x) < 0.04 || Math.abs(angle) > 15) {
       setPicker(true);
-      instructions.textContent = "横に離れた二点を選んでください。補正できる角度は±15°です。";
+      instructions.textContent = t("横に離れた二点を選んでください。補正できる角度は±15°です。");
       return;
     }
     straighten.value = String(angle);
