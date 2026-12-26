@@ -76,6 +76,10 @@ def check_guide_flow(page, origin):
     """)
 
     assert page.goto(origin + "/", wait_until="networkidle").ok
+    # Close the splash first, so only requests made on the way to the guides are recorded.
+    page.keyboard.press("Escape")
+    expect(page.locator("#splash")).to_have_count(0)
+    page.wait_for_load_state("networkidle")
     requests.clear()
     page.get_by_role("link", name="スマホ撮影ガイド").click()
     for language, alternate in (("ja", "en"), ("en", "ja")):
@@ -103,7 +107,7 @@ def check_guide_flow(page, origin):
     for request in requests:
         url = urlsplit(request.url)
         assert url.netloc == urlsplit(origin).netloc and not url.query, request.url
-        assert url.path in GUIDE_ASSETS.union(GUIDE_PATHS.values()), request.url
+        assert url.path in GUIDE_ASSETS.union(GUIDE_PATHS.values()), (request.url, request.frame.url)
         assert request.method == "GET" and not request.post_data, request.url
 
     for language, path in GUIDE_PATHS.items():

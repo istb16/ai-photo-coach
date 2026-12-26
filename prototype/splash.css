@@ -1,0 +1,58 @@
+/* The opening splash. Only the app page loads this file; the guides share styles.css. */
+@font-face {
+  font-family: "Splash Mincho";
+  font-weight: 600;
+  src: url("/vendor/shippori-mincho/shippori-mincho-splash.woff2") format("woff2");
+}
+/* The splash closes with CSS alone, so a script failure cannot leave it covering the app. */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  overflow: hidden;
+  color: #2a2018;
+  background: #b89d82;
+  touch-action: none;
+  animation: splash-out .4s 3s forwards;
+}
+.splash-photo {
+  position: absolute;
+  inset: 0;
+  background: url("/splash.webp") 50% 45% / cover;
+  transform-origin: 65% 70%;
+  animation: splash-settle 3.4s cubic-bezier(.2, .6, .3, 1) backwards;
+}
+/* The text sits in the open wall above the glass. */
+.splash-text {
+  position: absolute;
+  top: max(11dvh, calc(env(safe-area-inset-top) + 24px));
+  left: max(8vw, env(safe-area-inset-left));
+  white-space: nowrap;
+}
+.splash-name, .splash-promise { font-family: "Splash Mincho", "Hiragino Mincho ProN", "Yu Mincho", serif; font-weight: 600; }
+.splash-name { font-size: min(12vw, 8dvh, 72px); letter-spacing: .06em; line-height: 1.2; }
+.splash-promise { margin-block-start: .9em; font-size: min(6.4vw, 4dvh, 34px); letter-spacing: .06em; line-height: 1.6; }
+.splash-promise span { display: block; }
+.splash-detail { margin-block-start: 1em; font-size: max(12px, min(3.7vw, 2.2dvh, 16px)); font-weight: 500; letter-spacing: .04em; }
+.splash-name { animation: splash-in 1s .1s ease-out backwards; }
+.splash-promise { animation: splash-in .8s .4s ease-out backwards; }
+.splash-detail { animation: splash-in .8s .6s ease-out backwards; }
+@media (min-aspect-ratio: 1/1) {
+  .splash-photo {
+    left: auto;
+    width: 54vw;
+    background-position: 50% 74%;
+    mask-image: linear-gradient(to right, transparent, #000 45%);
+  }
+  .splash-text { top: 50%; left: max(6vw, env(safe-area-inset-left)); transform: translateY(-50%); }
+  .splash-name { font-size: min(5.6vw, 14dvh, 80px); }
+  .splash-promise { font-size: min(3vw, 7dvh, 36px); }
+  .splash-detail { font-size: max(12px, min(1.7vw, 16px)); }
+}
+@keyframes splash-settle { from { transform: scale(1.07); } }
+@keyframes splash-in { from { opacity: 0; filter: blur(6px); } }
+@keyframes splash-out { to { opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) {
+  .splash { animation-duration: 1ms; }
+  .splash :is(.splash-photo, p) { animation: none; }
+}

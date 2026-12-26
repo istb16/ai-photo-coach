@@ -57,68 +57,6 @@ input:focus-visible,
   outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
-@font-face {
-  font-family: "Splash Mincho";
-  font-weight: 600;
-  src: url("/vendor/shippori-mincho/shippori-mincho-splash.woff2") format("woff2");
-}
-/* The splash closes with CSS alone, so a script failure cannot leave it covering the app. */
-.splash {
-  position: fixed;
-  inset: 0;
-  z-index: 30;
-  overflow: hidden;
-  color: #2a2018;
-  background: #b89d82;
-  touch-action: none;
-  animation: splash-out .4s 3s forwards;
-}
-.splash-photo {
-  position: absolute;
-  inset: 0;
-  background: url("/splash.webp") 50% 45% / cover;
-  transform-origin: 65% 70%;
-  animation: splash-settle 3.4s cubic-bezier(.2, .6, .3, 1) backwards;
-}
-/* Vertical lines run right to left in the open wall above the glass. */
-.splash-text {
-  position: absolute;
-  top: max(6dvh, calc(env(safe-area-inset-top) + 16px));
-  right: max(8vw, env(safe-area-inset-right));
-  display: flex;
-  gap: min(6vw, 32px);
-  writing-mode: vertical-rl;
-  flex-direction: column;
-  white-space: nowrap;
-}
-.splash-name, .splash-promise { font-family: "Splash Mincho", "Hiragino Mincho ProN", "Yu Mincho", serif; font-weight: 600; }
-.splash-name { font-size: min(13.5vw, 6.6dvh, 72px); letter-spacing: .1em; line-height: 1; }
-.splash-name span { margin-inline-end: .1em; text-combine-upright: all; }
-.splash-promise { font-size: min(5.8vw, 2.9dvh, 30px); letter-spacing: .1em; line-height: 1.75; }
-.splash-promise span { display: block; }
-.splash-promise span + span { padding-inline-start: 1.6em; }
-.splash-detail { font-size: max(12px, min(3.6vw, 1.8dvh, 16px)); font-weight: 500; letter-spacing: .06em; }
-.splash-name { animation: splash-in 1s .1s ease-out backwards; }
-.splash-promise { animation: splash-in .8s .4s ease-out backwards; }
-.splash-detail { animation: splash-in .8s .6s ease-out backwards; }
-@media (min-aspect-ratio: 1/1) {
-  .splash-photo {
-    left: auto;
-    width: 54vw;
-    background-position: 50% 74%;
-    mask-image: linear-gradient(to right, transparent, #000 45%);
-  }
-  .splash-text { top: 12dvh; right: 56vw; gap: min(4vw, 48px); }
-  .splash-name { font-size: min(11dvh, 88px); }
-  .splash-promise { font-size: min(5dvh, 34px); }
-}
-@keyframes splash-settle { from { transform: scale(1.07); } }
-@keyframes splash-in { from { opacity: 0; filter: blur(6px); } }
-@keyframes splash-out { to { opacity: 0; visibility: hidden; } }
-@media (prefers-reduced-motion: reduce) {
-  .splash { animation-duration: 1ms; }
-  .splash :is(.splash-photo, p) { animation: none; }
-}
 .shell { max-width: 1040px; margin-inline: auto; padding-inline: 24px; }
 
 .site-header { border-bottom: 1px solid var(--border); padding-block-start: env(safe-area-inset-top); }
