@@ -3,7 +3,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect
 
-from browser_support import open_browser, open_camera, parse_arguments, record_requests
+from browser_support import open_browser, open_camera, parse_arguments, record_requests, set_camera_option
 
 
 PHOTO = Path(__file__).resolve().parent / "fixtures/composition/pizza.jpg"
@@ -65,7 +65,7 @@ def check_mobile(browser, url, width, height):
         expect(page.locator("#camera-start")).to_be_visible()
         expect(page.locator("#shutter")).to_be_hidden()
         assert page.evaluate("window.mediaStarts") == 0
-        page.locator("#detection-enabled").uncheck()
+        set_camera_option(page, "自動検出", False)
         page.locator("#camera-start").click()
         expect(page.locator("#shutter")).to_be_enabled()
         assert page.evaluate("window.mediaStarts") == 1

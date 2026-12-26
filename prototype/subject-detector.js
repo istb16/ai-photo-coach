@@ -53,7 +53,7 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
   }
 
   function useGrid() {
-    closeWith("検出を利用できません。グリッドを見ながら撮影できます。");
+    closeWith("検出を利用できません。枠を見ながら撮影できます。");
   }
 
   function start() {
@@ -99,7 +99,7 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
     sentAt = now;
     requestedCrop = currentCrop;
     timeout = setTimeout(() => {
-      closeWith("検出に時間がかかっています。グリッドを見ながら撮影できます。");
+      closeWith("検出に時間がかかっています。枠を見ながら撮影できます。");
     }, 5000);
     worker.postMessage({ type: "frame", buffer: data.buffer, content: { x, y, width, height } }, [data.buffer]);
   }

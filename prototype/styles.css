@@ -406,15 +406,80 @@ body:has(.shot-review[open]) { overflow: hidden; }
   .shot-actions .icon { display: none; }
 }
 .camera-controls .mission-note { margin-block: 4px; font-weight: 670; }
-.detection-option {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  font-size: var(--text-body);
+#camera-settings-open { display: flex; align-items: center; gap: 6px; min-height: 44px; }
+.camera-active-tools { display: none; }
+.guidance-off .camera-advice[data-guidance] { visibility: hidden; }
+.camera-tools { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-block: 8px 12px; }
+.camera-live .camera-tools { justify-content: center; gap: 8px; margin: 0; }
+.camera-tools fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.camera-countdown {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  color: white;
+  font-size: 112px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-shadow: 0 2px 16px #000c;
 }
-.detection-option input { accent-color: var(--accent); }
-.page-heading #detection-download { margin-top: 0; font-size: var(--text-note); }
+.camera-settings {
+  width: min(100%, 480px);
+  max-width: none;
+  max-height: min(74dvh, 620px);
+  margin: auto auto 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 0;
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  color: var(--ink);
+  background: var(--surface);
+}
+.camera-settings::backdrop { background: #0c121040; }
+body:has(.camera-settings[open]) { overflow: hidden; }
+.camera-settings form { padding: 0 max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+.camera-settings header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 10px 6px;
+  background: var(--surface);
+}
+.camera-settings h2:focus { outline: none; }
+.camera-settings button { min-height: 44px; }
+.camera-settings fieldset { margin: 0 0 12px; padding: 0; border: 0; }
+.camera-settings legend { padding: 0; color: var(--muted); font-size: var(--text-note); font-weight: 650; }
+.camera-settings label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding-block: 4px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-body);
+  cursor: pointer;
+}
+.camera-settings small { display: block; color: var(--muted); font-size: var(--text-note); }
+.camera-settings input {
+  appearance: none;
+  flex: none;
+  width: 48px;
+  height: 28px;
+  margin: 0;
+  border-radius: var(--radius-round);
+  background: radial-gradient(circle at 14px 50%, white 11px, transparent 11.5px) var(--control-border);
+  cursor: pointer;
+}
+.camera-settings input:checked { background: radial-gradient(circle at 34px 50%, white 11px, transparent 11.5px) var(--accent); }
+@media (orientation: landscape) and (max-height: 560px) {
+  .camera-settings { width: 360px; height: 100dvh; max-height: none; margin: 0 0 0 auto; border-radius: 0; }
+}
+.page-heading #detection-download { margin-top: 8px; font-size: var(--text-note); }
 #shutter { min-width: 112px; min-height: 48px; }
 #camera-controls-toggle { display: none; }
 
@@ -465,7 +530,7 @@ body:has(.camera-live) { overflow: hidden; }
   border-radius: 0;
 }
 .camera-live :is(.camera-heading h1, .camera-intro, #detection-download, .camera-explanation) { display: none; }
-.camera-live :is(.icon-button span, #shutter span, .subject-mode legend, .keyboard-help, #detection-status[data-routine]) {
+.camera-live :is(.icon-button span, #shutter span, .subject-mode legend, .camera-tools legend, .keyboard-help, #detection-status[data-routine]) {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -486,19 +551,28 @@ body:has(.camera-live) { overflow: hidden; }
   padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
 }
 .camera-live .camera-toolbar { flex-wrap: wrap; gap: 8px; margin: 0; }
-.camera-live :is(#camera-stop, #retake-cancel, #clear-object-marker, .detection-option, #camera-controls-toggle, #camera-capture-size) {
+.camera-live :is(#camera-stop, #retake-cancel, #clear-object-marker, #camera-settings-open, .camera-active-tools, #camera-controls-toggle, #camera-capture-size) {
   min-height: 44px;
   border: 1px solid #ffffff66;
   border-radius: var(--radius-round);
   color: white;
   background: var(--camera-glass);
 }
-.camera-live :is(#camera-stop, #retake-cancel, #clear-object-marker, #camera-controls-toggle):hover { background: var(--camera); }
+.camera-live :is(#camera-stop, #retake-cancel, #clear-object-marker, #camera-settings-open, #camera-controls-toggle):hover { background: var(--camera); }
 .camera-live :is(button, input):focus-visible,
 .camera-live .options label:has(:focus-visible) { outline-color: white; }
 .camera-live #camera-stop { width: 44px; padding: 0; }
-.camera-live .detection-option { margin-inline-start: auto; padding-inline: 14px; }
-.camera-live .detection-option input { accent-color: var(--guide); }
+.camera-live #camera-settings-open { margin-inline-start: auto; padding-inline: 11px 14px; font-size: var(--text-note); }
+.camera-live #camera-settings-open .icon { width: 18px; height: 18px; }
+.camera-live.controls-hidden .camera-active-tools {
+  position: absolute;
+  inset: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) auto auto;
+  display: flex;
+  align-items: center;
+  padding-inline: 14px;
+  font-size: var(--text-note);
+  font-variant-numeric: tabular-nums;
+}
 
 .camera-live .camera-controls {
   position: absolute;
@@ -534,7 +608,7 @@ body:has(.camera-live) { overflow: hidden; }
   background: var(--camera-glass);
 }
 .camera-live .subject-mode > .options label { flex: 1; min-width: 0; }
-.camera-live .subject-mode .options span { border: 0; color: white; background: none; }
+.camera-live :is(.subject-mode, .camera-tools) .options span { border: 0; color: white; background: none; }
 .camera-live .subject-mode > .options span {
   flex-direction: column;
   justify-content: center;
@@ -544,7 +618,7 @@ body:has(.camera-live) { overflow: hidden; }
   font-size: var(--text-icon);
   white-space: nowrap;
 }
-.camera-live .subject-mode .options label:has(:checked) span { color: var(--camera); background: white; }
+.camera-live :is(.subject-mode, .camera-tools) .options label:has(:checked) span { color: var(--camera); background: white; }
 .camera-live .subject-mode .composition-options {
   position: absolute;
   inset: auto 0 calc(100% + 8px);
@@ -552,14 +626,15 @@ body:has(.camera-live) { overflow: hidden; }
   max-width: calc(100% - 16px);
   margin: 0 auto;
 }
-.camera-live .composition-options .options {
+.camera-live :is(.composition-options, .camera-tools) .options {
   flex-wrap: nowrap;
   gap: 0;
   margin: 0;
   border-radius: var(--radius-round);
   background: var(--camera-glass);
 }
-.camera-live .composition-options .options span { padding-inline: 14px; border-radius: var(--radius-round); font-size: var(--text-note); white-space: nowrap; }
+.camera-live :is(.composition-options, .camera-tools) .options span { padding-inline: 14px; border-radius: var(--radius-round); font-size: var(--text-note); white-space: nowrap; }
+@media (max-width: 360px) { .camera-live .camera-tools .options span { padding-inline: 9px; } }
 .camera-live .camera-notes {
   position: absolute;
   inset: auto 8px calc(100% + 8px);
@@ -598,18 +673,19 @@ body:has(.camera-live) { overflow: hidden; }
   background: white content-box;
 }
 .camera-live #shutter:active { padding: 8px; }
+.camera-live #shutter[data-counting] { background: linear-gradient(white, white) center / 24px 24px no-repeat; }
 
 /* The advice and the subject choices take turns in one row, so nothing else moves. */
-.camera-live :is(.camera-advice, .detection-option, .subject-mode, .camera-notes > :not(#camera-mission)) {
+.camera-live :is(.camera-advice, #camera-settings-open, .subject-mode, .camera-notes > :not(#camera-mission)) {
   transition: opacity .2s, visibility .2s;
 }
 .camera-live:not(.controls-hidden) .camera-advice { opacity: 0; }
-.camera-live.controls-hidden :is(.detection-option, .subject-mode, .camera-notes > :not(#camera-mission)) {
+.camera-live.controls-hidden :is(#camera-settings-open, .subject-mode, .camera-notes > :not(#camera-mission)) {
   opacity: 0;
   visibility: hidden;
 }
 @media (prefers-reduced-motion: reduce) {
-  .camera-live :is(.camera-advice, .detection-option, .subject-mode, .camera-notes > *) { transition: none; }
+  .camera-live :is(.camera-advice, #camera-settings-open, .subject-mode, .camera-notes > *) { transition: none; }
 }
 @media (orientation: landscape) {
   .camera-live .camera-frame {

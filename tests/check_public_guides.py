@@ -11,7 +11,7 @@ from xml.etree import ElementTree
 
 from playwright.sync_api import expect
 
-from browser_support import open_browser, record_errors
+from browser_support import open_browser, record_errors, set_camera_option
 
 
 PRODUCTION = "https://aipc.tk3.biz"
@@ -113,7 +113,7 @@ def check_guide_flow(page, origin):
         expect(page.locator("#camera-start")).to_be_visible()
         expect(page.locator("#shutter")).to_be_hidden()
         assert page.evaluate("window.cameraRequests") == 0
-        page.locator("#detection-enabled").uncheck()
+        set_camera_option(page, "自動検出", False)
         page.locator("#camera-start").click()
         expect(page.locator("#shutter")).to_be_enabled()
         assert page.evaluate("window.cameraRequests") == 1

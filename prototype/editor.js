@@ -605,13 +605,30 @@ startDrop.addEventListener("drop", (event) => {
   startDrop.removeAttribute("data-dragging");
   if (event.dataTransfer.files.length) importFiles(Array.from(event.dataTransfer.files));
 });
+const outputChoices = ["purpose", "instagram-format", "post-size", "feed-format"];
+
+function chosenOutput() {
+  return Object.fromEntries(outputChoices.map((name) => [name, modes.querySelector(`[name="${name}"]:checked`).value]));
+}
+
+function outputMode({ purpose, "instagram-format": instagramFormat, "post-size": postSize }) {
+  if (purpose === "original") return "original";
+  return instagramFormat === "story" ? "story" : postSize;
+}
+
+function restoreOutput() {
+  const saved = savedChoices.get("output");
+  for (const name of outputChoices) checkSavedOption(modes, name, saved[name]);
+  const output = chosenOutput();
+  mode = outputMode(output);
+  feedFormat = output["feed-format"];
+}
+
 modes.addEventListener("change", ({ target }) => {
+  const output = chosenOutput();
+  savedChoices.save("output", output);
   if (target.name !== "feed-format") {
-    const purpose = modes.querySelector('[name="purpose"]:checked').value;
-    const instagramFormat = modes.querySelector('[name="instagram-format"]:checked').value;
-    const postSize = modes.querySelector('[name="post-size"]:checked').value;
-    const instagramOutput = instagramFormat === "story" ? "story" : postSize;
-    switchOutput(purpose === "original" ? "original" : instagramOutput);
+    switchOutput(outputMode(output));
     return;
   }
   feedFormat = target.value;
@@ -650,6 +667,7 @@ window.addEventListener("pagehide", (event) => {
   photoCoach.dispose();
 });
 
+restoreOutput();
 updateModeUI();
 photoCoach.refresh();
 if (!context) document.querySelector("#start-message").textContent =

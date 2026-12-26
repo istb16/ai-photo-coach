@@ -5,7 +5,7 @@ from playwright.sync_api import expect
 
 from browser_support import (
     FIXTURES, PHONE, check_jpeg, download, load_photo, open_browser, open_camera, parse_arguments, record_errors,
-    select_format,
+    select_format, set_camera_option,
 )
 
 
@@ -35,8 +35,7 @@ def check_fallbacks(browser, url):
     assert not worker_requests
 
     open_camera(page)
-    detection = page.get_by_role("checkbox", name="自動検出", exact=True)
-    detection.uncheck()
+    set_camera_option(page, "自動検出", False)
     page.get_by_role("button", name="カメラを開始").click()
     expect(page.locator("#detection-status")).to_contain_text("自動検出はオフ")
     expect(page.locator("#subject-mode")).to_be_visible()
@@ -49,7 +48,7 @@ def check_fallbacks(browser, url):
     start_camera(page)
     expect(page.locator("#detection-status")).to_contain_text("自動検出はオフ")
     with page.expect_request("**/detector-worker.js"):
-        detection.check()
+        set_camera_option(page, "自動検出", True)
     expect(page.locator("#detection-status")).to_contain_text("準備中")
     expect(page.get_by_role("button", name="撮影する")).to_be_enabled()
     assert len(waiting) == 1
@@ -109,7 +108,7 @@ def check_camera_recovery(browser, url):
 
     page.evaluate('window.cameraPermission = "pending"')
     open_camera(page)
-    page.get_by_role("checkbox", name="自動検出", exact=True).uncheck()
+    set_camera_option(page, "自動検出", False)
     start.click()
     expect(page.get_by_role("button", name="カメラに接続中")).to_be_disabled()
     edit.click()

@@ -65,6 +65,17 @@ def open_camera(page):
     page.get_by_role("button", name="カメラで撮る", exact=True).click()
 
 
+def set_camera_option(page, label, enabled):
+    """Turn one camera option on or off in the settings sheet."""
+    if page.locator("#camera-view.camera-live").count():
+        page.evaluate("showCameraControls()")
+    page.get_by_role("button", name="詳細設定").click()
+    sheet = page.get_by_role("dialog", name="詳細設定")
+    sheet.get_by_role("switch", name=label).set_checked(enabled)
+    sheet.get_by_role("button", name="完了").click()
+    expect(sheet).to_be_hidden()
+
+
 def choose_composition(page, label):
     page.locator("#composition-intents").get_by_text(label, exact=True).click()
 

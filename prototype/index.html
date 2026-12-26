@@ -28,6 +28,7 @@
   <script src="export-zip.js" defer></script>
   <script src="photo-reader.js" defer></script>
   <script src="app-views.js" defer></script>
+  <script src="camera-settings.js" defer></script>
   <script src="photo-coach.js" defer></script>
   <script src="photo-adjustments.js" defer></script>
   <script src="comparison-card.js" defer></script>
@@ -54,6 +55,7 @@
     <symbol id="icon-move" viewBox="0 0 24 24"><path d="M12 2v20" /><path d="m15 19-3 3-3-3" /><path d="m19 9 3 3-3 3" /><path d="M2 12h20" /><path d="m5 9-3 3 3 3" /><path d="m9 5 3-3 3 3" /></symbol>
     <symbol id="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /><path d="M12 2v2" /><path d="M12 20v2" /><path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" /><path d="M2 12h2" /><path d="M20 12h2" /><path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" /></symbol>
     <symbol id="icon-level" viewBox="0 0 24 24"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z" /><path d="m14.5 12.5 2-2" /><path d="m11.5 9.5 2-2" /><path d="m8.5 6.5 2-2" /><path d="m17.5 15.5 2-2" /></symbol>
+    <symbol id="icon-settings" viewBox="0 0 24 24"><path d="M10 5H3" /><path d="M12 19H3" /><path d="M14 3v4" /><path d="M16 17v4" /><path d="M21 12h-9" /><path d="M21 19h-5" /><path d="M21 5h-7" /><path d="M8 10v4" /><path d="M8 12H3" /></symbol>
     <symbol id="icon-compare" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M12 3v18" /></symbol>
     <symbol id="icon-auto" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /><path d="M20 2v4" /><path d="M22 4h-4" /><circle cx="4" cy="20" r="2" /></symbol>
     <symbol id="icon-person" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></symbol>
@@ -77,6 +79,7 @@
         <summary>写真の取り扱い</summary>
         <div class="privacy-copy">
           <p>写真・カメラ映像・入力した文字はこの端末のブラウザ内で処理し、サーバーに送りません。編集内容はこのページを開いている間だけ保持します。</p>
+          <p>写真の用途、被写体と構図、詳細設定の選択は、次回も使えるようこのブラウザに保存します。写真や入力した文字は保存しません。</p>
           <p>ページの表示には通信が発生します。自動検出をオンにすると、必要に応じて配信元から検出モデルなど約14 MBを取得します。</p>
           <p>書き出したJPEGには元の撮影場所（GPS）を引き継ぎません。「共有」では、ご自身で選んだアプリに画像を渡せます。</p>
         </div>
@@ -352,6 +355,27 @@
         </div>
       </div>
     </dialog>
+    <dialog id="camera-settings" class="camera-settings" aria-labelledby="camera-settings-title">
+      <form method="dialog">
+        <header>
+          <h2 id="camera-settings-title" tabindex="-1">詳細設定</h2>
+          <button type="submit" class="secondary">完了</button>
+        </header>
+        <fieldset>
+          <legend>撮影中の案内</legend>
+          <label><span>グリッド</span><input type="checkbox" role="switch" name="grid" checked></label>
+          <label><span>一言の案内</span><input type="checkbox" role="switch" name="advice" checked></label>
+          <label id="detection-option"><span>自動検出<small>人物・一部の料理・スマホを探します</small></span><input type="checkbox" role="switch" id="detection-enabled" name="detection" checked></label>
+          <label><span>検出した被写体の枠</span><input type="checkbox" role="switch" name="frame" checked></label>
+        </fieldset>
+        <fieldset>
+          <legend>追加する道具</legend>
+          <label><span>ズーム<small>対応するカメラで倍率を選べます</small></span><input type="checkbox" role="switch" name="zoom"></label>
+          <label><span>セルフタイマー<small>3秒・10秒から選べます</small></span><input type="checkbox" role="switch" name="timer"></label>
+        </fieldset>
+        <button type="reset" class="secondary">最初の状態に戻す</button>
+      </form>
+    </dialog>
     <section id="camera-view" aria-labelledby="camera-title" hidden>
       <div class="page-heading camera-heading">
         <h1 id="camera-title" tabindex="-1">撮影ガイド</h1>
@@ -359,11 +383,9 @@
         <div class="camera-toolbar">
           <button type="button" id="camera-start">カメラを開始</button>
           <button type="button" id="camera-stop" class="secondary icon-button" hidden><svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg><span>カメラを停止</span></button>
-          <label class="detection-option">
-            <input type="checkbox" id="detection-enabled" aria-describedby="detection-download" checked>
-            自動検出
-          </label>
           <button type="button" id="retake-cancel" class="secondary" hidden>撮り直しをやめる</button>
+          <button type="button" id="camera-settings-open" class="secondary" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg><span>詳細設定</span></button>
+          <span id="camera-active-tools" class="camera-active-tools" hidden></span>
         </div>
         <p id="detection-download" class="camera-note">人物・一部の料理・スマホを検出します。初回に配信元から約14 MBを取得し、映像は端末内で処理します。</p>
       </div>
@@ -393,6 +415,7 @@
             <div id="landscape-line" class="landscape-line" aria-hidden="true" hidden></div>
             <div id="subject-frame" class="subject-frame" aria-hidden="true" hidden></div>
             <div id="object-marker" class="object-marker" aria-hidden="true" hidden></div>
+            <p id="camera-countdown" class="camera-countdown" role="timer" aria-live="polite" hidden></p>
             <button type="button" id="object-picker" aria-label="モノ撮りの目印を置く" aria-describedby="object-pick-help" hidden></button>
           </div>
           <div id="camera-placeholder" class="camera-placeholder">
@@ -405,6 +428,20 @@
             <p id="object-pick-help" class="camera-note" hidden>映像をタップして目印を置けます。<span class="keyboard-help">キーボードではEnterで置き、矢印キーで移動、Deleteで解除できます。</span></p>
             <button type="button" id="clear-object-marker" class="secondary" hidden>目印を解除</button>
             <p id="detection-status" class="camera-note" role="status" hidden></p>
+            <div id="camera-tools" class="camera-tools">
+              <fieldset id="zoom-tool" hidden>
+                <legend>ズーム</legend>
+                <div class="options"></div>
+              </fieldset>
+              <fieldset id="timer-tool" hidden>
+                <legend>セルフタイマー</legend>
+                <div class="options">
+                  <label><input type="radio" name="timer-seconds" value="0" checked><span>オフ</span></label>
+                  <label><input type="radio" name="timer-seconds" value="3"><span>3秒</span></label>
+                  <label><input type="radio" name="timer-seconds" value="10"><span>10秒</span></label>
+                </div>
+              </fieldset>
+            </div>
           </div>
           <p id="camera-advice" class="camera-advice" role="status" aria-live="polite"><svg class="icon" aria-hidden="true"><use href="#icon-tip"/></svg><span></span></p>
           <p class="camera-note camera-explanation">ブラウザの映像から静止画を作ります。撮影した画像は、保存する前に確認できます。</p>
