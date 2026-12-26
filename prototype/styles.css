@@ -8,14 +8,25 @@
   --muted: #53625a;
   --surface: #fffef9;
   --border: #cbd4ca;
+  --focus: #437c6c;
+  --selected: #e7f0e8;
+  --stage: #e8ede5;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; }
 button, input { font: inherit; }
-button:focus-visible, input:focus-visible, .options label:has(:focus-visible) {
-  outline: 3px solid #437c6c;
+button:focus-visible,
+input:focus-visible,
+.options label:has(:focus-visible),
+.privacy-note summary:focus-visible,
+.photo-coach summary:focus-visible,
+#area-preview:focus-visible,
+.receipt-design-controls select:focus-visible,
+.header-guide:focus-visible,
+.guide-footer a:focus-visible {
+  outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
 .shell { max-width: 1040px; margin-inline: auto; padding-inline: 24px; }
@@ -98,7 +109,7 @@ p { margin: 0; line-height: 1.65; }
   align-items: start;
 }
 .stage, .controls { border: 1px solid var(--border); border-radius: 19px; padding: 22px; }
-.stage { background: #e8ede5; }
+.stage { background: var(--stage); }
 .controls { background: var(--surface); }
 .stage-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 15px; }
 .stage-heading span { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -164,7 +175,23 @@ legend, .position-controls label { font-size: 14px; font-weight: 700; }
   border-radius: 8px;
   font-size: 13px;
 }
-.options label:has(:checked) span { background: #e7f0e8; border-color: var(--accent); color: var(--accent-hover); font-weight: 700; }
+.options label:has(:checked) span { background: var(--selected); border-color: var(--accent); color: var(--accent-hover); font-weight: 700; }
+.story-caption input,
+.carousel-design-fields select,
+#slide-caption,
+.card-fields select,
+.card-fields input,
+.practice-exercise select,
+.practice-missions select,
+.receipt-fields input[type="text"],
+.receipt-fields textarea,
+.receipt-design-controls select {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: inherit;
+  background: var(--surface);
+  font: inherit;
+}
 .position-controls { margin-top: 16px; }
 .position-controls label { display: block; }
 #position { width: 100%; margin: 5px 0 0; height: 38px; accent-color: var(--accent); }
@@ -197,7 +224,7 @@ legend, .position-controls label { font-size: 14px; font-weight: 700; }
 .mode-switch button[aria-pressed="true"] {
   color: var(--accent-hover);
   border-color: var(--border);
-  background: #e8ede5;
+  background: var(--stage);
 }
 .mode-switch button:hover:not(:disabled) { background: #e1ebe1; color: var(--accent-hover); }
 .camera-layout {
@@ -540,27 +567,18 @@ body:has(.camera-live) { overflow: hidden; }
   width: 100%;
   min-height: 44px;
   padding: 8px 11px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: inherit;
 }
 .carousel-controls { margin-top: 17px; }
 #carousel-list { padding: 0; margin: 8px 0 0; list-style: none; }
 #carousel-list li { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; margin-block: 5px; }
 #carousel-list button { padding-inline: 9px; }
 #carousel-list .photo-choice { flex: 1 0 78px; text-align: left; }
-#carousel-list .photo-choice[aria-pressed="true"] { background: #e7f0e8; border-color: var(--accent); }
+#carousel-list .photo-choice[aria-pressed="true"] { background: var(--selected); border-color: var(--accent); }
 .carousel-design-fields { display: grid; gap: 5px; margin-block: 12px; }
 .carousel-design-fields select, #slide-caption {
   width: 100%;
   min-height: 42px;
   padding: 6px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: inherit;
-  font: inherit;
 }
 .carousel-design-fields .coach-actions { margin-top: 0; }
 #match-strength { width: 100%; accent-color: var(--accent); }
@@ -573,10 +591,6 @@ body:has(.camera-live) { overflow: hidden; }
 
 .photo-coach { margin-top: 22px; border-top: 1px solid var(--border); padding-top: 15px; }
 .photo-coach summary { cursor: pointer; font-size: 14px; font-weight: 700; }
-.privacy-note summary:focus-visible, .photo-coach summary:focus-visible, #area-preview:focus-visible {
-  outline: 3px solid #437c6c;
-  outline-offset: 3px;
-}
 .photo-coach p { color: var(--muted); font-size: 13px; margin-top: 10px; }
 .photo-coach h3 { font-size: 14px; margin: 0; }
 .coach-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
@@ -600,11 +614,7 @@ body:has(.camera-live) { overflow: hidden; }
   min-width: 0;
   min-height: 42px;
   padding: 6px 10px;
-  color: inherit;
   background: #fff;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font: inherit;
 }
 #card-preview { display: block; width: 100%; height: auto; margin-top: 10px; border: 1px solid var(--border); border-radius: 8px; }
 
@@ -635,11 +645,6 @@ body:has(.camera-live) { overflow: hidden; }
   max-width: 100%;
   margin: 6px 4px 8px;
   padding-inline: 8px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  font: inherit;
-  color: inherit;
 }
 #practice-camera { display: block; }
 @media (max-width: 730px) {
@@ -659,11 +664,6 @@ body:has(.camera-live) { overflow: hidden; }
 .receipt-fields input[type="text"], .receipt-fields textarea {
   width: 100%;
   padding: 8px 10px;
-  font: inherit;
-  color: inherit;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
 }
 .receipt-fields textarea { resize: vertical; }
 .receipt-fields button { justify-self: start; }
@@ -677,13 +677,7 @@ body:has(.camera-live) { overflow: hidden; }
   min-width: 0;
   min-height: 44px;
   padding: 6px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  color: inherit;
-  background: var(--surface);
-  font: inherit;
 }
-.receipt-design-controls select:focus-visible { outline: 3px solid #437c6c; outline-offset: 3px; }
 #receipt-crop-position { display: block; width: 100%; margin: 0 0 8px; min-height: 44px; accent-color: var(--accent); }
 #receipt-crop-help { font-size: 13px; }
 #receipt-preview { display: block; width: min(100%, 360px); height: auto; border: 1px solid var(--border); border-radius: 8px; margin-inline: auto; }
@@ -705,10 +699,6 @@ body:has(.camera-live) { overflow: hidden; }
   color: var(--accent);
   font-size: 14px;
   text-underline-offset: .2em;
-}
-.guide-footer a:focus-visible {
-  outline: 3px solid #437c6c;
-  outline-offset: 3px;
 }
 
 .app-header .header-content {
@@ -740,7 +730,6 @@ body:has(.camera-live) { overflow: hidden; }
   font-weight: 650;
   text-underline-offset: .22em;
 }
-.header-guide:focus-visible { outline: 3px solid #437c6c; outline-offset: 3px; }
 
 .photo-start {
   display: grid;

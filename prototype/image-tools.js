@@ -1,0 +1,66 @@
+"use strict";
+
+// Image and canvas helpers with no knowledge of the current view or output format.
+const outputPaper = "#f4efe5";
+const outputInk = "#24322d";
+const outputFont = '-apple-system, "Hiragino Sans", system-ui, sans-serif';
+
+function clamp(value, low, high) {
+  return Math.max(low, Math.min(high, value));
+}
+
+function luminance(red, green, blue) {
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+function limitedSize(width, height, longestSide) {
+  const scale = Math.min(1, longestSide / Math.max(width, height));
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
+function coverFrame(width, height, ratio, offset = 0.5) {
+  const cropWidth = Math.min(width, height * ratio);
+  const cropHeight = Math.min(height, width / ratio);
+  return [(width - cropWidth) * offset, (height - cropHeight) * offset, cropWidth, cropHeight];
+}
+
+function openImage(source) {
+  const image = new Image();
+  const url = source.file ? URL.createObjectURL(source.file) : source.url;
+  image.src = url;
+  return { image, url, local: Boolean(source.file) };
+}
+
+function releaseImage(resource) {
+  if (!resource) return;
+  if (resource.local) URL.revokeObjectURL(resource.url);
+  resource.image.removeAttribute("src");
+}
+
+// Read an image or canvas, or one [x, y, width, height] area of it, as size × size pixels.
+function samplePixels(image, size, crop = []) {
+  const sample = document.createElement("canvas");
+  sample.width = sample.height = size;
+  const context = sample.getContext("2d", { colorSpace: "srgb", willReadFrequently: true });
+  context.drawImage(image, ...crop, 0, 0, size, size);
+  return context.getImageData(0, 0, size, size).data;
+}
+
+// Draw the source photo at the size used for picking points on it.
+function drawSourcePreview(context, image, largestScale = Infinity) {
+  const { naturalWidth: width, naturalHeight: height } = image;
+  const { canvas } = context;
+  const scale = Math.min(416 / width, 280 / height, largestScale);
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+}
+
+function drawPickedPoint(context, x, y) {
+  context.fillStyle = "#c4ffad";
+  context.strokeStyle = "#24322d";
+  context.beginPath();
+  context.arc(x, y, 4, 0, Math.PI * 2);
+  context.fill();
+  context.stroke();
+}

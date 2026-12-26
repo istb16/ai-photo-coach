@@ -2,7 +2,6 @@
 import argparse
 import json
 from mimetypes import guess_type
-import os
 from pathlib import Path
 from runpy import run_path
 from shutil import copyfile
@@ -10,7 +9,9 @@ from tempfile import TemporaryDirectory
 from urllib.parse import parse_qs, urlsplit
 from xml.etree import ElementTree
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import expect
+
+from browser_support import open_browser, record_errors
 
 
 PRODUCTION = "https://aipc.tk3.biz"
@@ -61,8 +62,7 @@ def check_metadata(page, language):
 def check_guide_flow(page, origin):
     requests = []
     page.on("request", lambda request: requests.append(request))
-    errors = []
-    page.on("pageerror", lambda error: errors.append(str(error)))
+    errors = record_errors(page)
     page.add_init_script("""
       window.cameraRequests = 0;
       const getCamera = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
@@ -264,11 +264,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("origin", nargs="?", default="http://127.0.0.1:3000")
     origin = parser.parse_args().origin.rstrip("/")
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(
-            executable_path=os.environ.get("CHROMIUM_PATH"),
-            args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
-        )
+    with open_browser(fake_camera=True) as browser:
         for width, height in ((320, 568), (390, 844)):
             context = browser.new_context(viewport={"width": width, "height": height}, is_mobile=True, has_touch=True)
             page = context.new_page()
@@ -283,5 +279,4 @@ if __name__ == "__main__":
             check_share_image(page, origin)
         with TemporaryDirectory() as directory:
             check_analytics(context, staged_release(Path(directory)))
-        browser.close()
     print("Passed: bilingual guides, static requests, first-screen actions at 320px and 390px, manual capture, editing and analytics consent in Chromium.")

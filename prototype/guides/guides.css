@@ -13,7 +13,7 @@
   min-height: 44px;
 }
 .guide a:focus-visible, .guide-header a:focus-visible {
-  outline: 3px solid #437c6c;
+  outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
 .guide-intro { max-width: 62ch; color: var(--muted); }

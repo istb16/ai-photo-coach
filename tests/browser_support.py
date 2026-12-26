@@ -1,0 +1,77 @@
+"""Shared browser setup, photo inputs and output checks for the test scripts."""
+import argparse
+from contextlib import contextmanager
+import os
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from PIL import Image
+from playwright.sync_api import expect, sync_playwright
+
+
+FIXTURES = Path(__file__).resolve().parents[1] / "docs/verification/ai-photo-coach-iphone15pro-fixtures.zip"
+GPS_PHOTO = "06-AIPC-DUMMY-GPS-ORIGINAL.jpg"
+PHONE = {"viewport": {"width": 390, "height": 844}, "is_mobile": True, "has_touch": True}
+
+
+def parse_arguments(description, default_browser=None):
+    """Read the app URL, and the browser for the checks that also run on WebKit."""
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument("url", nargs="?", default="http://127.0.0.1:3000/")
+    if default_browser:
+        parser.add_argument("--browser", choices=("chromium", "webkit"), default=default_browser)
+    return parser.parse_args()
+
+
+@contextmanager
+def open_browser(name="chromium", fake_camera=False):
+    arguments = ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] if fake_camera else []
+    executable = os.environ.get("CHROMIUM_PATH") if name == "chromium" else None
+    with sync_playwright() as playwright:
+        browser = getattr(playwright, name).launch(executable_path=executable, args=arguments)
+        yield browser
+        browser.close()
+
+
+def record_requests(target):
+    """Collect the HTTP request URLs of a page or context. In-page blob URLs are left out."""
+    requests = []
+    target.on("request", lambda request: requests.append(request.url)
+              if urlsplit(request.url).scheme in {"http", "https"} else None)
+    return requests
+
+
+def record_errors(page):
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    return errors
+
+
+def load_photo(page, archive, name, mime_type="image/jpeg"):
+    page.locator("#photo-input").set_input_files({
+        "name": name, "mimeType": mime_type, "buffer": archive.read(name),
+    })
+
+
+def select_format(page, mode):
+    choices = page.locator("#output-modes")
+    choices.get_by_text("通常の写真" if mode == "original" else "Instagram", exact=True).click()
+    if mode != "original":
+        choices.get_by_text("ストーリー" if mode == "story" else "投稿", exact=True).click()
+    if mode in {"feed", "carousel"}:
+        choices.get_by_text("1枚" if mode == "feed" else "複数枚", exact=True).click()
+
+
+def download(page, label):
+    button = page.get_by_role("button", name=label, exact=True)
+    expect(button).to_be_enabled()
+    with page.expect_download() as outcome:
+        button.click()
+    return outcome.value.path()
+
+
+def check_jpeg(source, size):
+    with Image.open(source) as photo:
+        assert photo.format == "JPEG" and photo.size == size, (photo.format, photo.size)
+        assert not photo.getexif(), "Export contains EXIF"
+        assert not ({"exif", "xmp", "comment"} & photo.info.keys()), photo.info.keys()

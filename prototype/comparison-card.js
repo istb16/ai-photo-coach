@@ -11,7 +11,6 @@ const comparisonCard = (() => {
   const save = document.querySelector("#save-card");
   const share = document.querySelector("#share-card");
   const original = { brightness: 0, angle: 0 };
-  const font = '-apple-system, "Hiragino Sans", system-ui, sans-serif';
 
   let key = null;
   let source = null;
@@ -22,23 +21,19 @@ const comparisonCard = (() => {
   let timer;
 
   function capture(image, framing, adjustments) {
-    const layout = selectedLayout();
-    const scale = Math.min(1, 850 / Math.max(layout.width, layout.height));
+    const { width, height } = selectedLayout();
     const target = document.createElement("canvas");
     const drawing = target.getContext("2d");
     if (!drawing) return null;
-    drawOutput(drawing, target, image, {
-      width: Math.max(1, Math.round(layout.width * scale)),
-      height: Math.max(1, Math.round(layout.height * scale)),
-    }, { fit: framing.fit, position: framing.position }, adjustments);
+    drawOutput(drawing, target, image, limitedSize(width, height, 850), { fit: framing.fit, position: framing.position }, adjustments);
     return target;
   }
 
   function drawNote(context, text, y) {
     if (!text) return;
-    context.font = `700 31px ${font}`;
+    context.font = `700 31px ${outputFont}`;
     context.fillText("試したこと", 62, y);
-    context.font = `400 42px ${font}`;
+    context.font = `400 42px ${outputFont}`;
     let line = "";
     for (const letter of text) {
       if (context.measureText(line + letter).width > 956 && line) {
@@ -60,14 +55,14 @@ const comparisonCard = (() => {
       { thumb: first, x: 62, label: isEdit ? "調整前" : "最初の写真" },
       { thumb: second, x: 552, label: isEdit ? "調整後" : "次の写真" },
     ];
-    context.fillStyle = "#f4efe5";
+    context.fillStyle = outputPaper;
     context.fillRect(0, 0, preview.width, preview.height);
     context.fillStyle = "#234338";
-    context.font = `700 72px ${font}`;
+    context.font = `700 72px ${outputFont}`;
     context.fillText(isEdit ? "画像編集" : "撮り直し", 62, headlineY);
     for (const { thumb, x, label } of cells) {
       context.fillStyle = "#234338";
-      context.font = `700 36px ${font}`;
+      context.font = `700 36px ${outputFont}`;
       context.fillText(label, x, photoTop - 24);
       context.fillStyle = "#e4ded2";
       context.fillRect(x, photoTop, 466, photoHeight);
@@ -76,7 +71,7 @@ const comparisonCard = (() => {
       const height = thumb.height * scale;
       context.drawImage(thumb, x + (466 - width) / 2, photoTop + (photoHeight - height) / 2, width, height);
     }
-    context.fillStyle = "#24322d";
+    context.fillStyle = outputInk;
     drawNote(context, text, photoTop + photoHeight + 88);
   }
 
@@ -91,13 +86,13 @@ const comparisonCard = (() => {
       preview.width = 1080;
       preview.height = key === "story" ? 1920 : 1350;
       drawCard(context, first, second, kind.value, note.value.trim());
-      const blob = await encode(preview);
+      const blob = await encodeJPEG(preview);
       if (expected !== revision) return;
       const filename = key === "story" ? "ai-photo-coach-story-card.jpg" : "ai-photo-coach-post-card.jpg";
-      file = new File([blob], filename, { type: "image/jpeg" });
+      file = jpegFile(blob, filename);
       preview.hidden = false;
       save.disabled = false;
-      share.hidden = !navigator.share || !navigator.canShare?.({ files: [file] });
+      share.hidden = !canShareFile(file);
       status.textContent = key === "story" ? "ストーリー用 · 9:16" : "投稿用 · 4:5";
     } catch {
       if (expected === revision) status.textContent = "カードを作れませんでした。写真か入力内容を選び直してください。";
@@ -139,18 +134,12 @@ const comparisonCard = (() => {
   kind.addEventListener("change", schedule);
   note.addEventListener("input", schedule);
   save.addEventListener("click", () => {
-    if (file) downloadFile(file, file.name);
+    if (file) downloadFile(file);
   });
   share.addEventListener("click", async () => {
     const sharedFile = file;
-    if (!sharedFile) return;
-    try {
-      await navigator.share({ files: [sharedFile] });
-    } catch (error) {
-      if (sharedFile === file && error.name !== "AbortError") {
-        status.textContent = "共有を開けませんでした。「カードを保存」を試してください。";
-      }
-    }
+    if (!sharedFile || await shareFile(sharedFile)) return;
+    if (sharedFile === file) status.textContent = "共有を開けませんでした。「カードを保存」を試してください。";
   });
 
   return { capture, refresh };

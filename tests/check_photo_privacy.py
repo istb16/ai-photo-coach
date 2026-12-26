@@ -1,22 +1,23 @@
 """Check the static app's photo privacy using synthetic inputs and Chromium."""
-import argparse
 from io import BytesIO
-import os
-from pathlib import Path
 from urllib.parse import urlsplit
 from zipfile import ZipFile
 
 from PIL import Image
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import expect
+
+from browser_support import (
+    FIXTURES, GPS_PHOTO, PHONE, check_jpeg, download, load_photo, open_browser, parse_arguments, record_errors,
+    select_format,
+)
 
 
-FIXTURES = Path(__file__).resolve().parents[1] / "docs/verification/ai-photo-coach-iphone15pro-fixtures.zip"
-GPS_PHOTO = "06-AIPC-DUMMY-GPS-ORIGINAL.jpg"
 PAGE_ASSETS = {
-    "/production-host.js", "/guide-still-life.webp",
-    "/", "/index.html", "/favicon.png", "/styles.css", "/export-zip.js",
-    "/photo-coach.js", "/photo-adjustments.js", "/comparison-card.js", "/editor.js", "/composition.js", "/camera.js",
-    "/photo-practice.js", "/carousel-design.js", "/receipt-design.js", "/memory-receipt.js",
+    "/", "/index.html", "/favicon.png", "/styles.css", "/guide-still-life.webp", "/production-host.js",
+    "/ui-tools.js", "/image-tools.js", "/output-files.js", "/export-zip.js", "/photo-reader.js", "/app-views.js",
+    "/photo-coach.js", "/photo-adjustments.js", "/comparison-card.js", "/carousel-design.js", "/mission-review.js",
+    "/editor.js", "/composition.js", "/subject-detector.js", "/camera.js",
+    "/photo-practice.js", "/receipt-design.js", "/memory-receipt.js",
 }
 DETECTOR_ASSETS = {
     "/detector-worker.js", "/models/nanodet-416-int8.onnx",
@@ -26,41 +27,10 @@ DETECTOR_ASSETS = {
 }
 
 
-def load_photo(page, archive, name, mime_type="image/jpeg"):
-    page.locator("#photo-input").set_input_files({
-        "name": name, "mimeType": mime_type, "buffer": archive.read(name),
-    })
-
-
-def select_format(page, mode):
-    choices = page.locator("#output-modes")
-    choices.get_by_text("通常の写真" if mode == "original" else "Instagram", exact=True).click()
-    if mode != "original":
-        choices.get_by_text("ストーリー" if mode == "story" else "投稿", exact=True).click()
-    if mode in {"feed", "carousel"}:
-        choices.get_by_text("1枚" if mode == "feed" else "複数枚", exact=True).click()
-
-
-def download(page, label):
-    button = page.get_by_role("button", name=label, exact=True)
-    expect(button).to_be_enabled()
-    with page.expect_download() as outcome:
-        button.click()
-    return outcome.value.path()
-
-
-def check_jpeg(source, size):
-    with Image.open(source) as photo:
-        assert photo.format == "JPEG" and photo.size == size, (photo.format, photo.size)
-        assert not photo.getexif(), "Export contains EXIF"
-        assert not ({"exif", "xmp", "comment"} & photo.info.keys()), photo.info.keys()
-
-
 def check_privacy(browser, url):
-    context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    context = browser.new_context(**PHONE)
     requests = []
     sockets = []
-    errors = []
     worker_headers = []
     context.on("request", lambda request: requests.append(request)
                if urlsplit(request.url).scheme in {"http", "https"} else None)
@@ -68,7 +38,7 @@ def check_privacy(browser, url):
                if urlsplit(response.url).path == "/detector-worker.js" else None)
     page = context.new_page()
     page.on("websocket", lambda socket: sockets.append(socket.url))
-    page.on("pageerror", lambda error: errors.append(str(error)))
+    errors = record_errors(page)
     page.add_init_script("""
         let offlineFrames = null;
         window.addEventListener("test-offline", () => { offlineFrames = 0; }, { once: true });
@@ -170,16 +140,9 @@ def check_privacy(browser, url):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("url", nargs="?", default="http://127.0.0.1:3000/")
-    args = parser.parse_args()
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(
-            executable_path=os.environ.get("CHROMIUM_PATH"),
-            args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
-        )
+    args = parse_arguments(__doc__)
+    with open_browser(fake_camera=True) as browser:
         check_privacy(browser, args.url)
-        browser.close()
     print("Passed: same-origin asset GETs only, clean JPEGs, offline inference and manual capture.")
 
 

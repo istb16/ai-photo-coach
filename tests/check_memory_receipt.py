@@ -1,23 +1,21 @@
 """Verify local receipt creation, date choices, privacy and navigation in Chromium."""
-import argparse
 from base64 import b64encode
 from io import BytesIO
-import os
 from time import perf_counter
-from urllib.parse import urlsplit
 from zipfile import ZipFile
 
 from PIL import Image
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import expect
 
+from browser_support import (
+    FIXTURES, GPS_PHOTO, PHONE, check_jpeg, download, open_browser, parse_arguments, record_errors, record_requests,
+)
 from check_photo_practice import photo
-from check_photo_privacy import FIXTURES, GPS_PHOTO, check_jpeg, download
 
 
 def check_receipt(page, url):
-    requests, errors = [], []
-    page.on("request", lambda request: requests.append(request.url) if urlsplit(request.url).scheme in {"http", "https"} else None)
-    page.on("pageerror", lambda error: errors.append(str(error)))
+    requests = record_requests(page)
+    errors = record_errors(page)
     assert page.goto(url, wait_until="networkidle").ok
     page.get_by_role("button", name="見本で試す").click()
     editor_jpeg = download(page, "JPEGを保存").read_bytes()
@@ -330,14 +328,10 @@ def check_layout_matrix(page):
     print("Chromium: rendered and verified all 220 count/orientation/design combinations plus unusual aspect ratios.")
 
 
-
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("url", nargs="?", default="http://127.0.0.1:3000/")
-    args = parser.parse_args()
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
-        page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    args = parse_arguments(__doc__)
+    with open_browser() as browser:
+        page = browser.new_page(**PHONE)
         page.add_init_script("""
             window.receiptCanShare = false;
             window.receiptShares = [];
@@ -348,5 +342,4 @@ if __name__ == "__main__":
         """)
         check_receipt(page, args.url)
         check_layout_matrix(page)
-        browser.close()
     print("Chromium: memory receipt ordering, crop controls, date, palette, metadata, sharing and navigation passed.")

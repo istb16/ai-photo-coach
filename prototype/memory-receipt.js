@@ -28,7 +28,15 @@
   const share = document.querySelector("#receipt-share");
   const maxPhotos = 8;
   const items = [];
-  let processing = false;
+  const readPhotos = createPhotoReader(items, {
+    onRead(item, original, day) {
+      const image = thumbnail(original);
+      item.result = { name: item.name, image, tint: photoColor(image), day, position: { x: 0.5, y: 0.5 } };
+      item.feedback.textContent = "レシートに使用";
+    },
+    onFail: ({ feedback }) => { feedback.textContent = "読み込めませんでした。"; },
+    onSettled: refresh,
+  });
   let limited = false;
   let manualDate = false;
   let manualColor = false;
@@ -44,19 +52,13 @@
 
   function thumbnail(image) {
     const canvas = document.createElement("canvas");
-    const scale = Math.min(1, 900 / Math.max(image.naturalWidth, image.naturalHeight));
-    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    Object.assign(canvas, limitedSize(image.naturalWidth, image.naturalHeight, 900));
     canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
     return canvas;
   }
 
   function photoColor(image) {
-    const sample = document.createElement("canvas");
-    sample.width = sample.height = 32;
-    const drawing = sample.getContext("2d", { willReadFrequently: true });
-    drawing.drawImage(image, 0, 0, 32, 32);
-    const pixels = drawing.getImageData(0, 0, 32, 32).data;
+    const pixels = samplePixels(image, 32);
     const groups = new Map();
     let best;
     for (let i = 0; i < pixels.length; i += 4) {
@@ -154,11 +156,11 @@
         showCropControls(results, layout);
         renderTimer = setTimeout(async () => {
           try {
-            const jpeg = await encode(preview);
+            const jpeg = await encodeJPEG(preview);
             if (expected !== revision) return;
-            prepared = new File([jpeg], "ai-photo-coach-memory-receipt.jpg", { type: "image/jpeg" });
+            prepared = jpegFile(jpeg, "ai-photo-coach-memory-receipt.jpg");
             save.disabled = false;
-            share.hidden = !navigator.share || !navigator.canShare?.({ files: [prepared] });
+            share.hidden = !canShareFile(prepared);
             status.textContent = `JPEG · 1080 × 1440 px · ${design.selectedOptions[0].textContent}`;
           } catch {
             renderFailed();
@@ -172,10 +174,8 @@
 
   function refresh() {
     const results = items.flatMap(({ result }) => result ? [result] : []);
-    const dates = results.map(({ day }) => day).filter(Boolean).sort();
-    const start = dates[0] ?? "";
-    const end = dates.at(-1) ?? "";
-    if (!manualDate) date.value = start === end ? start : `${start}〜${end}`;
+    const { dates, label } = captureDates(results);
+    if (!manualDate) date.value = label;
     const palette = results.flatMap(({ tint }) => tint ? [tint] : []);
     if (!manualColor) {
       color.value = palette.length ? hex([0, 1, 2].map((index) =>
@@ -206,37 +206,6 @@
     if (limited) parts.push("上限を超えた写真は追加していません");
     count.textContent = parts.join(" · ");
     schedule(results, pending);
-  }
-
-  async function process() {
-    if (processing) return;
-    processing = true;
-    try {
-      let item;
-      while ((item = items.find((entry) => entry.file))) {
-        const file = item.file;
-        item.file = null;
-        let resource;
-        try {
-          const header = await file.slice(0, 256 * 1024).arrayBuffer();
-          if (!items.includes(item)) continue;
-          resource = openImage({ file });
-          await resource.image.decode();
-          if (!items.includes(item)) continue;
-          const image = thumbnail(resource.image);
-          item.result = { name: file.name, image, tint: photoColor(image), day: jpegCaptureDay(header), position: { x: 0.5, y: 0.5 } };
-          item.feedback.textContent = "レシートに使用";
-        } catch {
-          item.failed = true;
-          item.feedback.textContent = "読み込めませんでした。";
-        } finally {
-          releaseImage(resource);
-          refresh();
-        }
-      }
-    } finally {
-      processing = false;
-    }
   }
 
   function move(item, offset) {
@@ -287,15 +256,12 @@
   }
 
   add.addEventListener("click", () => input.click());
-  input.addEventListener("change", () => {
-    const files = Array.from(input.files);
-    input.value = "";
-    if (!files.length) return;
+  onFilesChosen(input, (files) => {
     const accepted = files.slice(0, maxPhotos - items.length);
     limited = accepted.length < files.length;
     items.push(...accepted.map(entry));
     refresh();
-    process();
+    readPhotos();
   });
   date.addEventListener("input", () => {
     manualDate = true;
@@ -341,18 +307,12 @@
     schedule(displayedResults, false, true);
   });
   save.addEventListener("click", () => {
-    if (prepared) downloadFile(prepared, prepared.name);
+    if (prepared) downloadFile(prepared);
   });
   share.addEventListener("click", async () => {
     const file = prepared;
-    if (!file) return;
-    try {
-      await navigator.share({ files: [file] });
-    } catch (error) {
-      if (prepared === file && error.name !== "AbortError") {
-        status.textContent = "共有を開けませんでした。レシートを保存してから共有できます。";
-      }
-    }
+    if (!file || await shareFile(file)) return;
+    if (prepared === file) status.textContent = "共有を開けませんでした。レシートを保存してから共有できます。";
   });
   document.querySelector("#receipt-cancel").addEventListener("click", () => {
     items.length = 0;

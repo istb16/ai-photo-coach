@@ -1,12 +1,11 @@
 """Verify local photo observations, selection management and the practice guide."""
-import argparse
 from io import BytesIO
-import os
 from struct import pack
-from urllib.parse import urlsplit
 
 from PIL import Image, ImageDraw
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import expect
+
+from browser_support import PHONE, open_browser, parse_arguments, record_errors, record_requests
 
 
 def photo(name, size, day=None, color=(71, 24, 20), subject=(130, 85, 60)):
@@ -29,10 +28,8 @@ def photo(name, size, day=None, color=(71, 24, 20), subject=(130, 85, 60)):
 
 
 def check_practice(page, url):
-    requests = []
-    errors = []
-    page.on("request", lambda request: requests.append(request.url) if urlsplit(request.url).scheme in {"http", "https"} else None)
-    page.on("pageerror", lambda error: errors.append(str(error)))
+    requests = record_requests(page)
+    errors = record_errors(page)
     assert page.goto(url, wait_until="networkidle").ok
     before = list(requests)
     page.get_by_role("button", name="撮影の傾向").click()
@@ -294,17 +291,10 @@ def check_missions(page, url):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("url", nargs="?", default="http://127.0.0.1:3000/")
-    args = parser.parse_args()
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(
-            executable_path=os.environ.get("CHROMIUM_PATH"),
-            args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
-        )
-        page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    args = parse_arguments(__doc__)
+    with open_browser(fake_camera=True) as browser:
+        page = browser.new_page(**PHONE)
         check_practice(page, args.url)
         page.set_viewport_size({"width": 320, "height": 740})
         check_missions(page, args.url)
-        browser.close()
     print("Chromium: mission guidance, manual capture, retake selection, per-photo edits and JPEG export passed.")

@@ -1,12 +1,10 @@
 """Verify retake and edit cards, local output and sharing in Chromium."""
-import argparse
 from io import BytesIO
-import os
 
 from PIL import Image
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import expect
 
-from check_photo_privacy import check_jpeg, download, select_format
+from browser_support import PHONE, check_jpeg, download, open_browser, parse_arguments, select_format
 
 
 def solid_photo(color, name):
@@ -66,12 +64,9 @@ def check_cards(page):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("url", nargs="?", default="http://127.0.0.1:3000/")
-    args = parser.parse_args()
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
-        page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    args = parse_arguments(__doc__)
+    with open_browser() as browser:
+        page = browser.new_page(**PHONE)
         page.add_init_script("""
             window.shareAvailable = false;
             window.sharedCards = [];
@@ -82,5 +77,4 @@ if __name__ == "__main__":
         """)
         assert page.goto(args.url).ok
         check_cards(page)
-        browser.close()
     print("Chromium: retake order, edit differences, post and story JPEG, caption privacy and sharing passed.")

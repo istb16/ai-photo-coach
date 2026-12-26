@@ -1,7 +1,7 @@
 "use strict";
 
 // JPEG is already compressed. Store each file as-is in an ordered ZIP.
-async function createImageZip(files) {
+async function createImageZip(files, name) {
   const table = Uint32Array.from({ length: 256 }, (_, index) => {
     let value = index;
     for (let bit = 0; bit < 8; bit += 1) {
@@ -16,7 +16,7 @@ async function createImageZip(files) {
   let directorySize = 0;
 
   for (const file of files) {
-    const name = text.encode(file.name);
+    const entryName = text.encode(file.name);
     const size = file.size;
     let checksum = 0xffffffff;
     for (const byte of new Uint8Array(await file.arrayBuffer())) {
@@ -31,8 +31,8 @@ async function createImageZip(files) {
     local.setUint32(14, checksum, true);
     local.setUint32(18, size, true);
     local.setUint32(22, size, true);
-    local.setUint16(26, name.length, true);
-    filesAndHeaders.push(local.buffer, name, file);
+    local.setUint16(26, entryName.length, true);
+    filesAndHeaders.push(local.buffer, entryName, file);
 
     const entry = new DataView(new ArrayBuffer(46));
     entry.setUint32(0, 0x02014b50, true);
@@ -42,11 +42,11 @@ async function createImageZip(files) {
     entry.setUint32(16, checksum, true);
     entry.setUint32(20, size, true);
     entry.setUint32(24, size, true);
-    entry.setUint16(28, name.length, true);
+    entry.setUint16(28, entryName.length, true);
     entry.setUint32(42, offset, true);
-    directory.push(entry.buffer, name);
-    offset += 30 + name.length + size;
-    directorySize += 46 + name.length;
+    directory.push(entry.buffer, entryName);
+    offset += 30 + entryName.length + size;
+    directorySize += 46 + entryName.length;
   }
 
   const end = new DataView(new ArrayBuffer(22));
@@ -55,5 +55,5 @@ async function createImageZip(files) {
   end.setUint16(10, files.length, true);
   end.setUint32(12, directorySize, true);
   end.setUint32(16, offset, true);
-  return new Blob([...filesAndHeaders, ...directory, end.buffer], { type: "application/zip" });
+  return new File([...filesAndHeaders, ...directory, end.buffer], name, { type: "application/zip" });
 }

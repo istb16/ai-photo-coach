@@ -1,12 +1,11 @@
 """Run the real detector worker offline without camera permission."""
-import argparse
 import base64
-import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from PIL import Image
-from playwright.sync_api import sync_playwright
+
+from browser_support import open_browser, parse_arguments
 
 
 def verify_photo_detection(page):
@@ -88,14 +87,7 @@ def verify_runtime(browser, url, check_photos):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("url", nargs="?", default="http://127.0.0.1:3000/")
-    parser.add_argument("--browser", choices=("chromium", "webkit"), default="webkit")
-    args = parser.parse_args()
-    with sync_playwright() as playwright:
-        engine = getattr(playwright, args.browser)
-        executable = os.environ.get("CHROMIUM_PATH") if args.browser == "chromium" else None
-        browser = engine.launch(executable_path=executable)
+    args = parse_arguments(__doc__, default_browser="webkit")
+    with open_browser(args.browser) as browser:
         verify_runtime(browser, args.url, args.browser == "chromium")
-        browser.close()
     print(f"{args.browser}: real detector initialization and offline inference passed.")

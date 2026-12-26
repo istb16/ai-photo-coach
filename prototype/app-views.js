@@ -1,0 +1,37 @@
+"use strict";
+
+// Switch between the editor, camera, practice and receipt views.
+const editorView = document.querySelector("#editor-view");
+const cameraView = document.querySelector("#camera-view");
+const practiceView = document.querySelector("#practice-view");
+const receiptView = document.querySelector("#receipt-view");
+const editMode = document.querySelector("#edit-mode");
+const cameraMode = document.querySelector("#camera-mode");
+const practiceMode = document.querySelector("#practice-mode");
+const receiptMode = document.querySelector("#receipt-mode");
+const views = {
+  editor: { section: editorView, button: editMode },
+  camera: { section: cameraView, button: cameraMode },
+  practice: { section: practiceView, button: practiceMode },
+  receipt: { section: receiptView, button: receiptMode },
+};
+
+function showView(view, mission = null) {
+  setCameraMission(mission);
+  for (const [name, { section, button }] of Object.entries(views)) {
+    section.hidden = name !== view;
+    button.setAttribute("aria-pressed", String(name === view));
+  }
+  modes.hidden = view === "practice" || view === "receipt";
+  if (view === "camera") {
+    if (!cameraStream) syncCameraFormat();
+  } else {
+    stopCamera();
+  }
+  syncEditorEntry();
+  const title = view === "editor" && !activeSource() ? "#start-title" : `#${view}-title`;
+  document.querySelector(title).focus();
+}
+
+for (const [name, { button }] of Object.entries(views)) button.addEventListener("click", () => showView(name));
+document.querySelector("#start-camera").addEventListener("click", () => showView("camera"));

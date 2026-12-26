@@ -1,13 +1,13 @@
 """Verify dimensions, layout isolation and ZIP ordering for Instagram outputs."""
-import argparse
 from io import BytesIO
-import os
 from zipfile import ZipFile
 
 from PIL import Image
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import expect
 
-from check_photo_privacy import FIXTURES, check_jpeg, download, load_photo, select_format
+from browser_support import (
+    FIXTURES, PHONE, check_jpeg, download, load_photo, open_browser, parse_arguments, select_format,
+)
 
 
 def jpeg_size(source):
@@ -61,7 +61,7 @@ def check_comparison_restart(page, fixtures):
 
 
 def check_outputs(browser, url):
-    page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    page = browser.new_page(**PHONE)
     assert page.goto(url).ok
     formats = page.locator("#feed-formats")
     slider = page.get_by_role("slider")
@@ -145,7 +145,7 @@ def check_corner_colors(source, output_size, oriented_size):
 
 
 def check_export_orientation(browser, url):
-    page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    page = browser.new_page(**PHONE)
     assert page.goto(url).ok
     with ZipFile(FIXTURES) as fixtures:
         for filename, source_size in (
@@ -173,7 +173,7 @@ def check_export_orientation(browser, url):
 
 
 def check_image_input_recovery(browser, url):
-    page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    page = browser.new_page(**PHONE)
     assert page.goto(url).ok
     status = page.locator("#status")
     preview = page.locator("#preview")
@@ -227,16 +227,9 @@ def check_image_input_recovery(browser, url):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("url", nargs="?", default="http://127.0.0.1:3000/")
-    parser.add_argument("--browser", choices=("chromium", "webkit"), default="chromium")
-    args = parser.parse_args()
-    with sync_playwright() as playwright:
-        engine = getattr(playwright, args.browser)
-        executable = os.environ.get("CHROMIUM_PATH") if args.browser == "chromium" else None
-        browser = engine.launch(executable_path=executable)
+    args = parse_arguments(__doc__, default_browser="chromium")
+    with open_browser(args.browser) as browser:
         check_outputs(browser, args.url)
         check_export_orientation(browser, args.url)
         check_image_input_recovery(browser, args.url)
-        browser.close()
     print(f"{args.browser}: output modes, EXIF orientation, retake comparison, large and transparent inputs, and corrupt input recovery passed.")

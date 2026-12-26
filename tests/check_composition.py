@@ -1,12 +1,12 @@
 """Check live framing advice and crop decisions with controlled camera inputs."""
-import argparse
-import os
 from zipfile import ZipFile
 
 from PIL import Image
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import expect
 
-from check_photo_privacy import FIXTURES, check_jpeg, download, load_photo, select_format
+from browser_support import (
+    FIXTURES, PHONE, check_jpeg, download, load_photo, open_browser, parse_arguments, select_format,
+)
 
 
 def keep_controls(page):
@@ -465,12 +465,9 @@ def check_landscape_capture(browser, url, mobile=True):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("url", nargs="?", default="http://127.0.0.1:3000/")
-    args = parser.parse_args()
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
-        page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    args = parse_arguments(__doc__)
+    with open_browser() as browser:
+        page = browser.new_page(**PHONE)
         page.add_init_script("""
             window.darkFrame = false;
             window.testSubjects = [];
@@ -523,7 +520,6 @@ def main():
         check_plush_guides(page)
         check_landscape_capture(browser, args.url)
         check_landscape_capture(browser, args.url, mobile=False)
-        browser.close()
     print("Passed: full-screen camera, composition, deliberate framing, clean story and full-resolution landscape capture.")
 
 

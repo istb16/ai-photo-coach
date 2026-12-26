@@ -33,8 +33,6 @@ const photoCoach = (() => {
   let contoursOpen = false;
   let contourPair = "";
 
-  const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
-
   function closePicker() {
     picker.hidden = true;
     firstCorner = null;
@@ -57,10 +55,7 @@ const photoCoach = (() => {
     const image = photo.image;
     const width = image.naturalWidth;
     const height = image.naturalHeight;
-    const scale = Math.min(416 / width, 280 / height);
-    preview.width = Math.max(1, Math.round(width * scale));
-    preview.height = Math.max(1, Math.round(height * scale));
-    drawing.drawImage(image, 0, 0, preview.width, preview.height);
+    drawSourcePreview(drawing, image);
 
     const config = settings();
     if (config.fit === "cover") {
@@ -72,14 +67,11 @@ const photoCoach = (() => {
     if (range) showRect(range.left, range.top, range.right, range.bottom, "#c4ffad");
     for (const point of [firstCorner, cursor]) {
       if (!point) continue;
-      const x = clamp(point.x * preview.width, 4, preview.width - 4);
-      const y = clamp(point.y * preview.height, 4, preview.height - 4);
-      drawing.fillStyle = "#c4ffad";
-      drawing.strokeStyle = "#24322d";
-      drawing.beginPath();
-      drawing.arc(x, y, 4, 0, Math.PI * 2);
-      drawing.fill();
-      drawing.stroke();
+      drawPickedPoint(
+        drawing,
+        clamp(point.x * preview.width, 4, preview.width - 4),
+        clamp(point.y * preview.height, 4, preview.height - 4),
+      );
     }
   }
 
@@ -141,7 +133,7 @@ const photoCoach = (() => {
     const pixels = data.data;
     const luma = new Float32Array(width * height);
     for (let i = 0; i < luma.length; i += 1) {
-      luma[i] = pixels[4 * i] * 0.2126 + pixels[4 * i + 1] * 0.7152 + pixels[4 * i + 2] * 0.0722;
+      luma[i] = luminance(pixels[4 * i], pixels[4 * i + 1], pixels[4 * i + 2]);
     }
     pixels.fill(0);
     for (let y = 0; y < height; y += 1) {
@@ -149,7 +141,7 @@ const photoCoach = (() => {
         const i = y * width + x;
         const interior = x > 0 && x < width - 1 && y > 0 && y < height - 1;
         const magnitude = interior ? Math.hypot(luma[i + 1] - luma[i - 1], luma[i + width] - luma[i - width]) : 0;
-        const value = Math.max(24, Math.min(255, (magnitude - 20) * 3));
+        const value = clamp((magnitude - 20) * 3, 24, 255);
         pixels.fill(value, 4 * i, 4 * i + 3);
         pixels[4 * i + 3] = 255;
       }
@@ -214,10 +206,8 @@ const photoCoach = (() => {
     clearBefore.hidden = !reference;
     comparison.hidden = !reference;
     afterFigure.hidden = !second;
-    if (reference) {
-      if (before.getAttribute("src") !== reference.url) before.src = reference.url;
-    }
-    else before.removeAttribute("src");
+    if (!reference) before.removeAttribute("src");
+    else if (before.getAttribute("src") !== reference.url) before.src = reference.url;
     updateAfter(second);
     comparisonCard.refresh(single ? comparisonKey() : null, source, hasImage && prepared, reference);
     if (!reference) contoursOpen = false;
@@ -271,12 +261,9 @@ const photoCoach = (() => {
     markArea.focus();
     refresh();
   });
-  preview.addEventListener("click", ({ clientX, clientY }) => {
-    const rect = preview.getBoundingClientRect();
-    selectCorner({
-      x: clamp((clientX - rect.left) / rect.width, 0, 1),
-      y: clamp((clientY - rect.top) / rect.height, 0, 1),
-    });
+  preview.addEventListener("click", (event) => {
+    const { x, y } = pointWithin(preview, event);
+    selectCorner({ x: clamp(x, 0, 1), y: clamp(y, 0, 1) });
   });
   preview.addEventListener("keydown", (event) => {
     if (event.key === "Enter" || event.key === " ") {
@@ -285,10 +272,10 @@ const photoCoach = (() => {
       return;
     }
 
-    const movement = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+    const movement = arrowSteps[event.key];
     if (!movement) return;
     event.preventDefault();
-    cursor = { x: clamp(cursor.x + movement[0] * 0.04, 0, 1), y: clamp(cursor.y + movement[1] * 0.04, 0, 1) };
+    cursor = { x: clamp(cursor.x + movement.x, 0, 1), y: clamp(cursor.y + movement.y, 0, 1) };
     drawPicker();
   });
   apply.addEventListener("click", () => {
