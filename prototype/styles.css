@@ -75,20 +75,27 @@ input:focus-visible,
   touch-action: none;
   animation: splash-out .3s 3s forwards;
 }
-/* Six full-width characters fill a phone, and three lines still fit in landscape. */
-.splash-promise {
-  font-size: min(15vw, 17vh, 112px);
+/* The name is about three characters wide on both lines, so it fills a phone and still fits in landscape. */
+.splash-name {
+  font-size: min(28vw, 24vh, 180px);
   font-weight: 900;
   letter-spacing: -.03em;
-  line-height: 1.14;
+  line-height: 1.1;
   white-space: nowrap;
   color: #e01b1b;
   animation: splash-spread .8s cubic-bezier(.05, .6, .4, 1) .1s backwards;
 }
-.splash-promise span { display: block; }
-.splash-detail { padding-block-start: 20px; border-block-start: 2px solid #e01b1b; font-size: min(var(--text-body), 4vw); font-weight: 700; }
-.splash-name { font-size: var(--text-note); font-weight: 700; letter-spacing: .12em; }
-.splash :is(.splash-detail, .splash-name) { animation: splash-in .5s .7s backwards; }
+.splash-name span { display: block; }
+.splash-promise {
+  padding-block-start: 20px;
+  border-block-start: 2px solid #e01b1b;
+  font-size: min(var(--text-title), 7.5vw);
+  font-weight: 800;
+  line-height: 1.4;
+}
+.splash-promise span { display: inline-block; }
+.splash-detail { font-size: min(var(--text-body), 4vw); font-weight: 500; }
+.splash :is(.splash-promise, .splash-detail) { animation: splash-in .4s .5s backwards; }
 @keyframes splash-spread { from { opacity: 0; letter-spacing: -.45em; } }
 @keyframes splash-in { from { opacity: 0; } }
 @keyframes splash-out { to { opacity: 0; visibility: hidden; } }
