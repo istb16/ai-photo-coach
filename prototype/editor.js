@@ -10,6 +10,10 @@ const editorHeading = document.querySelector("#editor-heading");
 const editorWorkspace = document.querySelector("#editor-workspace");
 const canvas = document.querySelector("#preview");
 const previewFrame = document.querySelector(".preview-frame");
+const formatTool = document.querySelector("#tool-format");
+const toolTabs = document.querySelector("#tool-tabs");
+const openPhotos = document.querySelector("#open-photos");
+const editorBack = document.querySelector("#editor-back");
 const emptyPreview = document.querySelector("#empty-preview");
 const sourceSize = document.querySelector("#source-size");
 const status = document.querySelector("#status");
@@ -36,10 +40,10 @@ const maxPhotos = 4;
 const example = { url: "sample.jpg" };
 const secondExample = { url: "sample-second.jpg" };
 const presets = {
-  feed: { title: "Instagram投稿用に写真を整える", description: "投稿枠に残したいものを確認し、投稿用のJPEGを保存できます。" },
-  story: { width: 1080, height: 1920, ratio: "9:16", title: "ストーリー用に写真を整える", description: "縦長の画面で写真の見せ方を選び、必要なら短い文字を添えられます。" },
-  carousel: { width: 1080, height: 1440, ratio: "3:4", title: "Instagramの複数枚投稿を整える", description: "写真ごとに枠を調整し、スワイプして見せたい順番に並べて保存できます。" },
-  original: { width: 4, height: 3, ratio: "元の比率", title: "通常の写真を保存する", description: "写真全体を元の比率で保存します。横向きで撮ると横長にできます。" },
+  feed: { description: "投稿枠に残したいものを確認し、投稿用のJPEGを保存できます。" },
+  story: { width: 1080, height: 1920, ratio: "9:16", description: "縦長の画面で写真の見せ方を選び、必要なら短い文字を添えられます。" },
+  carousel: { width: 1080, height: 1440, ratio: "3:4", description: "写真ごとに枠を調整し、スワイプして見せたい順番に並べて保存できます。" },
+  original: { width: 4, height: 3, ratio: "元の比率", description: "写真全体を元の比率で保存します。横向きで撮ると横長にできます。" },
 };
 const feedLayouts = {
   "3x4": { width: 1080, height: 1440, ratio: "3:4" },
@@ -72,6 +76,7 @@ let encodeTimer;
 let prepared = null;
 let preparedZip = null;
 let exporting = false;
+let startOpen = false;
 
 function showStatus(message, error = false) {
   status.textContent = message;
@@ -98,17 +103,42 @@ function activeSource() {
 
 function syncEditorEntry() {
   const hasSource = Boolean(activeSource());
-  const atStart = !editorView.hidden && !hasSource;
+  const atStart = !editorView.hidden && (!hasSource || startOpen);
+  const editing = !editorView.hidden && !atStart;
   const focusMoving = atStart
     ? editorView.contains(document.activeElement)
     : photoStart.contains(document.activeElement);
   photoStart.hidden = !atStart;
-  editorHeading.hidden = !hasSource;
-  editorWorkspace.hidden = !hasSource;
+  editorHeading.hidden = !editing;
+  editorWorkspace.hidden = !editing;
+  document.body.classList.toggle("editing", editing);
+  // The camera and the editor share one set of format choices.
+  if (editing !== formatTool.contains(modes)) {
+    if (editing) formatTool.prepend(modes);
+    else editorView.before(modes);
+  }
   cameraMode.hidden = atStart;
-  editMode.hidden = atStart;
+  editMode.hidden = !hasSource && atStart;
+  editMode.textContent = atStart ? "編集に戻る" : "写真を整える";
   if (focusMoving && !editorView.hidden) {
     document.querySelector(atStart ? "#start-title" : "#editor-title").focus({ preventScroll: true });
+  }
+}
+
+function openTool(name) {
+  for (const tab of toolTabs.children) {
+    const active = tab.dataset.tool === name;
+    tab.setAttribute("aria-pressed", String(active));
+    document.querySelector(`#tool-${tab.dataset.tool}`).hidden = !active;
+  }
+  photoAdjustments.refreshObservation();
+}
+
+function syncTools() {
+  const unavailable = { original: ["framing", "compare"], carousel: ["compare"] }[mode] ?? [];
+  for (const tab of toolTabs.children) {
+    tab.hidden = unavailable.includes(tab.dataset.tool);
+    if (tab.hidden && tab.getAttribute("aria-pressed") === "true") openTool("format");
   }
 }
 
@@ -172,7 +202,6 @@ function releasePhoto() {
 
 function updateModeUI() {
   const layout = selectedLayout();
-  document.querySelector("#editor-title").textContent = presets[mode].title;
   document.querySelector("#editor-description").textContent = presets[mode].description;
   instagramOptions.hidden = mode === "original";
   postPhotos.hidden = mode !== "feed" && mode !== "carousel";
@@ -193,7 +222,9 @@ function updateModeUI() {
   sample.disabled = pick.disabled;
   startPick.disabled = pick.disabled;
   startSample.disabled = sample.disabled;
-  save.textContent = mode === "carousel" ? "この写真を保存" : "JPEGを保存";
+  openPhotos.hidden = mode !== "carousel";
+  save.setAttribute("aria-label", mode === "carousel" ? "この写真を保存" : "JPEGを保存");
+  syncTools();
   updateBundleButton();
 }
 
@@ -484,7 +515,7 @@ async function prepareCarousel(collage = false) {
   requestId += 1;
   releasePhoto();
   photoAdjustments.refresh(null, null);
-  const navigation = [cameraMode, practiceMode, receiptMode];
+  const navigation = [editorBack, cameraMode, practiceMode, receiptMode];
   for (const control of [modes, carouselControls, framing, pick, sample, position, ...navigation]) {
     control.disabled = true;
   }
@@ -531,12 +562,31 @@ async function prepareCarousel(collage = false) {
 }
 
 function importFiles(files) {
+  startOpen = false;
   if (mode === "carousel") addCarousel(files.map((file) => ({ file })));
   else selectPhoto(files[0]);
 }
 
 for (const control of [pick, startPick]) control.addEventListener("click", () => input.click());
-for (const control of [sample, startSample]) control.addEventListener("click", () => selectPhoto(null));
+for (const control of [sample, startSample]) {
+  control.addEventListener("click", () => {
+    startOpen = false;
+    selectPhoto(null);
+  });
+}
+toolTabs.addEventListener("click", ({ target }) => {
+  const tab = target.closest("button");
+  if (tab) openTool(tab.dataset.tool);
+});
+openPhotos.addEventListener("click", () => {
+  openTool("photo");
+  pick.focus();
+});
+editorBack.addEventListener("click", () => {
+  startOpen = true;
+  syncEditorEntry();
+  window.scrollTo(0, 0);
+});
 
 onFilesChosen(input, importFiles);
 

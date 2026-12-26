@@ -1,29 +1,30 @@
 "use strict";
 
+// Guides fit on one line of a phone screen while framing.
 const compositionPresets = {
   person: {
-    full: { label: "全身", guide: "頭を中央の列に入れ、頭上と足元に余白を残しましょう。" },
-    upper: { label: "上半身", guide: "目元を上の三分割線に近づけてみましょう。", y: 1 / 3 },
-    gaze: { label: "視線の先に余白", guide: "目元を上の三分割線に近づけ、視線の先に余白を残しましょう。", y: 1 / 3 },
+    full: { label: "全身", guide: "頭上と足元に余白を残しましょう" },
+    upper: { label: "上半身", guide: "目元を上の線に近づけましょう", y: 1 / 3 },
+    gaze: { label: "視線の先に余白", guide: "視線の先に余白を残しましょう", y: 1 / 3 },
   },
   food: {
-    plate: { label: "皿全体", guide: "真上から、皿の全体を中央に入れる構図を試してみましょう。", x: 0.5, y: 0.5 },
-    detail: { label: "高さ・断面", guide: "少し斜めから、高さや断面が見える位置を探してみましょう。", x: 0.5 },
-    thirds: { label: "左寄せ", guide: "料理を左の三分割線に寄せ、右に余白を残しましょう。", x: 1 / 3 },
+    plate: { label: "皿全体", guide: "真上から、皿全体を中央に", x: 0.5, y: 0.5 },
+    detail: { label: "高さ・断面", guide: "斜めから高さや断面を見せましょう", x: 0.5 },
+    thirds: { label: "左寄せ", guide: "左の線に寄せ、右に余白を残しましょう", x: 1 / 3 },
   },
   object: {
-    center: { label: "中央", guide: "モノの形が見えるよう、中央に置いて周りに余白を残しましょう。", x: 0.5 },
-    left: { label: "左寄せ", guide: "モノを左の三分割線に寄せ、右に余白を残しましょう。", x: 1 / 3 },
-    right: { label: "右寄せ", guide: "モノを右の三分割線に寄せ、左に余白を残しましょう。", x: 2 / 3 },
+    center: { label: "中央", guide: "中央に置き、周りに余白を残しましょう", x: 0.5 },
+    left: { label: "左寄せ", guide: "左の線に寄せ、右に余白を残しましょう", x: 1 / 3 },
+    right: { label: "右寄せ", guide: "右の線に寄せ、左に余白を残しましょう", x: 2 / 3 },
   },
   plush: {
-    subject: { label: "ぬいを主役に", guide: "ぬいの目の高さから、表情が見えるよう中央に収めましょう。", x: 0.5, y: 0.5 },
-    place: { label: "場所も見せる", guide: "ぬいを下の線の左右どちらかに置き、空いた側に看板や景色を入れてみましょう。", y: 2 / 3 },
+    subject: { label: "ぬいを主役に", guide: "ぬいの目の高さで中央に収めましょう", x: 0.5, y: 0.5 },
+    place: { label: "場所も見せる", guide: "ぬいを下の線に置き、景色も入れましょう", y: 2 / 3 },
   },
   landscape: {
-    sky: { label: "空を広く", guide: "空を広く見せるなら、水平線を下の三分割線に合わせてみましょう。", y: 2 / 3 },
-    ground: { label: "地上を広く", guide: "地上を広く見せるなら、水平線を上の三分割線に合わせてみましょう。", y: 1 / 3 },
-    reflection: { label: "水面の反射", guide: "上下の対称を見せるなら、水面の境目を中央に合わせてみましょう。", y: 0.5 },
+    sky: { label: "空を広く", guide: "水平線を下の線に合わせ、空を広く", y: 2 / 3 },
+    ground: { label: "地上を広く", guide: "水平線を上の線に合わせ、地上を広く", y: 1 / 3 },
+    reflection: { label: "水面の反射", guide: "水面の境目を中央に合わせましょう", y: 0.5 },
   },
 };
 

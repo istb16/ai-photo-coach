@@ -7,13 +7,15 @@ const video = document.querySelector("#camera-video");
 const grid = document.querySelector("#camera-grid");
 const subjectFrame = document.querySelector("#subject-frame");
 const placeholder = document.querySelector("#camera-placeholder");
-const advice = document.querySelector("#camera-advice");
+const cameraAdvice = document.querySelector("#camera-advice");
+const advice = cameraAdvice.querySelector("span");
+const adviceIcon = cameraAdvice.querySelector("use");
 const missionNote = document.querySelector("#camera-mission");
 const retakeCancel = document.querySelector("#retake-cancel");
 const cameraSetup = document.querySelector("#camera-setup");
 const subjectMode = document.querySelector("#subject-mode");
 const compositionOptions = document.querySelector("#composition-options");
-const compositionIntent = document.querySelector("#composition-intent");
+const compositionIntents = document.querySelector("#composition-intents");
 const compositionTarget = document.querySelector("#composition-target");
 const landscapeLine = document.querySelector("#landscape-line");
 const objectPicker = document.querySelector("#object-picker");
@@ -26,7 +28,6 @@ const detectionDownload = document.querySelector("#detection-download");
 const detectionStatus = document.querySelector("#detection-status");
 const objectModelNote = detectionDownload.textContent;
 const cameraFrame = video.closest(".camera-frame");
-const cropGuide = document.querySelector("#camera-crop");
 const captureSize = document.querySelector("#camera-capture-size");
 const cameraControls = cameraView.querySelector(".camera-controls");
 const cameraHeading = cameraView.querySelector(".camera-heading");
@@ -36,7 +37,7 @@ const mobileCamera = matchMedia("(max-width: 730px), (pointer: coarse) and (max-
 const cameraBackground = [document.querySelector(".site-header"), editMode.closest("nav"), modes];
 const subjectDetector = createSubjectDetector({
   video,
-  onStatus: (message) => { detectionStatus.textContent = message; },
+  onStatus: showDetectionStatus,
   onUpdate: checkFrame,
 });
 
@@ -49,21 +50,26 @@ lightSample.height = sampleHeight;
 const lightContext = lightSample.getContext("2d", { willReadFrequently: true });
 const messages = {
   idle: "カメラを開始すると、構図と明るさのガイドが表示されます。",
-  ready: "枠を見ながら、撮りたい位置でシャッターを押してください。",
-  checking: "位置と明るさを確認しています。好きなタイミングで撮影できます。",
-  uncertain: "主役の候補を絞れません。グリッドを目安に構図を調整できます。",
-  right: "カメラを少し右に向けてください。",
-  left: "カメラを少し左に向けてください。",
-  up: "カメラを少し上に向けてください。",
-  down: "カメラを少し下に向けてください。",
-  closer: "被写体が小さめに写っています。もう少し近づいてみてください。",
-  edge: "被写体が枠の端にあります。全体を残すなら、少し引いてみてください。",
-  fullEdge: "人物が枠の上下端に近づいています。頭上と足元が入るよう、少し引いてみてください。",
-  marked: "目印は画面上に固定されます。枠を見ながら撮りたい位置を決めてください。",
-  framed: "被写体が枠の中央付近に入っています。撮りたい位置でシャッターを押してください。",
-  dark: "画面が暗めです。光のある方に向きを変えてみてください。",
-  backlit: "画面の中央が周りより暗めです。見せたいものに光が当たる向きも試してみてください。",
-  bright: "画面に明るい部分が広く写っています。光源が枠から外れる角度も試してみてください。",
+  ready: "撮りたい位置でシャッターを押せます",
+  checking: "位置と明るさを確認しています",
+  uncertain: "グリッドを目安に構図を決めましょう",
+  right: "カメラを少し右に向けましょう",
+  left: "カメラを少し左に向けましょう",
+  up: "カメラを少し上に向けましょう",
+  down: "カメラを少し下に向けましょう",
+  closer: "もう少し近づいてみましょう",
+  edge: "枠の端にあります。少し引きましょう",
+  fullEdge: "頭上と足元が入るよう引きましょう",
+  marked: "目印を見ながら位置を決めましょう",
+  framed: "主役が中央付近に入っています",
+  dark: "暗めです。光のある方へ向けましょう",
+  backlit: "中央が暗めです。光の向きを変えましょう",
+  bright: "明るめです。光源を枠から外しましょう",
+};
+
+const adviceIcons = {
+  right: "right", left: "left", up: "up", down: "down", closer: "closer",
+  edge: "wider", fullEdge: "wider", dark: "sun", backlit: "sun", bright: "sun",
 };
 
 // The same observations after the capture, when the camera can no longer be moved for this photo.
@@ -87,7 +93,6 @@ let cameraStream = null;
 let lightTimer;
 const controlsVisibleFor = 4000;
 let controlsTimer;
-let choosingIntent = false;
 let capturing = false;
 let lastCue = "";
 let shownCue = "";
@@ -100,8 +105,19 @@ let objectPoint = null;
 let lastBoundary = null;
 let boundaryFrames = 0;
 
-function setAdvice(message) {
+function setAdvice(message, icon = "tip") {
   if (advice.textContent !== message) advice.textContent = message;
+  adviceIcon.setAttribute("href", `#icon-${icon}`);
+}
+
+// Routine detection notes stay readable for assistive technology without covering the live picture.
+function showDetectionStatus(message, routine = false) {
+  detectionStatus.textContent = message;
+  detectionStatus.toggleAttribute("data-routine", routine);
+}
+
+function selectedIntent() {
+  return compositionIntents.querySelector(":checked")?.value;
 }
 
 function resetGuidance() {
@@ -122,10 +138,10 @@ function updateDetection() {
     subjectDetector.close();
   } else if (!detectionEnabled.checked) {
     subjectDetector.close();
-    detectionStatus.textContent = "自動検出はオフです。グリッドを見ながら撮影できます。";
+    showDetectionStatus("自動検出はオフです。グリッドを見ながら撮影できます。", true);
   } else if (genre === "landscape") {
     subjectDetector.close();
-    detectionStatus.textContent = "長く水平に続く境目があるとき、点線で示します。";
+    showDetectionStatus("長く水平に続く境目があるとき、点線で示します。", true);
   } else {
     subjectDetector.start();
   }
@@ -167,7 +183,6 @@ function stopCamera(message = messages.idle) {
 
 function hideCameraControls() {
   clearTimeout(controlsTimer);
-  choosingIntent = false;
   cameraView.classList.add("controls-hidden");
   controlsToggle.setAttribute("aria-expanded", "false");
 }
@@ -178,11 +193,11 @@ function showCameraControls() {
   controlsToggle.setAttribute("aria-expanded", "true");
   if (!cameraView.classList.contains("camera-live")) return;
   controlsTimer = setTimeout(() => {
-    // Keep controls in place while a native picker or keyboard focus is using them.
+    // Keep controls in place while keyboard focus is using them.
     const focused = document.activeElement;
     const keyboardFocus = focused.matches(":focus-visible")
       && (subjectMode.contains(focused) || focused === detectionEnabled || focused === clearObjectMarker);
-    if (choosingIntent || keyboardFocus) showCameraControls();
+    if (keyboardFocus) showCameraControls();
     else hideCameraControls();
   }, controlsVisibleFor);
 }
@@ -191,7 +206,6 @@ function setLiveCamera(live) {
   const fullscreen = live && mobileCamera.matches;
   cameraView.classList.toggle("camera-live", fullscreen);
   for (const element of cameraBackground) element.inert = fullscreen;
-  choosingIntent = false;
   showCameraControls();
   if (fullscreen) {
     cameraView.setAttribute("role", "dialog");
@@ -230,22 +244,15 @@ function openPracticeCamera(genre, intent, mission = null, retaking = false) {
   subject.checked = true;
   subject.dispatchEvent(new Event("change", { bubbles: true }));
   if (intent) {
-    compositionIntent.value = intent;
-    compositionIntent.dispatchEvent(new Event("change", { bubbles: true }));
+    const option = compositionIntents.querySelector(`[value="${intent}"]`);
+    option.checked = true;
+    option.dispatchEvent(new Event("change", { bubbles: true }));
   }
   showView("camera", { mission, retaking });
 }
 
 function frameCrop() {
   if (mode === "original") return [0, 0, video.videoWidth, video.videoHeight];
-  if (cameraView.classList.contains("camera-live")) {
-    const frame = cameraFrame.getBoundingClientRect();
-    const guide = cropGuide.getBoundingClientRect();
-    const scale = Math.max(frame.width / video.videoWidth, frame.height / video.videoHeight);
-    const width = Math.min(video.videoWidth, guide.width / scale);
-    const height = Math.min(video.videoHeight, guide.height / scale);
-    return [(video.videoWidth - width) / 2, (video.videoHeight - height) / 2, width, height];
-  }
   return coverFrame(video.videoWidth, video.videoHeight, frameRatio);
 }
 
@@ -256,16 +263,30 @@ function syncDetectionOption() {
     : genre === "plush" ? "ぬい撮りではガイド線と手動の目印を使います。" : objectModelNote;
 }
 
+function intentOption(value, name, checked) {
+  const label = document.createElement("label");
+  const option = document.createElement("input");
+  option.type = "radio";
+  option.name = "composition";
+  option.value = value;
+  option.checked = checked;
+  const text = document.createElement("span");
+  text.textContent = name;
+  label.append(option, text);
+  return label;
+}
+
 function syncCompositionOptions() {
   const choices = compositionPresets[genre];
   compositionOptions.hidden = !choices;
-  if (choices) {
-    compositionIntent.replaceChildren(...Object.entries(choices).map(([value, preset]) =>
-      new Option(preset.label, value, false, value === intents[genre])));
-  }
+  const chosen = choices && (intents[genre] in choices ? intents[genre] : Object.keys(choices)[0]);
+  compositionIntents.replaceChildren(...Object.entries(choices ?? {}).map(([value, { label }]) =>
+    intentOption(value, label, value === chosen)));
   const plush = genre === "plush";
-  const subjectName = subjectMode.querySelector("[name=subject]:checked").labels[0].textContent.trim();
-  controlsToggle.textContent = subjectName;
+  const { labels: [subjectLabel] } = subjectMode.querySelector("[name=subject]:checked");
+  const subjectName = subjectLabel.textContent.trim();
+  controlsToggle.querySelector("span").textContent = subjectName;
+  controlsToggle.querySelector("use").setAttribute("href", subjectLabel.querySelector("use").getAttribute("href"));
   controlsToggle.setAttribute("aria-label", `${subjectName}：撮影モードと構図の設定`);
   syncDetectionOption();
   objectPicker.hidden = (genre !== "object" && !plush) || cameraStop.hidden;
@@ -275,7 +296,7 @@ function syncCompositionOptions() {
 }
 
 function syncCompositionTarget() {
-  const intent = compositionIntent.value;
+  const intent = selectedIntent();
   const preset = compositionPresets[genre]?.[intent];
   compositionTarget.hidden = !preset || cameraStop.hidden;
   compositionTarget.dataset.guide = genre === "person" && intent === "full" ? "full" : "";
@@ -334,7 +355,7 @@ function checkFrame() {
     const now = performance.now();
     const lightMission = cameraMission?.genre === "auto";
     const canDetect = !lightMission && genre !== "plush" && detectionEnabled.checked && lighting !== "dark" && !objectPoint;
-    const intent = compositionIntent.value;
+    const intent = selectedIntent();
     const preset = compositionPresets[genre]?.[intent];
     let subject = null;
     if (genre === "landscape") {
@@ -362,7 +383,7 @@ function checkFrame() {
     if (consecutive >= 2 || subjectDisappeared) {
       showSubject(subject);
       shownCue = cue;
-      setAdvice(cue === "guide" ? preset.guide : messages[cue]);
+      setAdvice(cue === "guide" ? preset.guide : messages[cue], adviceIcons[cue]);
     }
   } catch {
     resetGuidance();
@@ -421,7 +442,7 @@ async function startCamera() {
     cameraStop.hidden = false;
     setLiveCamera(true);
     updateCaptureSize();
-    advice.after(subjectMode);
+    cameraAdvice.after(subjectMode);
     syncCompositionOptions();
     updateDetection();
     setAdvice("映像を確認しています。");
@@ -438,11 +459,15 @@ async function startCamera() {
 }
 
 function updateCaptureSize() {
-  if (mode !== "original" || !cameraStream || !video.videoWidth || !video.videoHeight) return;
+  if (!cameraStream || !video.videoWidth || !video.videoHeight) return;
+  captureSize.hidden = false;
+  if (mode !== "original") {
+    captureSize.textContent = selectedLayout().ratio;
+    return;
+  }
   setCameraRatio(video.videoWidth / video.videoHeight);
   const size = originalDimensions(video.videoWidth, video.videoHeight);
   captureSize.textContent = `${size.width} × ${size.height} px`;
-  captureSize.hidden = false;
 }
 
 async function captureThumbnail(capture) {
@@ -460,8 +485,8 @@ async function captureThumbnail(capture) {
 
 function shotNote() {
   if (cameraMission) return cameraMission.review;
-  const preset = compositionPresets[genre]?.[compositionIntent.value];
-  if (shownCue === "guide" && preset) return `構図の目安：${preset.guide}`;
+  const preset = compositionPresets[genre]?.[selectedIntent()];
+  if (shownCue === "guide" && preset) return `構図の目安：${preset.guide}。`;
   return shotNotes[shownCue] ?? "残したいものが枠に入っているか確認しましょう。";
 }
 
@@ -544,15 +569,6 @@ cameraView.addEventListener("click", ({ target }) => {
     hideCameraControls();
   }
 });
-compositionIntent.addEventListener("pointerdown", () => { choosingIntent = true; });
-for (const type of ["change", "blur"]) {
-  compositionIntent.addEventListener(type, () => {
-    if (!choosingIntent) return;
-    choosingIntent = false;
-    if (type === "change") compositionIntent.blur();
-    showCameraControls();
-  });
-}
 cameraView.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && cameraView.classList.contains("camera-live")) cameraStop.click();
 });
@@ -565,7 +581,7 @@ detectionEnabled.addEventListener("change", () => {
 });
 shutter.addEventListener("click", takePhoto);
 subjectMode.addEventListener("change", ({ target }) => {
-  if (target === compositionIntent) {
+  if (target.name === "composition") {
     intents[genre] = target.value;
     syncCompositionTarget();
   } else {
@@ -573,13 +589,13 @@ subjectMode.addEventListener("change", ({ target }) => {
     setObjectPoint(null);
     syncCompositionOptions();
   }
-  if (cameraMission && (cameraMission.genre !== genre || (cameraMission.intent && cameraMission.intent !== compositionIntent.value))) {
+  if (cameraMission && (cameraMission.genre !== genre || (cameraMission.intent && cameraMission.intent !== selectedIntent()))) {
     setCameraMission(null);
   }
   if (cameraStop.hidden) return;
-  if (target !== compositionIntent) updateDetection();
+  if (target.name !== "composition") updateDetection();
   resetGuidance();
-  setAdvice(compositionPresets[genre]?.[compositionIntent.value]?.guide ?? messages.checking);
+  setAdvice(compositionPresets[genre]?.[selectedIntent()]?.guide ?? messages.checking);
   checkFrame();
 });
 objectPicker.addEventListener("click", (event) => {

@@ -6,7 +6,7 @@ from PIL import Image
 from playwright.sync_api import expect
 
 from browser_support import (
-    FIXTURES, PHONE, check_jpeg, download, load_photo, open_browser, parse_arguments, select_format,
+    FIXTURES, PHONE, check_jpeg, download, load_photo, open_browser, open_tool, parse_arguments, select_format,
 )
 
 
@@ -31,6 +31,7 @@ def check_comparison_restart(page, fixtures):
     before = page.locator("#compare-before")
     after = page.locator("#compare-after")
     comparison = page.locator("#compare-photos")
+    open_tool(page, "比べる")
     first = comparison_pixels(before)
     assert (first["width"], first["height"]) == (1080, 1440)
     load_photo(page, fixtures, "02-crop-needs-padding.jpg")
@@ -43,6 +44,7 @@ def check_comparison_restart(page, fixtures):
     select_format(page, "story")
     expect(comparison).to_be_hidden()
     select_format(page, "feed")
+    open_tool(page, "比べる")
     expect(after).to_be_visible()
     assert comparison_pixels(before) == first and comparison_pixels(after) == second
 
@@ -80,12 +82,14 @@ def check_outputs(browser, url):
 
     with ZipFile(FIXTURES) as fixtures:
         load_photo(page, fixtures, "01-crop-movable.jpg")
+        open_tool(page, "位置")
         expect(slider).to_be_visible()
         slider.fill("74")
-        page.locator("#photo-coach summary").click()
+        open_tool(page, "比べる")
         page.get_by_role("button", name="最初の一枚にする").click()
         expect(page.locator("#compare-before")).to_be_visible()
 
+        select_format(page, "feed")
         for label, size in (
             ("4:5", (1080, 1350)), ("1:1", (1080, 1080)),
             ("横長", (1080, 566)), ("3:4", (1080, 1440)),
@@ -94,12 +98,15 @@ def check_outputs(browser, url):
             assert jpeg_size(download(page, "JPEGを保存")) == size
             if label != "3:4":
                 expect(page.locator("#compare-photos")).to_be_hidden()
+        open_tool(page, "位置")
         expect(slider).to_have_value("74")
+        open_tool(page, "比べる")
         expect(page.locator("#compare-before")).to_be_visible()
 
         original = download(page, "JPEGを保存").read_bytes()
         select_format(page, "story")
         empty_story = download(page, "JPEGを保存").read_bytes()
+        open_tool(page, "位置")
         page.get_by_label("ひとこと（任意）").fill("Story caption")
         story = download(page, "JPEGを保存").read_bytes()
         assert story != empty_story and jpeg_size(BytesIO(story)) == (1080, 1920)
@@ -112,6 +119,7 @@ def check_outputs(browser, url):
         expect(page.locator("#source-size")).to_have_text("1200 × 1600 px")
         second = download(page, "この写真を保存").read_bytes()
         assert first != second
+        open_tool(page, "写真")
         page.get_by_role("button", name="2枚目を前へ").click()
         page.get_by_role("button", name="ZIPを準備").click()
         with ZipFile(download(page, "ZIPを保存")) as archive:
@@ -154,6 +162,7 @@ def check_export_orientation(browser, url):
             select_format(page, "feed")
             load_photo(page, fixtures, filename)
             expect(page.locator("#source-size")).to_have_text(f"{source_size[0]} × {source_size[1]} px")
+            open_tool(page, "位置")
             page.get_by_text("写真全体を残す", exact=True).click()
             check_corner_colors(download(page, "JPEGを保存"), (1080, 1440), source_size)
             select_format(page, "story")
@@ -162,6 +171,7 @@ def check_export_orientation(browser, url):
         select_format(page, "carousel")
         load_photo(page, fixtures, "03-orientation-6.jpg")
         expect(page.locator("#source-size")).to_have_text("1200 × 1600 px")
+        open_tool(page, "写真")
         page.get_by_role("button", name="2枚目を前へ").click()
         page.get_by_role("button", name="ZIPを準備").click()
         with ZipFile(download(page, "ZIPを保存")) as archive:
@@ -203,6 +213,7 @@ def check_image_input_recovery(browser, url):
         select_format(page, "carousel")
         load_photo(page, fixtures, "03-orientation-6.jpg")
         expect(page.locator("#carousel-count")).to_contain_text("2 / 4枚")
+        open_tool(page, "写真")
         prepare = page.get_by_role("button", name="ZIPを準備", exact=True)
         bundle = page.get_by_role("button", name="ZIPを保存", exact=True)
         prepare.click()

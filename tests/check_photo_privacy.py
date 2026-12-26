@@ -7,8 +7,8 @@ from PIL import Image
 from playwright.sync_api import expect
 
 from browser_support import (
-    FIXTURES, GPS_PHOTO, PHONE, check_jpeg, download, load_photo, open_browser, parse_arguments, record_errors,
-    save_shot, select_format,
+    FIXTURES, GPS_PHOTO, PHONE, check_jpeg, download, load_photo, open_browser, open_camera, open_tool,
+    parse_arguments, record_errors, save_shot, select_format,
 )
 
 
@@ -76,7 +76,7 @@ def check_privacy(browser, url):
             assert original.getexif().get_ifd(34853), "Fixture has no GPS EXIF"
         load_photo(page, archive, GPS_PHOTO)
         check_jpeg(download(page, "JPEGを保存"), (1080, 1440))
-        page.locator("#photo-coach summary").click()
+        open_tool(page, "比べる")
         page.get_by_role("button", name="残す範囲を指定").click()
         area = page.locator("#area-preview")
         bounds = area.bounding_box()
@@ -90,17 +90,20 @@ def check_privacy(browser, url):
         check_jpeg(download(page, "カードを保存"), (1080, 1350))
         page.get_by_role("button", name="輪郭を比べる").click()
         expect(page.locator("#contours-after")).to_be_visible()
-        page.locator("#photo-adjustments summary").click()
+        open_tool(page, "明るさ")
         page.locator("#brightness").press("End")
         check_jpeg(download(page, "JPEGを保存"), (1080, 1440))
+        open_tool(page, "比べる")
         page.get_by_role("button", name="比較を終える").click()
         expect(page.locator("#compare-photos")).to_be_hidden()
         select_format(page, "story")
+        open_tool(page, "位置")
         page.get_by_label("ひとこと（任意）").fill("AIPC-PRIVATE-STORY")
         check_jpeg(download(page, "JPEGを保存"), (1080, 1920))
         select_format(page, "carousel")
         load_photo(page, archive, GPS_PHOTO)
         expect(page.locator("#carousel-count")).to_contain_text("2 / 4枚")
+        open_tool(page, "写真")
         page.get_by_role("button", name="ZIPを準備").click()
         with ZipFile(download(page, "ZIPを保存")) as result:
             assert result.namelist() == ["01.jpg", "02.jpg"]
@@ -109,7 +112,7 @@ def check_privacy(browser, url):
         select_format(page, "story")
         assert len(requests) == initial_requests, [r.url for r in requests[initial_requests:]]
 
-    page.get_by_role("button", name="カメラで撮る").click()
+    open_camera(page)
     page.get_by_role("button", name="カメラを開始").click()
     expect(page.locator("#detection-status")).to_contain_text("端末内で検出", timeout=50000)
     frames = page.locator("html")

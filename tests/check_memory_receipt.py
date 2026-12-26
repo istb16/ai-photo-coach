@@ -21,6 +21,8 @@ def check_receipt(page, url):
     editor_jpeg = download(page, "JPEGを保存").read_bytes()
     initial_requests = len(requests)
     receipt = page.get_by_role("button", name="思い出レシート")
+    top = page.get_by_role("button", name="トップに戻る")
+    top.click()
     receipt.click()
     expect(page.locator("#output-modes")).to_be_hidden()
     upload = page.locator("#receipt-input")
@@ -125,6 +127,7 @@ def check_receipt(page, url):
     expect(page.locator("#editor-view")).to_be_visible()
     expect(page.locator("#output-modes")).to_be_visible()
     assert download(page, "JPEGを保存").read_bytes() == editor_jpeg
+    top.click()
     receipt.click()
     expect(count).to_have_text("選択 0 / 8枚 · 読み取り済み 0枚")
     expect(preview).to_be_hidden()
@@ -132,6 +135,7 @@ def check_receipt(page, url):
     check_photo_controls(page, upload, preview, design, save)
     page.set_viewport_size({"width": 390, "height": 844})
     page.get_by_role("button", name="レシートをやめる").click()
+    top.click()
     receipt.click()
     check_oriented_photo(page, upload, design, save)
     assert len(requests) == initial_requests, requests[initial_requests:]

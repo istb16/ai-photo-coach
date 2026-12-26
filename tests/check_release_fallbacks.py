@@ -4,12 +4,13 @@ from zipfile import ZipFile
 from playwright.sync_api import expect
 
 from browser_support import (
-    FIXTURES, PHONE, check_jpeg, download, load_photo, open_browser, parse_arguments, record_errors, select_format,
+    FIXTURES, PHONE, check_jpeg, download, load_photo, open_browser, open_camera, parse_arguments, record_errors,
+    select_format,
 )
 
 
 def start_camera(page):
-    page.get_by_role("button", name="カメラで撮る").click()
+    open_camera(page)
     page.get_by_role("button", name="カメラを開始").click()
     expect(page.locator("#camera-grid")).to_be_visible()
 
@@ -33,7 +34,7 @@ def check_fallbacks(browser, url):
     expect(page.get_by_role("button", name="JPEGを保存")).to_be_enabled()
     assert not worker_requests
 
-    page.get_by_role("button", name="カメラで撮る").click()
+    open_camera(page)
     detection = page.get_by_role("checkbox", name="自動検出", exact=True)
     detection.uncheck()
     page.get_by_role("button", name="カメラを開始").click()
@@ -90,11 +91,10 @@ def check_camera_recovery(browser, url):
         };
     """)
     assert page.goto(url).ok
-    camera = page.get_by_role("button", name="カメラで撮る")
     start = page.get_by_role("button", name="カメラを開始")
     edit = page.get_by_role("button", name="写真を整える")
     video = page.locator("#camera-video")
-    camera.click()
+    open_camera(page)
     start.click()
     expect(page.locator("#camera-advice")).to_contain_text("許可されませんでした")
     expect(start).to_be_enabled()
@@ -108,7 +108,7 @@ def check_camera_recovery(browser, url):
     assert download(page, "JPEGを保存").read_bytes() == jpeg
 
     page.evaluate('window.cameraPermission = "pending"')
-    camera.click()
+    open_camera(page)
     page.get_by_role("checkbox", name="自動検出", exact=True).uncheck()
     start.click()
     expect(page.get_by_role("button", name="カメラに接続中")).to_be_disabled()

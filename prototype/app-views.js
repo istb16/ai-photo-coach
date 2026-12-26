@@ -17,6 +17,7 @@ const views = {
 };
 
 function showView(view, { mission = null, retaking = false } = {}) {
+  startOpen = false;
   setCameraMission(mission);
   retakeCancel.hidden = !retaking;
   for (const [name, { section, button }] of Object.entries(views)) {

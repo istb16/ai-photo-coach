@@ -5,7 +5,10 @@ from struct import pack
 from PIL import Image, ImageDraw
 from playwright.sync_api import expect
 
-from browser_support import PHONE, open_browser, parse_arguments, record_errors, record_requests
+from browser_support import (
+    PHONE, choose_composition, open_browser, open_camera, open_tool, parse_arguments, record_errors,
+    record_requests,
+)
 
 
 def photo(name, size, day=None, color=(71, 24, 20), subject=(130, 85, 60)):
@@ -93,7 +96,7 @@ def check_practice(page, url):
     for genre, composition in [("object", "left"), ("person", "upper"), ("food", "thirds"), ("plush", "place"), ("landscape", "sky")]:
         page.get_by_label("練習で撮るもの").select_option(genre)
         page.get_by_role("button", name="撮影ガイドを開く").click()
-        expect(page.locator("#composition-intent")).to_have_value(composition)
+        expect(page.locator("#composition-intents :checked")).to_have_value(composition)
         page.get_by_role("button", name="撮影の傾向").click()
     assert requests == before, requests[len(before):]
     assert page.evaluate("() => localStorage.length === 0 && sessionStorage.length === 0")
@@ -137,7 +140,7 @@ def check_missions(page, url):
         expect(camera_mission).to_contain_text(guide)
         expect(page.locator(f"#subject-mode input[value={genre}]")).to_be_checked()
         if composition:
-            expect(page.locator("#composition-intent")).to_have_value(composition)
+            expect(page.locator("#composition-intents :checked")).to_have_value(composition)
         expect(video).to_have_js_property("srcObject", None)
         expect(shutter).to_be_hidden()
         if mission == "light":
@@ -212,13 +215,14 @@ def check_missions(page, url):
     for number, (output, color, channel, size) in enumerate([
         ("ストーリー", "#1d37dc", 2, (1080, 1920)), ("通常の写真", "#22b33b", 1, (480, 360)),
     ], start=2):
+        open_tool(page, "形")
         page.get_by_role("radio", name=output).check()
         back.click()
         expect(review).to_contain_text("水平線の振り返り")
         page.evaluate("color => { window.missionTestColor = color; }", color)
         retake.click()
         expect(camera_mission).to_contain_text("下の三分割線")
-        expect(page.locator("#composition-intent")).to_have_value("sky")
+        expect(page.locator("#composition-intents :checked")).to_have_value("sky")
         expect(shutter).to_be_enabled()
         shutter.click()
         expect(options).to_have_count(number)
@@ -245,6 +249,7 @@ def check_missions(page, url):
         check_saved(save, 0, first_size)
         adjust.click()
         if number == 2:
+            open_tool(page, "位置")
             title = page.get_by_label("ひとこと（任意）")
             expect(title).to_be_enabled()
             title.fill("最初の一枚")
@@ -252,7 +257,7 @@ def check_missions(page, url):
             contain = page.locator('#framing input[value="contain"]')
             cover.check()
             page.locator("#position").press("End")
-            page.get_by_text("明るさ・水平を調整", exact=True).click()
+            open_tool(page, "明るさ")
             page.locator("#brightness").press("End")
         check_saved(editor_save, 0, first_size)
         back.click()
@@ -262,6 +267,7 @@ def check_missions(page, url):
         if number == 2:
             expect(title).to_have_value("")
             expect(contain).to_be_checked()
+            open_tool(page, "位置")
             title.fill("撮り直した一枚")
         back.click()
         options.first.check()
@@ -284,13 +290,14 @@ def check_missions(page, url):
     assert thumbnails == page.locator("#shot-list img").evaluate_all("images => images.map(image => image.src)")
     page.keyboard.press("Escape")
     expect(shot).to_be_hidden()
-    page.get_by_role("button", name="カメラで撮る", exact=True).click()
+    open_camera(page)
     expect(camera_mission).to_be_hidden()
     practice.click()
     open_mission.click()
-    page.get_by_label("構図", exact=True).select_option("ground")
+    choose_composition(page, "地上を広く")
     expect(camera_mission).to_be_hidden()
     page.get_by_role("button", name="写真を整える", exact=True).click()
+    open_tool(page, "写真")
     page.get_by_role("button", name="見本で試す").click()
     expect(page.get_by_role("button", name="JPEGを保存")).to_be_enabled()
     expect(back).to_be_hidden()

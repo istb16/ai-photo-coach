@@ -1,14 +1,15 @@
 "use strict";
 
 const photoAdjustments = (() => {
-  const panel = document.querySelector("#photo-adjustments");
+  const panel = document.querySelector("#tool-brightness");
   const brightness = document.querySelector("#brightness");
   const straighten = document.querySelector("#straighten");
   const brightnessValue = document.querySelector("#brightness-value");
   const straightenValue = document.querySelector("#straighten-value");
   const observation = document.querySelector("#brightness-observation");
   const notice = document.querySelector("#straighten-notice");
-  const reset = document.querySelector("#reset-adjustments");
+  const resetBrightness = document.querySelector("#reset-brightness");
+  const resetLevel = document.querySelector("#reset-level");
   const pickLine = document.querySelector("#pick-level-line");
   const picker = document.querySelector("#level-line-picker");
   const preview = document.querySelector("#level-line-preview");
@@ -73,7 +74,7 @@ const photoAdjustments = (() => {
   }
 
   function refreshObservation() {
-    if (!image || !panel.open) return;
+    if (!image || panel.hidden) return;
     const range = photoCoach.selectedRange();
     if (range === lastRange) return;
     lastRange = range;
@@ -105,16 +106,20 @@ const photoAdjustments = (() => {
     }
     source = item;
     image = original;
-    panel.hidden = !image;
-    if (!image) return;
+    brightness.disabled = straighten.disabled = !image;
+    pickLine.disabled = !image || !drawing;
+    if (!image) {
+      resetBrightness.disabled = resetLevel.disabled = true;
+      return;
+    }
     const { brightness: amount, angle } = get(source);
     brightness.value = String(amount);
     brightnessValue.value = String(amount);
     straighten.value = String(angle);
     straightenValue.value = `${angle}°`;
     notice.hidden = !angle;
-    reset.disabled = !angle && !amount;
-    pickLine.disabled = !drawing;
+    resetBrightness.disabled = !amount;
+    resetLevel.disabled = !angle;
     refreshObservation();
   }
 
@@ -124,7 +129,6 @@ const photoAdjustments = (() => {
     changePhotoAdjustments();
   }
 
-  panel.addEventListener("toggle", refreshObservation);
   pickLine.addEventListener("click", () => {
     if (image && drawing) setPicker(picker.hidden);
   });
@@ -151,11 +155,15 @@ const photoAdjustments = (() => {
   });
   brightness.addEventListener("input", change);
   straighten.addEventListener("input", change);
-  reset.addEventListener("click", () => {
+  resetBrightness.addEventListener("click", () => {
     brightness.value = "0";
+    brightness.focus();
+    change();
+  });
+  resetLevel.addEventListener("click", () => {
     straighten.value = "0";
     setPicker(false);
-    brightness.focus();
+    straighten.focus();
     change();
   });
 

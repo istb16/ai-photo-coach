@@ -7,7 +7,8 @@ from PIL import Image, ImageDraw
 from playwright.sync_api import expect
 
 from browser_support import (
-    FIXTURES, PHONE, check_jpeg, download, open_browser, parse_arguments, record_requests, select_format,
+    FIXTURES, PHONE, check_jpeg, download, open_browser, open_tool, parse_arguments, record_requests,
+    select_format,
 )
 
 
@@ -34,6 +35,7 @@ def check_design(page):
         large,
         photo("fourth.png", (145, 100, 120)),
     ])
+    open_tool(page, "写真")
     page.locator("#carousel-design summary").click()
     select = lambda label: page.get_by_role("button", name=label, exact=True).click()
     save = "この写真を保存"
@@ -69,9 +71,11 @@ def check_design(page):
         assert image.getpixel((250, 200))[0] < 120
 
     select("3枚目")
+    open_tool(page, "位置")
     page.get_by_text("枠いっぱい", exact=True).click()
     position = page.locator("#position")
     position.press("End")
+    open_tool(page, "写真")
     select("4枚目")
     layout.select_option("margin")
     page.get_by_role("button", name="4枚目を前へ", exact=True).click()
