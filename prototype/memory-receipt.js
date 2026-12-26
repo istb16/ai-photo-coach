@@ -307,7 +307,7 @@
     schedule(displayedResults, false, true);
   });
   save.addEventListener("click", () => {
-    if (prepared) downloadFile(prepared);
+    if (prepared) saveImage(prepared);
   });
   share.addEventListener("click", async () => {
     const file = prepared;

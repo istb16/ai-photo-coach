@@ -134,7 +134,7 @@ const comparisonCard = (() => {
   kind.addEventListener("change", schedule);
   note.addEventListener("input", schedule);
   save.addEventListener("click", () => {
-    if (file) downloadFile(file);
+    if (file) saveImage(file);
   });
   share.addEventListener("click", async () => {
     const sharedFile = file;
