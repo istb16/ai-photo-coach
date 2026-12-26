@@ -16,8 +16,9 @@ const views = {
   receipt: { section: receiptView, button: receiptMode },
 };
 
-function showView(view, mission = null) {
+function showView(view, { mission = null, retaking = false } = {}) {
   setCameraMission(mission);
+  retakeCancel.hidden = !retaking;
   for (const [name, { section, button }] of Object.entries(views)) {
     section.hidden = name !== view;
     button.setAttribute("aria-pressed", String(name === view));

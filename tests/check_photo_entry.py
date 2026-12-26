@@ -57,9 +57,25 @@ def check_mobile(browser, url, width, height):
         assert page.evaluate("window.mediaStarts") == 1
         expect(page.locator("#camera-view")).to_be_visible()
         page.locator("#shutter").click()
-        expect(page.locator("#preview")).to_be_visible()
+        shot = page.get_by_role("dialog", name="撮った写真")
+        save = shot.get_by_role("button", name="保存")
+        retake = shot.get_by_role("button", name="撮り直す")
+        for control in (save, retake, shot.get_by_role("button", name="調整する"), page.locator("#shot-note")):
+            in_viewport(page, control)
+        assert page.locator("#shot-picture").bounding_box()["width"] > width * 0.8
+
+        # A retake without a mission also keeps the first photo and needs no second start button.
+        retake.click()
+        expect(page.locator("#camera-mission")).to_be_hidden()
+        expect(page.locator("#shutter")).to_be_enabled()
+        assert page.evaluate("window.mediaStarts") == 2
+        page.locator("#shutter").click()
+        expect(shot.get_by_role("radio")).to_have_count(2)
+        expect(shot.get_by_role("radio", name="2枚目")).to_be_checked()
+        shot.get_by_text("1枚目", exact=True).click()
+        in_viewport(page, save)
         with page.expect_download() as jpeg:
-            page.get_by_role("button", name="JPEGを保存").click()
+            save.click()
         assert jpeg.value.path().read_bytes().startswith(b"\xff\xd8")
     page.close()
 

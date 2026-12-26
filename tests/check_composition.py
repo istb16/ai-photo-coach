@@ -5,7 +5,7 @@ from PIL import Image
 from playwright.sync_api import expect
 
 from browser_support import (
-    FIXTURES, PHONE, check_jpeg, download, load_photo, open_browser, parse_arguments, select_format,
+    FIXTURES, PHONE, check_jpeg, download, load_photo, open_browser, parse_arguments, save_shot, select_format,
 )
 
 
@@ -128,8 +128,8 @@ def check_live_advice(page):
     expect(advice).to_contain_text("画面が暗めです")
     expect(overlay).to_be_hidden()
     shutter.click()
-    expect(page.locator("#editor-view")).to_be_visible()
-    jpeg = download(page, "JPEGを保存")
+    expect(page.locator("#shot-note")).to_contain_text("暗めに写っています")
+    jpeg = save_shot(page)
     check_jpeg(jpeg, (1080, 1440))
     with Image.open(jpeg) as image:
         low, high = image.convert("L").getextrema()
@@ -149,7 +149,7 @@ def check_deliberate_crop(page):
     expect(page.locator("#camera-advice")).to_contain_text("被写体が枠の端")
     expect(page.locator("#editor-view")).to_be_hidden()
     page.get_by_role("button", name="撮影する").click()
-    jpeg = download(page, "JPEGを保存")
+    jpeg = save_shot(page)
     check_jpeg(jpeg, (1080, 1440))
     with Image.open(jpeg) as image:
         clipped = image.getpixel((0, image.height // 2))
@@ -213,7 +213,7 @@ def check_story_capture(page):
     assert abs(frame_width - page.viewport_size["width"]) < 1
     assert abs(crop_width - frame_width) < 1
     page.get_by_role("button", name="撮影する").click()
-    jpeg = download(page, "JPEGを保存")
+    jpeg = save_shot(page)
     check_jpeg(jpeg, (1080, 1920))
     with Image.open(jpeg) as image:
         # Ignore the thin border from rounding the video crop to whole pixels in contain mode.
@@ -296,7 +296,7 @@ def check_genre_advice(page):
     picker.press("Delete")
     expect(marker).to_be_hidden()
     shutter.click()
-    check_jpeg(download(page, "JPEGを保存"), (1080, 1920))
+    check_jpeg(save_shot(page), (1080, 1920))
 
     # The same camera input is wider than a story or post. Auto guidance and the
     # manual marker both use the region that will be captured in each format.
@@ -363,7 +363,7 @@ def check_plush_guides(page):
     expect(choice).to_have_value("place")
     expect(page.locator("#editor-view")).to_be_hidden()
     page.get_by_role("button", name="撮影する").click()
-    jpeg = download(page, "JPEGを保存")
+    jpeg = save_shot(page)
     check_jpeg(jpeg, (1080, 1920))
     with Image.open(jpeg) as image:
         plush_pixel = image.getpixel((260, 1400))
@@ -450,7 +450,7 @@ def check_landscape_capture(browser, url, mobile=True):
     assert page.evaluate("window.requestedVideoWidth") == 3840
     page.get_by_role("button", name="撮影する").click()
     expect(page.locator("#output-size")).to_have_text("JPEG · 2560 × 1440 px")
-    jpeg = download(page, "JPEGを保存")
+    jpeg = save_shot(page)
     check_jpeg(jpeg, (2560, 1440))
     with Image.open(jpeg) as image:
         assert abs(image.getpixel((10, 10))[0] - 102) < 10

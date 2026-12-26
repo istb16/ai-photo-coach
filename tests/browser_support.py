@@ -70,6 +70,13 @@ def download(page, label):
     return outcome.value.path()
 
 
+def save_shot(page):
+    """Save from the screen shown right after a capture, then continue to the editor."""
+    path = download(page, "保存")
+    page.get_by_role("button", name="調整する").click()
+    return path
+
+
 def check_jpeg(source, size):
     with Image.open(source) as photo:
         assert photo.format == "JPEG" and photo.size == size, (photo.format, photo.size)

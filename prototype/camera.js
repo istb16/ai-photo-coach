@@ -9,7 +9,7 @@ const subjectFrame = document.querySelector("#subject-frame");
 const placeholder = document.querySelector("#camera-placeholder");
 const advice = document.querySelector("#camera-advice");
 const missionNote = document.querySelector("#camera-mission");
-const missionCancel = document.querySelector("#mission-cancel");
+const retakeCancel = document.querySelector("#retake-cancel");
 const cameraSetup = document.querySelector("#camera-setup");
 const subjectMode = document.querySelector("#subject-mode");
 const compositionOptions = document.querySelector("#composition-options");
@@ -66,6 +66,21 @@ const messages = {
   bright: "画面に明るい部分が広く写っています。光源が枠から外れる角度も試してみてください。",
 };
 
+// The same observations after the capture, when the camera can no longer be moved for this photo.
+const shotNotes = {
+  right: "主役が右寄りです。撮り直すなら、カメラを少し右へ向けましょう。",
+  left: "主役が左寄りです。撮り直すなら、カメラを少し左へ向けましょう。",
+  up: "主役が上寄りです。撮り直すなら、カメラを少し上へ向けましょう。",
+  down: "主役が下寄りです。撮り直すなら、カメラを少し下へ向けましょう。",
+  closer: "主役が小さめです。撮り直すなら、もう少し近づきましょう。",
+  edge: "主役が枠の端にあります。全体を残すなら、少し引いて撮り直しましょう。",
+  fullEdge: "頭上か足元の余白が少なめです。撮り直すなら、少し引きましょう。",
+  framed: "主役が中央付近に入っています。",
+  dark: "暗めに写っています。撮り直すなら、光のある方へ向きを変えましょう。",
+  backlit: "中央が周りより暗めです。撮り直すなら、主役に光が当たる向きを試しましょう。",
+  bright: "明るい部分が広めです。撮り直すなら、光源を枠から外してみましょう。",
+};
+
 let cameraSession = 0;
 let cameraMission = null;
 let cameraStream = null;
@@ -75,6 +90,7 @@ let controlsTimer;
 let choosingIntent = false;
 let capturing = false;
 let lastCue = "";
+let shownCue = "";
 let lastSubject = null;
 let consecutive = 0;
 let currentCrop;
@@ -90,6 +106,7 @@ function setAdvice(message) {
 
 function resetGuidance() {
   lastCue = "";
+  shownCue = "";
   lastSubject = null;
   consecutive = 0;
   lastBoundary = null;
@@ -205,11 +222,10 @@ function setCameraMission(mission) {
   cameraMission = mission;
   missionNote.textContent = mission?.instruction ?? "";
   missionNote.hidden = !mission;
-  missionCancel.hidden = !mission?.firstSource;
   syncDetectionOption();
 }
 
-function openPracticeCamera(genre, intent, mission = null) {
+function openPracticeCamera(genre, intent, mission = null, retaking = false) {
   const subject = subjectMode.querySelector(`[value="${genre}"]`);
   subject.checked = true;
   subject.dispatchEvent(new Event("change", { bubbles: true }));
@@ -217,7 +233,7 @@ function openPracticeCamera(genre, intent, mission = null) {
     compositionIntent.value = intent;
     compositionIntent.dispatchEvent(new Event("change", { bubbles: true }));
   }
-  showView("camera", mission);
+  showView("camera", { mission, retaking });
 }
 
 function frameCrop() {
@@ -345,6 +361,7 @@ function checkFrame() {
     consecutive += 1;
     if (consecutive >= 2 || subjectDisappeared) {
       showSubject(subject);
+      shownCue = cue;
       setAdvice(cue === "guide" ? preset.guide : messages[cue]);
     }
   } catch {
@@ -428,7 +445,7 @@ function updateCaptureSize() {
   captureSize.hidden = false;
 }
 
-async function captureMissionPreview(capture) {
+async function captureThumbnail(capture) {
   const thumb = document.createElement("canvas");
   Object.assign(thumb, limitedSize(capture.width, capture.height, 420));
   try {
@@ -441,10 +458,17 @@ async function captureMissionPreview(capture) {
   }
 }
 
+function shotNote() {
+  if (cameraMission) return cameraMission.review;
+  const preset = compositionPresets[genre]?.[compositionIntent.value];
+  if (shownCue === "guide" && preset) return `構図の目安：${preset.guide}`;
+  return shotNotes[shownCue] ?? "残したいものが枠に入っているか確認しましょう。";
+}
+
 async function takePhoto() {
   if (shutter.disabled || capturing) return;
   const session = cameraSession;
-  const mission = cameraMission;
+  const take = mode === "carousel" ? null : { mission: cameraMission, note: shotNote(), preview: null };
   capturing = true;
   shutter.disabled = true;
   setAdvice("撮った画像を準備しています。");
@@ -457,17 +481,11 @@ async function takePhoto() {
   capture.height = size.height;
 
   let blob = null;
-  let missionTake = null;
-  let firstMissionSource = null;
   try {
     const drawing = capture.getContext("2d", { alpha: false });
     drawing.drawImage(video, ...crop, 0, 0, capture.width, capture.height);
     blob = await encodeJPEG(capture, mode === "original" ? 0.97 : 0.94);
-    if (session === cameraSession && mission) {
-      const { firstSource, ...task } = mission;
-      firstMissionSource = firstSource;
-      missionTake = { mission: task, preview: await captureMissionPreview(capture) };
-    }
+    if (session === cameraSession && take) take.preview = await captureThumbnail(capture);
   } catch {
     // A stopped stream may no longer provide the frame the user saw.
   } finally {
@@ -484,17 +502,18 @@ async function takePhoto() {
   }
 
   showView("editor");
-  await selectPhoto(blob, mode === "original" ? "撮影した写真です。寸法を確認してから保存できます。" : "撮影した写真です。枠を確認してから保存できます。", {
+  const loading = selectPhoto(blob, take ? "" : "撮影した写真です。枠を確認してから保存できます。", {
     cameraJPEG: mode === "original",
-    missionTake,
-    firstMissionSource,
+    take,
   });
+  shotReview.open();
+  await loading;
 }
 
 setAdvice(messages.idle);
-missionCancel.addEventListener("click", () => {
+retakeCancel.addEventListener("click", () => {
   showView("editor");
-  missionReview.focusRetake();
+  shotReview.open();
 });
 cameraStart.addEventListener("click", startCamera);
 cameraStop.addEventListener("click", () => {

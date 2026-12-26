@@ -109,10 +109,14 @@ def check_missions(page, url):
     practice = page.get_by_role("button", name="撮影の傾向")
     task = page.get_by_label("今日試す撮り方")
     open_mission = page.get_by_role("button", name="このお題で撮る")
-    retake = page.get_by_role("button", name="同じお題で撮り直す")
+    shot = page.get_by_role("dialog", name="撮った写真")
+    retake = shot.get_by_role("button", name="撮り直す")
+    save = shot.get_by_role("button", name="保存")
+    adjust = shot.get_by_role("button", name="調整する")
+    back = page.get_by_role("button", name="撮った写真の確認に戻る")
     cancel_retake = page.get_by_role("button", name="撮り直しをやめる")
     camera_mission = page.locator("#camera-mission")
-    review = page.locator("#mission-review")
+    review = page.locator("#shot-note")
     video = page.locator("#camera-video")
     shutter = page.get_by_role("button", name="撮影する")
 
@@ -172,51 +176,54 @@ def check_missions(page, url):
     expect(shutter).to_be_in_viewport()
     expect(camera_mission).to_be_visible()
     expect(page.locator("#camera-view")).to_be_visible()
-    expect(review).to_be_hidden()
+    expect(shot).to_be_hidden()
     shutter.click()
-    expect(page.locator("#preview")).to_be_visible()
+    expect(shot).to_be_visible()
     expect(review).to_contain_text("水平線の振り返り")
-    expect(page.get_by_role("button", name="JPEGを保存")).to_be_enabled()
+    expect(save).to_be_enabled()
     expect(video).to_have_js_property("srcObject", None)
-    comparison = page.locator("#mission-comparison")
-    choice = page.get_by_role("group", name="編集・保存する写真")
-    first_choice = choice.get_by_role("radio", name="最初の写真", exact=True)
-    latest_choice = choice.get_by_role("radio", name="撮り直した写真", exact=True)
-    first = page.locator("#mission-first")
-    latest = page.locator("#mission-latest")
-    expect(comparison).to_be_hidden()
+    choice = shot.get_by_role("group", name="使う写真を選ぶ")
+    options = choice.get_by_role("radio")
     expect(choice).to_be_hidden()
     expect(retake).to_be_in_viewport()
+
+    # Retaking opens the camera at once, and leaving it returns to the same photo.
     retake.click()
+    expect(shot).to_be_hidden()
     expect(camera_mission).to_be_visible()
-    expect(shutter).to_be_hidden()
-    page.get_by_role("button", name="カメラを開始").click()
     expect(shutter).to_be_enabled()
     cancel_retake.click()
     expect(video).to_have_js_property("srcObject", None)
-    expect(retake).to_be_focused()
-    expect(retake).to_be_visible()
-    expect(comparison).to_be_hidden()
-    expect(page.get_by_role("button", name="JPEGを保存")).to_be_enabled()
+    expect(shot).to_be_visible()
+    expect(choice).to_be_hidden()
+    expect(save).to_be_enabled()
 
-    page.get_by_role("radio", name="ストーリー").check()
-    expect(review).to_contain_text("水平線の振り返り")
-    for color, channel, size in [("#1d37dc", 2, (1080, 1920)), ("#22b33b", 1, (480, 360))]:
-        if channel == 1:
-            page.get_by_role("radio", name="通常の写真").check()
-            expect(comparison).to_be_visible()
+    def check_saved(button, channel, size):
+        with page.expect_download() as saved:
+            button.click()
+        with Image.open(saved.value.path()) as image:
+            assert size is None or image.size == size, image.size
+            center = image.getpixel((image.width // 2, image.height // 2))
+            assert center[channel] > max(v for index, v in enumerate(center) if index != channel) + 75, center
+
+    adjust.click()
+    expect(shot).to_be_hidden()
+    editor_save = page.get_by_role("button", name="JPEGを保存")
+    for number, (output, color, channel, size) in enumerate([
+        ("ストーリー", "#1d37dc", 2, (1080, 1920)), ("通常の写真", "#22b33b", 1, (480, 360)),
+    ], start=2):
+        page.get_by_role("radio", name=output).check()
+        back.click()
+        expect(review).to_contain_text("水平線の振り返り")
         page.evaluate("color => { window.missionTestColor = color; }", color)
         retake.click()
         expect(camera_mission).to_contain_text("下の三分割線")
         expect(page.locator("#composition-intent")).to_have_value("sky")
-        expect(video).to_have_js_property("srcObject", None)
-        page.get_by_role("button", name="カメラを開始").click()
         expect(shutter).to_be_enabled()
-        expect(comparison).to_be_hidden()
         shutter.click()
-        expect(comparison).to_be_visible()
-        expect(latest_choice).to_be_checked()
-        for thumbnail, expected_channel in [(first, 0), (latest, channel)]:
+        expect(options).to_have_count(number)
+        expect(options.last).to_be_checked()
+        for thumbnail, expected in [(choice.locator("img").first, 0), (choice.locator("img").last, channel)]:
             channels = thumbnail.evaluate("""async photo => {
               await photo.decode();
               const canvas = document.createElement("canvas");
@@ -225,19 +232,19 @@ def check_missions(page, url):
               drawing.drawImage(photo, 0, 0, 1, 1);
               return Array.from(drawing.getImageData(0, 0, 1, 1).data).slice(0, 3);
             }""")
-            assert channels[expected_channel] > max(v for index, v in enumerate(channels) if index != expected_channel) + 75
-        with page.expect_download() as saved:
-            page.get_by_role("button", name="JPEGを保存").click()
-        with Image.open(saved.value.path()) as image:
-            assert image.size == size
-            center = image.getpixel((size[0] // 2, size[1] // 2))
-            assert center[channel] > max(v for index, v in enumerate(center) if index != channel) + 75
+            assert channels[expected] > max(v for index, v in enumerate(channels) if index != expected) + 75
+        check_saved(save, channel, size)
+        expect(shot.get_by_role("status")).to_have_text("JPEGの保存を開始しました。")
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
 
-        latest_choice.press("ArrowLeft")
-        expect(first_choice).to_be_focused()
-        expect(first_choice).to_be_checked()
-        if channel == 2:
+        # Every earlier take stays available, with its own adjustments.
+        first_size = size if number == 2 else None
+        options.last.press("ArrowRight")
+        expect(options.first).to_be_focused()
+        expect(options.first).to_be_checked()
+        check_saved(save, 0, first_size)
+        adjust.click()
+        if number == 2:
             title = page.get_by_label("ひとこと（任意）")
             expect(title).to_be_enabled()
             title.fill("最初の一枚")
@@ -247,35 +254,36 @@ def check_missions(page, url):
             page.locator("#position").press("End")
             page.get_by_text("明るさ・水平を調整", exact=True).click()
             page.locator("#brightness").press("End")
-        with page.expect_download() as saved:
-            page.get_by_role("button", name="JPEGを保存").click()
-        with Image.open(saved.value.path()) as image:
-            if channel == 2:
-                assert image.size == (1080, 1920)
-            red, green, blue = image.getpixel((image.width // 2, image.height // 2))
-            assert red > max(green, blue) + 75
-        latest_choice.check()
+        check_saved(editor_save, 0, first_size)
+        back.click()
+        options.last.check()
+        adjust.click()
         expect(page.locator("#brightness")).to_have_value("0")
-        if channel == 2:
+        if number == 2:
             expect(title).to_have_value("")
             expect(contain).to_be_checked()
             title.fill("撮り直した一枚")
-        first_choice.check()
+        back.click()
+        options.first.check()
         expect(page.locator("#brightness")).to_have_value("30")
-        if channel == 2:
+        if number == 2:
             expect(title).to_have_value("最初の一枚")
             expect(cover).to_be_checked()
             expect(page.locator("#position")).to_have_value("100")
-            latest_choice.check()
+            options.last.check()
             expect(title).to_have_value("撮り直した一枚")
-            first_choice.check()
+            options.first.check()
+            expect(title).to_have_value("最初の一枚")
+        adjust.click()
 
-    completed_pair = [image.get_attribute("src") for image in [first, latest]]
+    thumbnails = page.locator("#shot-list img").evaluate_all("images => images.map(image => image.src)")
+    back.click()
     retake.click()
     cancel_retake.click()
-    expect(comparison).to_be_visible()
-    expect(first_choice).to_be_checked()
-    assert completed_pair == [image.get_attribute("src") for image in [first, latest]]
+    expect(options.first).to_be_checked()
+    assert thumbnails == page.locator("#shot-list img").evaluate_all("images => images.map(image => image.src)")
+    page.keyboard.press("Escape")
+    expect(shot).to_be_hidden()
     page.get_by_role("button", name="カメラで撮る", exact=True).click()
     expect(camera_mission).to_be_hidden()
     practice.click()
@@ -285,9 +293,7 @@ def check_missions(page, url):
     page.get_by_role("button", name="写真を整える", exact=True).click()
     page.get_by_role("button", name="見本で試す").click()
     expect(page.get_by_role("button", name="JPEGを保存")).to_be_enabled()
-    expect(review).to_be_hidden()
-    expect(comparison).to_be_hidden()
-    expect(choice).to_be_hidden()
+    expect(back).to_be_hidden()
 
 
 if __name__ == "__main__":
