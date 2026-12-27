@@ -72,6 +72,12 @@ let lastBoundary = null;
 let boundaryFrames = 0;
 let detecting = cameraOptions.detection;
 
+// Settings stay closed until the photo is ready, or their sheet would cover the editor.
+function setCapturing(active) {
+  capturing = active;
+  settingsButton.disabled = active;
+}
+
 function setAdvice(message, icon = "tip") {
   cameraAdvice.removeAttribute("data-guidance");
   if (advice.textContent !== message) advice.textContent = message;
@@ -141,7 +147,7 @@ function stopCamera(message = messages.idle) {
   video.pause();
   video.srcObject = null;
   cameraTools.sync(null);
-  capturing = false;
+  setCapturing(false);
   resetGuidance();
   cameraStart.disabled = false;
   cameraStart.hidden = false;
@@ -159,12 +165,15 @@ function stopCamera(message = messages.idle) {
 }
 
 function hideCameraControls() {
+  if (!cameraView.classList.contains("camera-live")) return;
   clearTimeout(controlsTimer);
   cameraView.classList.add("controls-hidden");
   controlsToggle.setAttribute("aria-expanded", "false");
 }
 
 function showCameraControls() {
+  // Progress messages use the same place until the photo is ready.
+  if (capturing) return;
   clearTimeout(controlsTimer);
   cameraView.classList.remove("controls-hidden");
   controlsToggle.setAttribute("aria-expanded", "true");
@@ -390,7 +399,7 @@ function pressShutter() {
   if (cameraTools.isCounting()) {
     cameraTools.cancelCountdown();
   } else if (seconds) {
-    if (cameraView.classList.contains("camera-live")) hideCameraControls();
+    hideCameraControls();
     cameraTools.startCountdown(seconds, takePhoto);
   } else {
     takePhoto();
@@ -498,8 +507,11 @@ async function takePhoto() {
   if (shutter.disabled || capturing) return;
   const session = cameraSession;
   const take = mode === "carousel" ? null : { mission: cameraMission, note: shotNote(), preview: null };
-  capturing = true;
+  // Merging takes a moment, so keep the brightness the person saw when pressing the shutter.
+  const exposure = cameraTools.exposureFactor();
+  setCapturing(true);
   shutter.disabled = true;
+  hideCameraControls();
   const night = cameraOptions.night;
   setAdvice(night ? t("そのまま動かさないでください。") : t("撮った画像を準備しています。"));
 
@@ -521,7 +533,7 @@ async function takePhoto() {
     } else {
       drawing.drawImage(video, ...crop, 0, 0, capture.width, capture.height);
     }
-    cameraTools.applyExposure(drawing, capture);
+    cameraTools.applyExposure(drawing, capture, exposure);
     blob = await encodeJPEG(capture, mode === "original" ? 0.97 : 0.94);
     if (session === cameraSession && take) take.preview = await captureThumbnail(capture);
   } catch {
@@ -533,7 +545,7 @@ async function takePhoto() {
 
   if (session !== cameraSession) return;
   if (!blob) {
-    capturing = false;
+    setCapturing(false);
     checkFrame();
     setAdvice(t("画像にできませんでした。映像が表示されてからもう一度押してください。"));
     return;

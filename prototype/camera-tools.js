@@ -125,8 +125,7 @@ const cameraTools = (() => {
   }
 
   // Match the preview's CSS brightness() without the canvas filter, which Safari lacks.
-  function applyExposure(drawing, { width, height }) {
-    const factor = exposureFactor();
+  function applyExposure(drawing, { width, height }, factor) {
     if (factor === 1) return;
     // Color dodge divides by the inverse of the fill, and a black veil multiplies by what it leaves.
     const level = Math.round(255 * (1 - 1 / factor));

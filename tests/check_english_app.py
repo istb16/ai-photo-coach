@@ -27,6 +27,17 @@ PAGE_TEXT = """() => {
 }"""
 
 
+# Saved pictures contain text too, so record what the page draws.
+DRAWN_TEXT = """
+    window.drawnTexts = [];
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) {
+        window.drawnTexts.push(text);
+        return fillText.call(this, text, ...rest);
+    };
+"""
+
+
 def japanese_text(page):
     return {text for text in page.evaluate(PAGE_TEXT) if JAPANESE.search(text)}
 
@@ -53,10 +64,12 @@ def check_messages(browser, url):
 def check_screens(browser, url, options):
     context = browser.new_context(**options)
     page = context.new_page()
+    page.add_init_script(DRAWN_TEXT)
     errors = record_errors(page)
 
     def check(screen):
         remaining = japanese_text(page)
+        remaining.update(text for text in page.evaluate("window.drawnTexts") if JAPANESE.search(text))
         assert not remaining, (screen, remaining)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"{screen} is wider than the page"
 
@@ -95,6 +108,7 @@ def check_screens(browser, url, options):
     page.locator("#comparison-card summary").click()
     page.get_by_label("What you tried (optional)").fill("Moved closer to the window")
     expect(page.locator("#card-status")).to_have_text("For posts · 4:5")
+    assert "What I tried" in page.evaluate("window.drawnTexts")
     check("comparison")
 
     tool("Format")

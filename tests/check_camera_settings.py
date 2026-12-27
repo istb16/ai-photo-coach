@@ -192,7 +192,7 @@ def check_exposure_drawing(url, browser_name):
                     drawing.fillStyle = `rgb(${x}, ${255 - x}, 128)`;
                     drawing.fillRect(x, 0, 1, 1);
                 }
-                cameraTools.applyExposure(drawing, canvas);
+                cameraTools.applyExposure(drawing, canvas, cameraTools.exposureFactor());
                 const pixels = drawing.getImageData(0, 0, 256, 1).data;
                 for (let x = 0; x < 256; x += 1) {
                     [x, 255 - x, 128].forEach((tone, channel) => {

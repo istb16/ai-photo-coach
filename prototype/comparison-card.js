@@ -32,7 +32,7 @@ const comparisonCard = (() => {
   function drawNote(context, text, y) {
     if (!text) return;
     context.font = `700 31px ${outputFont}`;
-    context.fillText("試したこと", 62, y);
+    context.fillText(t("試したこと"), 62, y);
     for (const line of wrapText(context, text, `400 42px ${outputFont}`, 956)) context.fillText(line, 62, y += 57, 956);
   }
 

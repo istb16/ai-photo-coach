@@ -83,6 +83,44 @@ def bright_width(photo):
     return sum(level > 95 for level in columns.tobytes())
 
 
+def check_shutter_state(page):
+    """What happens while the frames merge must not change the photo or cover the editor."""
+    set_camera_option(page, "明るさ調整", True)
+    page.evaluate("showCameraControls()")
+    page.locator("#exposure").fill("1")
+    expected = brightness(take(page))
+    expect(page.locator("#shutter")).to_be_enabled()
+    page.evaluate("showCameraControls()")
+    expect(page.locator("#camera-advice")).to_have_css("opacity", "0")
+    readable = page.evaluate("""() => new Promise((resolve) => {
+        const advice = document.querySelector("#camera-advice");
+        const look = () => {
+            if (!advice.textContent.includes("そのまま動かさないでください。")) resolve(false);
+            else if (getComputedStyle(advice).opacity > 0.9) resolve(true);
+            else requestAnimationFrame(look);
+        };
+        document.querySelector("#shutter").click();
+        look();
+    })""")
+    assert readable, "The request to hold still must be visible during the burst"
+    expect(page.locator("#camera-settings-open")).to_be_disabled()
+    page.locator("#exposure").evaluate("""slider => {
+        slider.value = "-2";
+        slider.dispatchEvent(new Event("input", {bubbles: true}));
+    }""")
+    expect(page.get_by_role("dialog", name="撮った写真")).to_be_visible(timeout=30000)
+    with Image.open(save_shot(page)) as photo:
+        changed = brightness(photo.convert("L"))
+    assert abs(changed - expected) < 5, (expected, changed)
+    page.get_by_role("button", name="撮った写真の確認に戻る").click()
+    page.get_by_role("button", name="撮り直す").click()
+    set_camera_option(page, "明るさ調整", False)
+
+
+def brightness(photo):
+    return ImageStat.Stat(photo).mean[0]
+
+
 def main():
     args = parse_arguments(__doc__)
     with open_browser() as browser:
@@ -104,6 +142,8 @@ def main():
         assert merged.size == single.size == (1280, 960), (merged.size, single.size)
         assert grain(merged) < grain(single) * 0.55, (grain(single), grain(merged))
         assert abs(bright_width(merged) - bright_width(single)) <= 6, (bright_width(single), bright_width(merged))
+
+        check_shutter_state(page)
 
         # One ordinary frame is saved when merging is not possible.
         page.evaluate("window.breakMerge = true")
@@ -127,7 +167,7 @@ def main():
         set_camera_option(page, "ナイトモード", False)
         expect(page.locator("#camera-capture-size")).to_have_text("2560 × 1440 px")
         assert not errors, errors
-    print("Passed: night mode grain, moving subject, fallback, stopping and photo size.")
+    print("Passed: night mode grain, moving subject, brightness, progress, fallback, stopping and photo size.")
 
 
 if __name__ == "__main__":

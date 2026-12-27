@@ -292,6 +292,23 @@ def check_missions(page, url):
     expect(back).to_be_hidden()
 
 
+def check_detection_after_light_mission(browser, url):
+    """Leaving the light mission from the top buttons turns automatic detection back on."""
+    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    assert page.goto(url).ok
+    page.get_by_role("button", name="撮影の傾向").click()
+    page.locator("#practice-mission").select_option("light")
+    page.locator("#open-mission").click()
+    page.get_by_role("button", name="カメラを開始").click()
+    expect(page.get_by_role("button", name="撮影する")).to_be_enabled()
+    expect(page.locator("#detection-status")).to_be_hidden()
+    with page.expect_worker():
+        page.get_by_role("button", name="カメラで撮る", exact=True).click()
+    expect(page.locator("#camera-mission")).to_be_hidden()
+    expect(page.locator("#detection-status")).to_be_visible()
+    page.close()
+
+
 if __name__ == "__main__":
     args = parse_arguments(__doc__)
     with open_browser(fake_camera=True) as browser:
@@ -299,4 +316,5 @@ if __name__ == "__main__":
         check_practice(page, args.url)
         page.set_viewport_size({"width": 320, "height": 740})
         check_missions(page, args.url)
-    print("Chromium: mission guidance, manual capture, retake selection, per-photo edits and JPEG export passed.")
+        check_detection_after_light_mission(browser, args.url)
+    print("Chromium: mission guidance, detection after a mission, manual capture, retake selection, per-photo edits and JPEG export passed.")
