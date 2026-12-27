@@ -430,6 +430,28 @@ dialog h2:focus { outline: none; }
 }
 .camera-live .exposure-tool input { accent-color: white; }
 .camera-live .exposure-tool button { border: 0; color: white; background: none; }
+/* Two fixed marks show the picture's edge direction, and the line between them follows the horizon. */
+.camera-level {
+  position: absolute;
+  inset: calc(50% - 1px) auto auto calc(50% - 80px);
+  width: 160px;
+  height: 2px;
+  color: white;
+  background: linear-gradient(currentColor, currentColor) left / 24px 100% no-repeat, linear-gradient(currentColor, currentColor) right / 24px 100% no-repeat;
+  filter: drop-shadow(0 0 1px #000c);
+  transform: rotate(var(--edge));
+  pointer-events: none;
+}
+.camera-level::after {
+  content: "";
+  position: absolute;
+  inset: 0 28px;
+  background: currentColor;
+  transform: rotate(var(--tilt));
+}
+/* Level closes the gaps too, so the change does not depend on color alone. */
+.camera-level[data-straight] { height: 3px; color: var(--guide); }
+.camera-level[data-straight]::after { inset-inline: 24px; }
 .camera-countdown {
   position: absolute;
   inset: 0;
