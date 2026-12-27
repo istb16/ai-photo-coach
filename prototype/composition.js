@@ -194,9 +194,33 @@ function steadySubject(previous, subject) {
   return steady;
 }
 
-// Pick one detected candidate for the chosen genre, or none when two are equally likely.
+// Someone at least this tall compared with the tallest person, or face, belongs to the group.
+const groupShare = 0.6;
+
+// People of about the same size are photographed together, so one frame around all of them is the subject.
+// Much smaller people are passers-by.
+function groupPeople(subjects) {
+  const people = subjects.filter(({ kind }) => kind === "person");
+  const tallest = Math.max(...people.map(({ height }) => height));
+  const group = people.filter(({ height }) => height >= tallest * groupShare);
+  if (group.length < 2) return subjects;
+  const left = Math.min(...group.map((person) => person.left));
+  const top = Math.min(...group.map((person) => person.top));
+  const everyone = {
+    kind: "person",
+    people: group.length,
+    confidence: Math.max(...group.map(({ confidence }) => confidence)),
+    left,
+    top,
+    width: Math.max(...group.map((person) => person.left + person.width)) - left,
+    height: Math.max(...group.map((person) => person.top + person.height)) - top,
+  };
+  return [everyone, ...subjects.filter(({ kind }) => kind !== "person")];
+}
+
+// Pick one detected candidate, or one group of people, for the chosen genre. None when two are equally likely.
 function mainSubject(subjects, genre, intent) {
-  let relevant = subjects.filter(({ kind }) => genre === "auto" || ({
+  let relevant = groupPeople(subjects).filter(({ kind }) => genre === "auto" || ({
     person: kind === "person",
     food: ["food", "dish", "drink"].includes(kind),
     object: ["phone", "goods", "drink", "plant"].includes(kind),

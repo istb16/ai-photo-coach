@@ -55,14 +55,14 @@ def detect(page, folder, label):
     x, y = (INPUT_SIZE - photo.width) // 2, (INPUT_SIZE - photo.height) // 2
     frame = Image.new("RGBA", (INPUT_SIZE, INPUT_SIZE), (0, 0, 0, 255))
     frame.paste(photo, (x, y))
-    result = page.evaluate("""async ({data, content, box, kind}) => {
+    result = page.evaluate("""async ({data, content, box, kind, people}) => {
         const {buffer} = Uint8ClampedArray.from(atob(data), ch => ch.charCodeAt(0));
         const sentAt = performance.now();
         const answer = await askDetector({type: "frame", buffer, content}, [buffer]);
         const elapsed = performance.now() - sentAt;
         if (answer.type !== "result") return answer;
         const main = mainSubject(answer.subjects, "auto");
-        const labelled = box && {left: box[0], top: box[1], width: box[2] - box[0], height: box[3] - box[1], kind};
+        const labelled = box && {left: box[0], top: box[1], width: box[2] - box[0], height: box[3] - box[1], kind, people};
         // Only the frame's position counts here, so the photo's light, background and faces are left out.
         const positionCue = (subject) => {
             if (!subject) return "uncertain";
@@ -78,6 +78,7 @@ def detect(page, folder, label):
         "data": base64.b64encode(frame.tobytes()).decode("ascii"),
         "content": {"x": x, "y": y, "width": photo.width, "height": photo.height},
         "box": label["box"], "kind": label["main"],
+        "people": 2 if label["group"] == "people" else 1,
     })
     assert result["type"] == "result", (label["file"], result)
     return result
@@ -87,15 +88,17 @@ def score(label, result):
     """Compare one result with its label. `present` lists every kind that may be reported."""
     named = label["main"] in DETECTED_KINDS
     matches = lambda subject: subject["kind"] == label["main"] and overlap(edges(subject), label["box"]) >= 0.5
-    # The right advice is what the app's own rule says about the labelled frame. Groups should get none.
-    expected = result["expected"] if named and label["group"] != "people" else "uncertain"
+    # The right advice is what the app's own rule says about the labelled frame.
+    expected = result["expected"] if named else "uncertain"
+    # The app puts a group together from the people it found.
+    candidates = [result["main"]] if label["group"] == "people" else result["subjects"]
     if result["cue"] not in SILENT_CUES:
         right = matches(result["main"]) if named else False
         advice = "right" if right and result["cue"] == expected else "wrong"
     else:
         advice = "silent" if expected in SILENT_CUES else "missed"
     return {
-        "found": any(map(matches, result["subjects"])) if named else None,
+        "found": any(map(matches, filter(None, candidates))) if named else None,
         "wrong": sorted({subject["kind"] for subject in result["subjects"]} - set(label["present"])),
         "advice": advice,
         "expected": expected,
