@@ -31,6 +31,7 @@ const captureSize = document.querySelector("#camera-capture-size");
 const cameraControls = cameraView.querySelector(".camera-controls");
 const cameraHeading = cameraView.querySelector(".camera-heading");
 const settingsButton = document.querySelector("#camera-settings-open");
+const quickTools = document.querySelector("#camera-quick-tools");
 const toolControls = document.querySelector("#camera-tools");
 const cameraOptions = cameraSettings.options;
 const controlsToggle = document.querySelector("#camera-controls-toggle");
@@ -185,6 +186,7 @@ function hideCameraControls() {
   if (!cameraView.classList.contains("camera-live")) return;
   clearTimeout(controlsTimer);
   cameraView.classList.add("controls-hidden");
+  cameraTools.closeExposure();
   controlsToggle.setAttribute("aria-expanded", "false");
 }
 
@@ -199,7 +201,7 @@ function showCameraControls() {
     // Keep controls in place while keyboard focus is using them.
     const focused = document.activeElement;
     const keyboardFocus = focused.matches(":focus-visible")
-      && [subjectMode, toolControls, settingsButton, clearObjectMarker].some((control) => control.contains(focused));
+      && [subjectMode, toolControls, quickTools, clearObjectMarker].some((control) => control.contains(focused));
     if (keyboardFocus || cameraSettings.isOpen()) showCameraControls();
     else hideCameraControls();
   }, controlsVisibleFor);
@@ -467,9 +469,15 @@ function pressShutter() {
   }
 }
 
+// On phones the advice sits below the settings, so bring the reason into view.
+function showCameraProblem(message) {
+  setAdvice(message);
+  cameraAdvice.scrollIntoView({ block: "center" });
+}
+
 async function startCamera() {
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-    setAdvice(t("この環境ではカメラを使えません。Safariのプレビューを開くか、写真を整える画面で既存の写真を選んでください。"));
+    showCameraProblem(t("この環境ではカメラを使えません。Safariのプレビューを開くか、写真を整える画面で既存の写真を選んでください。"));
     return;
   }
 
@@ -527,7 +535,8 @@ async function startCamera() {
     const message = error.name === "NotAllowedError"
       ? t("カメラへのアクセスが許可されませんでした。設定を確認するか、既存の写真を選んでください。")
       : t("カメラを開始できませんでした。もう一度試すか、既存の写真を選んでください。");
-    stopCamera(message);
+    stopCamera();
+    showCameraProblem(message);
   }
 }
 
