@@ -98,7 +98,7 @@ const suggestions = {
   groupGap: {
     aim: "frame", effect: 0.8, icon: "move",
     when: ({ faces }) => faces.length < 3 ? null : hasGroupGap(faces) ? 0.9 : 0,
-    live: bilingual("端の人に少し寄ってもらいましょう", "Ask the person at the end to move closer"),
+    live: bilingual("端の人に少し寄ってもらいましょう", "Ask the one at the end to move in"),
     after: bilingual("端の人が少し離れています。撮り直すなら、少し寄ってもらいましょう。",
       "The person at the end is a little apart. To retake, ask them to move closer."),
     fixed: bilingual("間隔がそろいました", "Everyone is close together"),
@@ -106,7 +106,7 @@ const suggestions = {
   gazeRight: {
     aim: "frame", effect: 0.85, icon: "right",
     when: (scene) => gazeRoom(scene, "right"),
-    live: bilingual("顔の向く側を広く。少し右に向けましょう", "Leave room ahead of the face. Turn right"),
+    live: bilingual("顔の向く側を広く。少し右に向けましょう", "Leave room in front. Turn right"),
     after: bilingual("顔の向く側の余白が少なめです。撮り直すなら、カメラを少し右へ向けましょう。",
       "There is little space ahead of the face. To retake, turn the camera a little to the right."),
     fixed: bilingual("顔の向く側が広がりました", "There is room ahead of the face"),
@@ -114,7 +114,7 @@ const suggestions = {
   gazeLeft: {
     aim: "frame", effect: 0.85, icon: "left",
     when: (scene) => gazeRoom(scene, "left"),
-    live: bilingual("顔の向く側を広く。少し左に向けましょう", "Leave room ahead of the face. Turn left"),
+    live: bilingual("顔の向く側を広く。少し左に向けましょう", "Leave room in front. Turn left"),
     after: bilingual("顔の向く側の余白が少なめです。撮り直すなら、カメラを少し左へ向けましょう。",
       "There is little space ahead of the face. To retake, turn the camera a little to the left."),
     fixed: bilingual("顔の向く側が広がりました", "There is room ahead of the face"),
@@ -122,7 +122,7 @@ const suggestions = {
   eyesLow: {
     aim: "frame", effect: 0.75, icon: "down",
     when: (scene, showing) => eyeShift(scene, 1, showing),
-    live: bilingual("目元を上の線へ。少し下に向けましょう", "Eyes to the upper line. Tilt down a little"),
+    live: bilingual("目元を上の線へ。少し下に向けましょう", "Eyes to the upper line. Tilt down a bit"),
     after: bilingual("目元が上の線より下にあります。撮り直すなら、カメラを少し下へ向けましょう。",
       "The eyes are below the upper line. To retake, tilt the camera down a little."),
     fixed: bilingual("目元が線に合いました", "The eyes are on the line"),
@@ -130,7 +130,7 @@ const suggestions = {
   eyesHigh: {
     aim: "frame", effect: 0.75, icon: "up",
     when: (scene, showing) => eyeShift(scene, -1, showing),
-    live: bilingual("目元を上の線へ。少し上に向けましょう", "Eyes to the upper line. Tilt up a little"),
+    live: bilingual("目元を上の線へ。少し上に向けましょう", "Eyes to the upper line. Tilt up a bit"),
     after: bilingual("目元が上の線より上にあります。撮り直すなら、カメラを少し上へ向けましょう。",
       "The eyes are above the upper line. To retake, tilt the camera up a little."),
     fixed: bilingual("目元が線に合いました", "The eyes are on the line"),
