@@ -9,7 +9,9 @@ const cameraTools = (() => {
   const lightTool = document.querySelector("#light-tool");
   const light = document.querySelector("#light");
   const zoomTool = document.querySelector("#zoom-tool");
-  const timerTool = document.querySelector("#timer-tool");
+  const timer = document.querySelector("#timer");
+  const timerValue = document.querySelector("#timer-value");
+  const exposureOpen = document.querySelector("#exposure-open");
   const exposureTool = document.querySelector("#exposure-tool");
   const exposure = document.querySelector("#exposure");
   const exposureValue = document.querySelector("#exposure-value");
@@ -19,6 +21,8 @@ const cameraTools = (() => {
   let zoom = 1;
   let zoomChanged = false;
   let countdownTimer = null;
+  const timerSteps = [0, 3, 10];
+  let timerChoice = 0;
 
   // Tools hide with the other controls, so name the ones that still affect the next photo.
   function syncActiveTools() {
@@ -106,7 +110,18 @@ const cameraTools = (() => {
   }
 
   function timerSeconds() {
-    return timerTool.hidden ? 0 : Number(timerTool.querySelector(":checked").value);
+    return timer.hidden ? 0 : timerChoice;
+  }
+
+  function chooseTimer(seconds) {
+    timerChoice = seconds;
+    timerValue.textContent = seconds ? t("{seconds}秒", { seconds }) : t("オフ");
+    timer.toggleAttribute("data-active", seconds > 0);
+  }
+
+  function showExposure(open) {
+    exposureOpen.setAttribute("aria-expanded", String(open));
+    exposureTool.hidden = !open;
   }
 
   function setShutterLabel(label, counting) {
@@ -156,6 +171,7 @@ const cameraTools = (() => {
     exposureValue.value = exposureLabel();
     exposure.setAttribute("aria-valuetext", exposureLabel());
     resetExposure.disabled = !changed;
+    exposureOpen.toggleAttribute("data-active", changed);
     video.style.filter = changed ? `brightness(${exposureFactor()})` : "";
     syncActiveTools();
   }
@@ -178,19 +194,23 @@ const cameraTools = (() => {
     if (!track) zoomChanged = false;
     syncLight();
     syncZoom();
-    if (!options.timer) timerTool.querySelector('[value="0"]').checked = true;
-    timerTool.hidden = !options.timer || !track;
+    if (!options.timer) chooseTimer(0);
+    timer.hidden = !options.timer || !track;
     if (!options.exposure) exposure.value = "0";
-    exposureTool.hidden = !options.exposure || !track;
+    exposureOpen.hidden = !options.exposure || !track;
+    if (exposureOpen.hidden) showExposure(false);
     syncExposure();
   }
 
   light.addEventListener("change", applyLight);
   zoomTool.addEventListener("change", ({ target }) => applyZoom(Number(target.value)));
-  timerTool.addEventListener("change", () => {
+  // One button steps through the choices, so the timer needs no row of its own.
+  timer.addEventListener("click", () => {
     cancelCountdown();
+    chooseTimer(timerSteps[(timerSteps.indexOf(timerChoice) + 1) % timerSteps.length]);
     syncActiveTools();
   });
+  exposureOpen.addEventListener("click", () => showExposure(exposureTool.hidden));
   exposure.addEventListener("input", () => {
     syncExposure();
     // A long drag has no click until it ends, so keep the slider in place meanwhile.
@@ -205,6 +225,6 @@ const cameraTools = (() => {
   return {
     sync, zoomLevel: () => zoom,
     timerSeconds, startCountdown, cancelCountdown, isCounting: () => countdownTimer !== null,
-    exposureChanged, exposureFactor, applyExposure,
+    exposureChanged, exposureFactor, applyExposure, closeExposure: () => showExposure(false),
   };
 })();

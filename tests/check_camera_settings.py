@@ -3,8 +3,8 @@ from PIL import Image
 from playwright.sync_api import expect
 
 from browser_support import (
-    PHONE, check_jpeg, choose_composition, open_browser, open_camera, parse_arguments, record_errors, save_shot,
-    select_format, set_camera_option,
+    PHONE, check_jpeg, choose_composition, open_browser, open_camera, open_exposure, parse_arguments, record_errors,
+    save_shot, select_format, set_camera_option,
 )
 
 
@@ -89,7 +89,7 @@ def check_guidance_options(page):
     expect(frame).to_be_visible()
     # Nothing extra appears until it is chosen.
     expect(page.locator("#zoom-tool")).to_be_hidden()
-    expect(page.locator("#timer-tool")).to_be_hidden()
+    expect(page.locator("#timer")).to_be_hidden()
 
     # The controls wait while the sheet is open. A tap on the picture closes it.
     page.get_by_role("button", name="詳細設定").tap()
@@ -220,11 +220,23 @@ def check_exposure(page):
     expect(tool).to_be_hidden()
     set_camera_option(page, "明るさ調整", True)
     show_controls(page)
+    # The slider opens from its icon, in place of the zoom levels, and closes with the other controls.
+    toggle = page.get_by_role("button", name="明るさ調整")
+    zoom = page.locator("#zoom-tool")
+    expect(tool).to_be_hidden()
+    expect(zoom).to_be_visible()
+    toggle.tap()
+    expect(toggle).to_have_attribute("aria-expanded", "true")
     expect(tool).to_be_visible()
+    expect(zoom).to_be_hidden()
+    page.evaluate("hideCameraControls()")
+    show_controls(page)
+    expect(toggle).to_have_attribute("aria-expanded", "false")
+    expect(zoom).to_be_visible()
     assert page.evaluate("getComputedStyle(video).filter") == "none"
 
     for value, label in (("1", "+1.0"), ("2", "+2.0"), ("-1.5", "−1.5")):
-        show_controls(page)
+        open_exposure(page)
         slider.fill(value)
         expect(page.locator("#exposure-value")).to_have_text(label)
         page.evaluate("hideCameraControls()")
@@ -242,9 +254,9 @@ def check_exposure(page):
         page.get_by_role("button", name="撮り直す").click()
         expect(page.locator("#shutter")).to_be_enabled()
         # A retake keeps the brightness.
-        expect(slider).to_have_value(value)
+        expect(page.locator("#exposure")).to_have_value(value)
 
-    show_controls(page)
+    open_exposure(page)
     page.get_by_role("button", name="明るさを元に戻す").tap()
     expect(slider).to_have_value("0")
     assert page.evaluate("getComputedStyle(video).filter") == "none"
@@ -357,13 +369,17 @@ def check_level(context, page):
 
 
 def check_timer(page):
-    timer = page.locator("#timer-tool")
+    timer = page.locator("#timer")
     countdown = page.locator("#camera-countdown")
     shutter = page.locator("#shutter")
     shot = page.get_by_role("dialog", name="撮った写真")
     set_camera_option(page, "セルフタイマー", True)
     show_controls(page)
-    timer.get_by_text("10秒", exact=True).tap()
+    # One button steps through off, 3 and 10 seconds.
+    expect(timer).to_have_accessible_name("セルフタイマー オフ")
+    for name in ("3秒", "10秒", "オフ", "3秒", "10秒"):
+        timer.tap()
+        expect(timer).to_have_accessible_name(f"セルフタイマー {name}")
     shutter.tap()
     expect(countdown).to_have_text("10")
     expect(page.locator("#camera-active-tools")).to_have_text("10秒")
@@ -377,7 +393,9 @@ def check_timer(page):
     expect(countdown).to_be_hidden()
     start(page)
     show_controls(page)
-    timer.get_by_text("3秒", exact=True).tap()
+    for _ in range(2):
+        timer.tap()
+    expect(timer).to_have_accessible_name("セルフタイマー 3秒")
     shutter.tap()
     expect(countdown).to_have_text("3")
     page.wait_for_timeout(1500)
@@ -410,7 +428,7 @@ def check_saved_choices(context, page, url):
     expect(page.locator("#camera-grid")).to_be_hidden()
     expect(page.locator("#zoom-tool")).to_be_visible()
     # The timer stays available, but never delays the first photo of a new visit.
-    expect(page.get_by_role("radio", name="オフ")).to_be_checked()
+    expect(page.locator("#timer")).to_have_accessible_name("セルフタイマー オフ")
     stored = page.evaluate("Object.entries(localStorage)")
     assert [key for key, _ in stored] == ["ai-photo-coach-choices"], stored
 
