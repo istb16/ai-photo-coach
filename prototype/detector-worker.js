@@ -8,6 +8,8 @@ const targetClasses = new Map([
   ...Array.from({ length: 10 }, (_, index) => [46 + index, "food"]),
   [67, "phone"],
 ]);
+// Chosen on labelled photos to find each kind more often at a similar rate of wrong reports.
+const minimumConfidence = { person: 0.39, food: 0.42, dish: 0.45, phone: 0.45 };
 const sampleCount = modelSize * modelSize;
 const channels = new Float32Array(sampleCount * 3);
 
@@ -17,11 +19,12 @@ ort.env.logLevel = "error";
 ort.env.wasm.wasmPaths = new URL("./vendor/onnxruntime/", import.meta.url).href;
 
 function normalize(pixels) {
-  // RGB input and normalization match the OpenCV Zoo reference for this checkpoint.
+  // NanoDet was trained on images read by OpenCV, so the channels go in as blue, green, red.
+  // The OpenCV Zoo demo passes RGB with these same values, which lowers the confidence.
   for (let i = 0; i < sampleCount; i += 1) {
-    channels[i] = (pixels[i * 4] - 103.53) / 57.375;
+    channels[i] = (pixels[i * 4 + 2] - 103.53) / 57.375;
     channels[sampleCount + i] = (pixels[i * 4 + 1] - 116.28) / 57.12;
-    channels[sampleCount * 2 + i] = (pixels[i * 4 + 2] - 123.675) / 58.395;
+    channels[sampleCount * 2 + i] = (pixels[i * 4] - 123.675) / 58.395;
   }
   return new ort.Tensor("float32", channels, [1, 3, modelSize, modelSize]);
 }
@@ -74,8 +77,7 @@ function decode(outputs, content) {
         }
       }
       const kind = targetClasses.get(id);
-      const minimumConfidence = kind === "phone" ? 0.48 : kind === "dish" ? 0.42 : 0.36;
-      if (!kind || confidence < minimumConfidence) continue;
+      if (!kind || confidence < minimumConfidence[kind]) continue;
 
       const x = (point % grid) * stride + (stride - 1) / 2;
       const y = Math.floor(point / grid) * stride + (stride - 1) / 2;
