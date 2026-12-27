@@ -112,6 +112,20 @@ def check_live_advice(page):
     candidates({**right, "left": 0.41, "top": 0.4, "width": 0.18, "height": 0.2})
     expect(advice).to_contain_text("もう少し近づいて")
 
+    # Several people of about the same size are guided as one group. A passer-by does not count.
+    candidates(left, right)
+    expect(overlay).to_have_attribute("data-label", "グループ")
+    expect(advice).to_contain_text("中央付近")
+    outer, inner = frame.bounding_box(), overlay.bounding_box()
+    assert inner["width"] > outer["width"] * 0.7, (outer, inner)
+    candidates({**left, "left": 0.4}, {**right, "left": 0.7})
+    expect(advice).to_contain_text("カメラを少し右に")
+    candidates({**left, "left": 0.01}, {**right, "left": 0.35})
+    expect(advice).to_contain_text("端の人が切れそう")
+    candidates(centered, {**right, "left": 0.9, "width": 0.08, "height": 0.15})
+    expect(overlay).to_have_attribute("data-label", "人物")
+    expect(advice).to_contain_text("中央付近")
+
     candidates(left, {**right, "kind": "food"})
     expect(advice).to_contain_text("グリッドを目安に")
     expect(overlay).to_be_hidden()

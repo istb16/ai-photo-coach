@@ -438,7 +438,7 @@ function showSubject(subject) {
   subjectFrame.style.top = `${subject.top * 100}%`;
   subjectFrame.style.width = `${subject.width * 100}%`;
   subjectFrame.style.height = `${subject.height * 100}%`;
-  subjectFrame.dataset.label = subjectLabels[subject.kind] ?? "";
+  subjectFrame.dataset.label = subject.people > 1 ? t("グループ") : subjectLabels[subject.kind] ?? "";
 }
 
 function applyCameraOptions() {

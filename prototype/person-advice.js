@@ -23,7 +23,7 @@ function facesOfPeople(faces, subjects) {
 // Much smaller faces are passers-by, not part of the group.
 function mainFaces(faces) {
   const tallest = Math.max(...faces.map(({ height }) => height));
-  return faces.filter(({ height }) => height >= tallest * 0.6).sort((first, second) => first.left - second.left);
+  return faces.filter(({ height }) => height >= tallest * groupShare).sort((first, second) => first.left - second.left);
 }
 
 // The side of the picture a turned face looks toward, or null when it looks at the camera.
@@ -54,6 +54,12 @@ function isGroupCutOff(faces) {
   return first.left < first.width * margin || 1 - last.left - last.width < last.width * margin;
 }
 
+// A group that reaches both sides fills the picture on purpose, or is a crowd.
+function isGroupAtSide(group, limit) {
+  const { left, right } = edgeSpace(group);
+  return (left < limit) !== (right < limit);
+}
+
 function hasGroupGap(faces) {
   const centers = faces.map(({ left, width }) => left + width / 2);
   const gaps = centers.slice(1).map((center, index) => center - centers[index]);
@@ -73,14 +79,20 @@ function isCloseUp(face) {
   return face.height > 0.45;
 }
 
+// One face of a group says little about the others.
+function isAlone({ subject, faces }) {
+  return faces.length === 1 && !(subject?.people > 1);
+}
+
 // Large enough to be a portrait, which may leave the body cut off by the lower edge.
 function isPortrait(faces) {
   return faces.length === 1 && faces[0].height >= 0.12;
 }
 
 // How far the eyes are below the upper line, for compositions that use it. Null when it does not apply.
-function eyeDistance({ genre, intent, faces }) {
-  if (genre !== "person" || intent === "full" || faces.length !== 1) return null;
+function eyeDistance(scene) {
+  const { genre, intent, faces } = scene;
+  if (genre !== "person" || intent === "full" || !isAlone(scene)) return null;
   const [face] = faces;
   if (isCloseUp(face) || face.height < 0.08) return null;
   const [rightEye, leftEye] = face.points;

@@ -51,6 +51,14 @@ ALSO_PRESENT = {
 }
 
 
+def overlap(first, second):
+    width = min(first[2], second[2]) - max(first[0], second[0])
+    height = min(first[3], second[3]) - max(first[1], second[1])
+    shared = max(0, width) * max(0, height)
+    area = lambda box: (box[2] - box[0]) * (box[3] - box[1])
+    return shared / (area(first) + area(second) - shared)
+
+
 def rows(path):
     with urlopen(f"{SOURCE}/{path}") as response:
         yield from csv.reader(line.decode("utf-8") for line in response)
@@ -99,7 +107,34 @@ def choose(boxes, rotated, per_group):
                 "box": main and main["box"], "present": present_kinds(names),
             })
             break
+    chosen["people"] = choose_people(boxes, rotated, per_group, {label["file"] for labels in chosen.values() for label in labels})
     return [label for labels in chosen.values() for label in labels]
+
+
+def choose_people(boxes, rotated, count, used):
+    """Photos of several people of about the same size, with one box around all of them."""
+    labels = []
+    for image in random.Random(2).sample(sorted(boxes), len(boxes)):
+        marked = boxes[image]
+        people = [item for item in marked if item["name"] in PERSON]
+        if len(labels) == count:
+            break
+        if f"{image}.jpg" in used or image in rotated or any(item["drawing"] for item in marked) \
+                or any(item["group"] for item in people):
+            continue
+        height = lambda item: item["box"][3] - item["box"][1]
+        tallest = max(map(height, people), default=0)
+        group = [item["box"] for item in people if height(item) >= tallest * 0.6]
+        # One person is often marked twice, for example as a woman and as a girl.
+        if tallest < 0.25 or all(overlap(group[0], box) > 0.8 for box in group):
+            continue
+        around = [min(box[0] for box in group), min(box[1] for box in group),
+                  max(box[2] for box in group), max(box[3] for box in group)]
+        labels.append({
+            "file": f"{image}.jpg", "group": "people", "set": "check", "main": "person",
+            "box": around, "present": present_kinds({item["name"] for item in marked}),
+        })
+    return labels
 
 
 def main():

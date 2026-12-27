@@ -149,6 +149,8 @@ function isDeliberate(name, { subject, light }, { guided }) {
   if (["bright", "backlit"].includes(name)) return light.clipped?.share > 0.3;
   if (guided) return false;
   if (["left", "right", "up", "down", "closer", "headWide"].includes(name)) return true;
+  // The same goes for a group, unless exactly one end is cut.
+  if (name === "groupEdge") return Boolean(subject) && !isGroupAtSide(subject, 0.01);
   // A close picture is cut on several sides, and a near miss is no mistake once the photo is taken.
   return name === "edge" && Boolean(subject) && Object.values(edgeSpace(subject)).filter((space) => space < 0.01).length !== 1;
 }

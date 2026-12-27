@@ -130,6 +130,7 @@ if (appLanguage === "en") {
     "案内する被写体": "Subject",
     "自動": "Auto",
     "人物": "Person",
+    "グループ": "Group",
     "料理": "Food",
     "モノ撮り": "Object",
     "ぬい撮り": "Plush",

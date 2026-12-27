@@ -50,7 +50,7 @@ CASES = {
         [{"subject": {"left": 0.01}}, {"subject": {"top": 0.02}},
          {"subject": {"top": 0.55, "height": 0.44, "kind": "food"}}],
         [{}, {"subject": {"top": 0.3, "height": 0.7}}],
-        [{"subject": None}, {"subject": {"left": 0.01}, **UPPER}, {"subject": {"left": 0.01}, "faces": [face(0.4, 0.25)]},
+        [{"subject": None}, {"subject": {"left": 0.01, "people": 3}}, {"subject": {"left": 0.01}, **UPPER}, {"subject": {"left": 0.01}, "faces": [face(0.4, 0.25)]},
          {"subject": {"left": 0.01, "kind": "food"}, "genre": "food", "intent": "detail"}],
     ),
     "fullEdge": (
@@ -59,9 +59,9 @@ CASES = {
         [{"subject": {"top": 0.02}}, {"genre": "person", "intent": "upper", "subject": {"top": 0.02}}],
     ),
     "headTight": (
-        [{"faces": [face(0.4, 0.03)]}, {**UPPER, "faces": [face(0.4, 0.03)]}],
-        [{"faces": [face(0.4, 0.2)]}],
-        [{}, {"faces": [face(0.1, 0.03, height=0.6)]}, {"faces": ROW}],
+        [{"faces": [face(0.4, 0.03)]}, {**UPPER, "faces": [face(0.4, 0.03)]}, {"faces": [*ROW, face(0.75, 0.02)]}],
+        [{"faces": [face(0.4, 0.2)]}, {"faces": ROW}],
+        [{}, {"faces": [face(0.1, 0.03, height=0.6)]}],
     ),
     "headWide": (
         [{"faces": [face(0.4, 0.6)]}, {**FULL_BODY, "subject": {"top": 0.4, "height": 0.52}, "faces": [face(0.45, 0.42, height=0.1)]}],
@@ -82,7 +82,7 @@ CASES = {
         [{**GAZE, "faces": [face(0.6, 0.25, turn=0.3)]}, {"faces": [face(0.8, 0.25, turn=0.3)]}],
         [{**GAZE, "faces": [face(0.24, 0.25, turn=0.3)]}, {**GAZE, "faces": [face(0.24, 0.25, turn=-0.3)]},
          {"faces": [face(0.6, 0.25, turn=0.3)]}],
-        [GAZE, {**GAZE, "faces": [face(0.6, 0.25)]}, {**UPPER, "faces": [face(0.8, 0.25, turn=0.3)]}],
+        [GAZE, {**GAZE, "faces": [face(0.6, 0.25, turn=0.3)], "subject": {"people": 2}}, {**GAZE, "faces": [face(0.6, 0.25)]}, {**UPPER, "faces": [face(0.8, 0.25, turn=0.3)]}],
     ),
     "gazeLeft": (
         [{**GAZE, "faces": [face(0.24, 0.25, turn=-0.3)]}],
@@ -90,9 +90,16 @@ CASES = {
         [GAZE, {**GAZE, "faces": [face(0.24, 0.25)]}],
     ),
     "groupEdge": (
-        [{"faces": [face(0.02, 0.3, height=0.12), *ROW]}],
-        [{"faces": ROW}, {"faces": [face(0.05, 0.3), face(0.6, 0.3)]}],
-        [{}, {"faces": [face(0.02, 0.3)]}],
+        [{"faces": [face(0.02, 0.3, height=0.12), *ROW]},
+         # Without a face for everyone, the frame around the group shows whether one end is cut.
+         {"subject": {"left": 0.01, "people": 3}}, {"subject": {"left": 0.59, "people": 4}, "faces": ROW},
+         {**FULL_BODY, "subject": {"left": 0.01, "people": 2}}],
+        [{"faces": ROW}, {"faces": [face(0.05, 0.3), face(0.6, 0.3)]}, {"subject": {"people": 3}},
+         {"subject": {"left": 0.01, "people": 3}, "faces": ROW},
+         # A group that reaches both sides fills the picture on purpose, or is a crowd.
+         {"subject": {"left": 0.01, "width": 0.98, "people": 6}}],
+        [{}, {"faces": [face(0.02, 0.3)]}, {**UPPER, "subject": {"left": 0.01, "people": 3}},
+         {"subject": {"left": 0.01, "people": 2}, "faces": [face(0.4, 0.25)]}],
     ),
     "groupGap": (
         [{"faces": [face(left, 0.3, height=0.1) for left in (0.12, 0.24, 0.36, 0.78)]}],
@@ -181,7 +188,8 @@ CASES = {
     "blend": (
         [{"comparison": {"colorGap": 8, "spreadGap": 3}}],
         [{}, {"comparison": {"colorGap": 8}}, {"comparison": {"spreadGap": 3}}],
-        [{"subject": None, "comparison": None}, {"comparison": {"colorGap": 8, "spreadGap": 3}, "light": {"mean": 60}}],
+        [{"subject": None, "comparison": None}, {"comparison": {"colorGap": 8, "spreadGap": 3}, "light": {"mean": 60}},
+         {"subject": {"people": 2}, "comparison": {"colorGap": 8, "spreadGap": 3}}],
     ),
     "clutter": (
         [{"comparison": {"detail": 0.6}}],
