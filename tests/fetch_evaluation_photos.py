@@ -23,13 +23,13 @@ GROUPS = {
              "Vegetable", "French fries", "Tart", "Pastry", "Broccoli", "Carrot"},
     "dish": {"Bowl", "Plate", "Tableware"},
     "phone": {"Mobile phone"},
-    "drink": {"Coffee cup", "Wine glass", "Coffee", "Beer", "Cocktail", "Juice", "Mug", "Tea", "Wine", "Drink"},
+    "drink": {"Coffee cup", "Wine glass", "Coffee", "Beer", "Cocktail", "Juice", "Mug", "Tea", "Wine", "Drink", "Bottle"},
     "plush": {"Teddy bear"},
     "animal": {"Cat", "Dog", "Bird", "Horse", "Rabbit"},
-    "flower": {"Flower", "Rose", "Sunflower", "Lily", "Houseplant"},
+    "plant": {"Flower", "Rose", "Sunflower", "Lily", "Houseplant"},
     "vehicle": {"Car", "Bicycle", "Motorcycle", "Train", "Bus", "Boat", "Taxi"},
-    "object": {"Watch", "Book", "Laptop", "Clock", "Handbag", "Sunglasses", "Glasses", "Camera", "Headphones",
-               "High heels", "Necklace", "Backpack", "Bottle", "Vase", "Sculpture"},
+    "goods": {"Watch", "Book", "Laptop", "Clock", "Handbag", "Sunglasses", "Glasses", "Camera", "Headphones",
+               "High heels", "Necklace", "Backpack", "Vase", "Sculpture"},
 }
 SCENE = {"Tree", "Building", "House", "Skyscraper", "Tower", "Castle", "Lighthouse", "Window", "Plant",
          "Street light", "Office building", "Bench", "Fountain"}
@@ -39,6 +39,15 @@ ALSO_PRESENT = {
     "food": GROUPS["food"] | {"Drink", "Coffee"},
     "phone": {"Mobile phone", "Telephone", "Ipod", "Tablet computer", "Corded phone"},
     "dish": GROUPS["dish"] | {"Saucer", "Kitchenware", "Mixing bowl", "Platter"},
+    "drink": GROUPS["drink"] | {"Drinkware", "Tableware"},
+    "plush": GROUPS["plush"] | {"Toy", "Doll"},
+    "animal": GROUPS["animal"] | {"Animal", "Sheep", "Cattle", "Goat", "Bull", "Elephant", "Bear", "Brown bear",
+                                  "Polar bear", "Zebra", "Giraffe", "Deer", "Fox", "Monkey", "Lion", "Tiger",
+                                  "Squirrel", "Duck", "Goose", "Chicken", "Swan", "Owl", "Parrot", "Eagle",
+                                  "Penguin", "Sparrow"},
+    "plant": GROUPS["plant"] | {"Plant", "Flowerpot"},
+    "vehicle": GROUPS["vehicle"] | {"Vehicle", "Land vehicle", "Truck", "Van", "Airplane", "Canoe"},
+    "goods": GROUPS["goods"] | {"Wall clock", "Alarm clock", "Suitcase", "Umbrella", "Luggage and bags"},
 }
 
 

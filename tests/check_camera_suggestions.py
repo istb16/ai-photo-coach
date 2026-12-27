@@ -100,8 +100,10 @@ CASES = {
         [{}, {"faces": [face(0.1, 0.3), face(0.7, 0.3)]}],
     ),
     "right": (
-        [{"subject": {"left": 0.5}}, {"subject": {"left": 0.4}, "genre": "object", "intent": "left"}],
-        [{}, {"subject": {"left": 0.1}}, {"subject": {"left": 0.47}, "genre": "object", "intent": "right"}],
+        [{"subject": {"left": 0.5}}, {"subject": {"left": 0.4}, "genre": "object", "intent": "left"},
+         {"subject": {"left": 0.55, "kind": "animal"}}],
+        # Animals and vehicles may leave room ahead of them.
+        [{}, {"subject": {"left": 0.47, "kind": "animal"}}, {"subject": {"left": 0.47, "kind": "vehicle"}}, {"subject": {"left": 0.1}}, {"subject": {"left": 0.47}, "genre": "object", "intent": "right"}],
         [{"subject": None}, {"subject": {"left": 0.5}, **FULL_BODY}],
     ),
     "left": (

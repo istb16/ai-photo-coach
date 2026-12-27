@@ -383,6 +383,74 @@ def check_face_advice(page):
     page.evaluate("window.testSubjects = []")
 
 
+def check_detected_kinds(page):
+    """Automatic mode follows the detected kind, while a chosen subject keeps its own guide."""
+    advice = page.locator("#camera-advice")
+    overlay = page.locator("#subject-frame")
+
+    def candidates(*subjects):
+        page.evaluate("(subjects) => { window.testSubjects = subjects; window.testFaces = []; }", subjects)
+
+    def choose_subject(label):
+        keep_controls(page)
+        page.locator("#subject-mode").get_by_text(label, exact=True).click()
+
+    centered = {"left": 0.3, "top": 0.3, "width": 0.4, "height": 0.4, "confidence": 0.9}
+    select_format(page, "feed")
+    open_camera(page)
+    set_camera_option(page, "自動検出", True)
+    page.get_by_role("button", name="カメラを開始").click()
+    choose_subject("自動")
+    for kind, label, tip in (
+        ("animal", "動物", "目の高さに下げ"),
+        ("drink", "飲み物", "縁まで入れ"),
+        ("plush", "ぬい", "ぬいの目の高さ"),
+        ("plant", "植物", "葉や花に寄る"),
+        ("vehicle", "乗り物", "進む先に余白"),
+        ("goods", "小物", "周りを空け"),
+    ):
+        candidates({**centered, "kind": kind})
+        expect(advice).to_contain_text(tip)
+        expect(overlay).to_have_attribute("data-label", label)
+        candidates({**centered, "left": 0.55, "kind": kind})
+        expect(advice).to_contain_text("カメラを少し右に")
+
+    # An animal or vehicle on a thirds line leaves room ahead. Other kinds still move to the center.
+    on_thirds = {**centered, "left": 0.47}
+    candidates({**on_thirds, "kind": "animal"})
+    expect(advice).to_contain_text("向く先に余白")
+    candidates({**on_thirds, "kind": "drink"})
+    expect(advice).to_contain_text("カメラを少し右に")
+
+    # Two equally likely subjects hold the guidance, whatever their kinds.
+    candidates({**centered, "left": 0.05, "kind": "animal"}, {**centered, "left": 0.55, "kind": "vehicle"})
+    expect(advice).to_contain_text("グリッドを目安に")
+    expect(overlay).to_be_hidden()
+
+    drink = {**centered, "kind": "drink"}
+    dish = {**centered, "left": 0.1, "width": 0.3, "confidence": 0.6, "kind": "dish"}
+    candidates(drink)
+    choose_subject("モノ撮り")
+    choose_composition(page, "中央")
+    expect(advice).to_contain_text("中央に置き")
+    expect(overlay).to_have_attribute("data-label", "飲み物")
+    choose_subject("料理")
+    expect(overlay).to_have_attribute("data-label", "飲み物")
+    candidates(drink, dish)
+    expect(overlay).to_have_attribute("data-label", "食器")
+    choose_subject("人物")
+    choose_composition(page, "全身")
+    expect(overlay).to_be_hidden()
+    expect(advice).to_contain_text("頭上と足元に余白")
+
+    choose_subject("自動")
+    candidates({**centered, "kind": "animal"})
+    expect(advice).to_contain_text("目の高さに下げ")
+    page.get_by_role("button", name="撮影する").click()
+    expect(page.locator("#shot-note")).to_have_text("構図の目安：目の高さに下げ、向く先に余白を。")
+    save_shot(page)
+
+
 def check_plush_guides(page):
     select_format(page, "story")
     open_camera(page)
@@ -568,6 +636,7 @@ def main():
         page.evaluate("window.paintSubjects = true")
         check_genre_advice(page)
         check_face_advice(page)
+        check_detected_kinds(page)
         page.evaluate("window.paintSubjects = false")
         check_plush_guides(page)
         check_landscape_capture(browser, args.url)

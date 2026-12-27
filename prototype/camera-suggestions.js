@@ -20,6 +20,7 @@ function certainty(value, limit, clear) {
 function sidewaysShift({ subject, preset }, direction, showing) {
   if (!subject || (preset && preset.x === undefined)) return null;
   const shift = subject.left + subject.width / 2 - (preset?.x ?? 0.5);
+  if (!preset && kindsWithRoomAhead.includes(subject.kind)) return certainty(shift * direction, showing ? 0.17 : 0.22, 0.4);
   return certainty(shift * direction, showing ? 0.07 : 0.12, 0.3);
 }
 

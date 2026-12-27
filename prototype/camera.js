@@ -44,6 +44,10 @@ const subjectDetector = createSubjectDetector({
 });
 const nightPhoto = createNightPhoto(video);
 const nightLongestSide = 1920;
+const subjectLabels = {
+  person: t("人物"), food: t("料理"), dish: t("食器"), phone: t("スマホ"), animal: t("動物"), drink: t("飲み物"),
+  plush: t("ぬい"), plant: t("植物"), vehicle: t("乗り物"), goods: t("小物"),
+};
 
 let frameRatio = 3 / 4;
 const sampleWidth = 48;
@@ -63,6 +67,7 @@ let capturing = false;
 const advisor = createAdvisor();
 const shakeMeter = createShakeMeter();
 let shownCue = "";
+let shownGuide = "";
 let lastSubject = null;
 let subjectChecks = 0;
 let currentCrop;
@@ -105,6 +110,7 @@ function resetGuidance() {
   advisor.clear();
   shakeMeter.clear();
   shownCue = "";
+  shownGuide = "";
   lastSubject = null;
   subjectChecks = 0;
   lastBoundary = null;
@@ -309,15 +315,18 @@ function restingCue(scene) {
   if (scene.preset) return eyesOnLine(scene) ? "eyesSet" : "guide";
   if (!cameraOptions.detection) return "ready";
   if (!scene.subject) return cameraOptions.grid ? "uncertain" : "ready";
-  return needsFraming(scene) ? "ready" : "framed";
+  if (needsFraming(scene)) return "ready";
+  return subjectGuides[scene.subject.kind] ? "guide" : "framed";
 }
 
-function showCue({ cue, fixed }, resting, preset) {
+function showCue({ cue, fixed }, resting, { preset, subject }) {
   shownCue = fixed ? resting : cue;
+  // Keep the tip for one check without a subject, as long as the cue itself stays.
+  shownGuide = shownCue === "guide" ? preset?.guide ?? subjectGuides[subject?.kind] ?? shownGuide : "";
   const suggestion = suggestions[cue];
   if (fixed) setGuidance(suggestion.fixed);
   else if (suggestion) setGuidance(suggestion.live, suggestion.icon);
-  else setGuidance(cue === "guide" ? preset.guide : messages[cue]);
+  else setGuidance(shownGuide || messages[cue]);
 }
 
 function checkFrame() {
@@ -383,7 +392,7 @@ function checkFrame() {
     };
     const resting = restingCue(scene);
     const advised = advisor.next(scene, resting, now);
-    if (advised) showCue(advised, resting, preset);
+    if (advised) showCue(advised, resting, scene);
   } catch {
     resetGuidance();
     setGuidance(messages.ready);
@@ -397,7 +406,7 @@ function showSubject(subject) {
   subjectFrame.style.top = `${subject.top * 100}%`;
   subjectFrame.style.width = `${subject.width * 100}%`;
   subjectFrame.style.height = `${subject.height * 100}%`;
-  subjectFrame.dataset.label = { person: t("人物"), food: t("料理"), dish: t("食器"), phone: t("スマホ") }[subject.kind] ?? "";
+  subjectFrame.dataset.label = subjectLabels[subject.kind] ?? "";
 }
 
 function applyCameraOptions() {
@@ -525,8 +534,7 @@ async function captureThumbnail(capture) {
 
 function shotNote() {
   if (cameraMission) return cameraMission.review;
-  const preset = compositionPresets[genre]?.[selectedIntent()];
-  if (shownCue === "guide" && preset) return t("構図の目安：{guide}。", { guide: preset.guide });
+  if (shownGuide) return t("構図の目安：{guide}。", { guide: shownGuide });
   return suggestions[shownCue]?.after ?? shotNotes[shownCue] ?? t("残したいものが枠に入っているか確認しましょう。");
 }
 

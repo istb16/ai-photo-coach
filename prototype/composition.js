@@ -28,6 +28,18 @@ const compositionPresets = {
   },
 };
 
+// In automatic mode, a well-placed subject gets the tip for its kind.
+const subjectGuides = {
+  animal: t("目の高さに下げ、向く先に余白を"),
+  drink: t("縁まで入れ、背景に光を入れましょう"),
+  plush: compositionPresets.plush.subject.guide,
+  plant: t("葉や花に寄るか、背景を離しましょう"),
+  vehicle: t("斜め前から、進む先に余白を"),
+  goods: t("周りを空け、余白をそろえましょう"),
+};
+// These kinds need room ahead of them, so they may sit on a thirds line.
+const kindsWithRoomAhead = ["animal", "vehicle"];
+
 function horizontalBoundary(pixels, width, height) {
   // Require one long, nearly level boundary between two locally consistent tones.
   // The result is a visual reference only: a pixel boundary cannot identify the horizon.
@@ -184,11 +196,14 @@ function steadySubject(previous, subject) {
 
 // Pick one detected candidate for the chosen genre, or none when two are equally likely.
 function mainSubject(subjects, genre, intent) {
-  const relevant = subjects.filter(({ kind }) => genre === "auto" || ({
+  let relevant = subjects.filter(({ kind }) => genre === "auto" || ({
     person: kind === "person",
-    food: kind === "food" || kind === "dish",
-    object: kind === "phone",
+    food: ["food", "dish", "drink"].includes(kind),
+    object: ["phone", "goods", "drink", "plant"].includes(kind),
   })[genre]);
+  // With food chosen, a drink is the subject only when there is no food or dish.
+  const meal = genre === "food" ? relevant.filter(({ kind }) => kind !== "drink") : [];
+  if (meal.length) relevant = meal;
   const food = relevant.filter(({ kind }) => kind === "food");
   const matchingDishes = genre === "food" && intent === "plate" ? relevant.filter((dish) =>
     dish.kind === "dish" && food.some((candidate) => {
