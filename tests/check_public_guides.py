@@ -16,6 +16,7 @@ from browser_support import open_browser, record_errors
 
 PRODUCTION = "https://aipc.tk3.biz"
 GUIDE_PATHS = {"ja": "/guides/ja.html", "en": "/guides/en.html"}
+ADVICE_PATHS = ("/guides/advice-ja.html", "/guides/advice-en.html")
 LANGUAGES = {
     "ja": ("English", "カメラで試す", "写真を整える", ("通常の写真", "投稿", "1枚", "カルーセル", "ストーリーズ")),
     "en": ("日本語", "Try the camera", "Edit a photo", ("Regular photo", "Post", "Single photo", "Carousel", "Story")),
@@ -274,7 +275,7 @@ def check_sitemap(page, origin):
     assert sitemap.ok
     namespace = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
     locations = {element.text for element in ElementTree.fromstring(sitemap.body()).iter(namespace + "loc")}
-    assert locations == {PRODUCTION + path for path in ("/", *GUIDE_PATHS.values())}
+    assert locations == {PRODUCTION + path for path in ("/", *GUIDE_PATHS.values(), *ADVICE_PATHS)}
 
 
 if __name__ == "__main__":

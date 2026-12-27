@@ -8,6 +8,7 @@ const shotReview = (() => {
   const drawing = picture.getContext("2d");
   const note = document.querySelector("#shot-note");
   const fix = document.querySelector("#shot-fix");
+  const help = document.querySelector("#shot-help");
   const progress = document.querySelector("#shot-progress");
   const more = document.querySelector("#shot-more");
   const moreAdvice = document.querySelector("#shot-advice");
@@ -84,6 +85,8 @@ const shotReview = (() => {
     suggested = first?.fix ?? null;
     fix.hidden = !suggested;
     if (suggested) fix.textContent = suggested.label;
+    // A suggestion that this photo can still follow has its own button.
+    pointToHelp(help, first ? !suggested && first.help : !settled && take.help);
     const others = findings.filter((finding) => finding !== first);
     more.hidden = !others.length;
     more.querySelector("summary").textContent = t("ほかの提案（{count}）", { count: others.length });

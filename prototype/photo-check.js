@@ -54,6 +54,7 @@ function rangeOf({ left, top, width, height }) {
 // Suggestions that need the saved photo. They replace the live ones of the same name.
 //
 //   when(photo)  Like `when` in camera-suggestions.js: 0 is fine, null cannot tell.
+//   help         Like `help` in camera-suggestions.js, for suggestions that can take a retake.
 //   fix(photo)   What to change to improve this same photo, or null when it takes a retake.
 const photoSuggestions = {
   outsideFrame: {
@@ -73,14 +74,14 @@ const photoSuggestions = {
     fixed: bilingual("枠に収まりました", "It fits in the frame"),
   },
   shake: {
-    aim: "sharpness", effect: 1.9,
+    aim: "sharpness", effect: 1.9, help: "steady",
     when: ({ whole }) => whole.sharpest === null ? null : certainty(0.5 - whole.sharpest, 0.05, 0.25),
     text: () => bilingual("全体がぼけているか、ぶれています。撮り直すなら、脇を締めて、主役がはっきり見えてから撮りましょう。",
       "The whole photo looks blurry. To retake, tuck in your elbows and wait until your subject looks sharp."),
     fixed: bilingual("はっきり写りました", "The photo is sharp now"),
   },
   focus: {
-    aim: "sharpness", effect: 1.8,
+    aim: "sharpness", effect: 1.8, help: "focus",
     when({ whole }) {
       const { sharpest, subjectSharpest } = whole;
       if (sharpest === null || subjectSharpest === null) return null;
@@ -121,7 +122,7 @@ const photoSuggestions = {
     fixed: bilingual("明るくなりました", "It's brighter now"),
   },
   stray: {
-    aim: "background", effect: 0.7,
+    aim: "background", effect: 0.7, help: "background",
     when: ({ scene, stray }) => !scene.subject ? null : stray ? 0.8 : 0,
     fix({ whole, stray, size, ratio, view }) {
       if (view === wholePhoto) return null;
@@ -349,8 +350,8 @@ const photoCheck = (() => {
     }
     const findings = Object.entries(judged).filter(([, sure]) => sure).map(([name, sure]) => {
       const own = photoSuggestions[name];
-      const { aim, effect, after } = own ?? suggestions[name];
-      return { name, aim, score: sure * effect, text: own ? own.text(photo) : after, fix: own?.fix?.(photo) ?? null };
+      const { aim, effect, after, help } = own ?? suggestions[name];
+      return { name, aim, score: sure * effect, text: own ? own.text(photo) : after, fix: own?.fix?.(photo) ?? null, help };
     });
     // One suggestion for each aim is enough: following it changes the others.
     const best = new Map();

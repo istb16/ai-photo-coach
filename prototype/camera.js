@@ -10,6 +10,7 @@ const placeholder = document.querySelector("#camera-placeholder");
 const cameraAdvice = document.querySelector("#camera-advice");
 const advice = cameraAdvice.querySelector("span");
 const adviceIcon = cameraAdvice.querySelector("use");
+const cameraHelp = document.querySelector("#camera-help");
 const missionNote = document.querySelector("#camera-mission");
 const retakeCancel = document.querySelector("#retake-cancel");
 const cameraSetup = document.querySelector("#camera-setup");
@@ -70,6 +71,9 @@ const advisor = createAdvisor();
 const shakeMeter = createShakeMeter();
 let shownCue = "";
 let shownGuide = "";
+let shownHelp = "";
+let helpOpenedAt = -Infinity;
+let resumeOnReturn = false;
 let lastSubject = null;
 let subjectChecks = 0;
 let currentCrop;
@@ -90,11 +94,13 @@ function setAdvice(message, icon = "tip") {
   cameraAdvice.removeAttribute("data-guidance");
   if (advice.textContent !== message) advice.textContent = message;
   adviceIcon.setAttribute("href", `#icon-${icon}`);
+  pointToHelp(cameraHelp, "");
 }
 
 // Framing guidance can be turned off. Camera progress and errors always stay visible.
-function setGuidance(message, icon) {
+function setGuidance(message, icon, help) {
   setAdvice(message, icon);
+  pointToHelp(cameraHelp, help);
   cameraAdvice.toggleAttribute("data-guidance", true);
 }
 
@@ -113,6 +119,7 @@ function resetGuidance() {
   shakeMeter.clear();
   shownCue = "";
   shownGuide = "";
+  shownHelp = "";
   lastSubject = null;
   subjectChecks = 0;
   lastBoundary = null;
@@ -342,9 +349,11 @@ function showCue({ cue, fixed }, resting, { preset, subject }) {
   // Keep the tip for one check without a subject, as long as the cue itself stays.
   shownGuide = shownCue === "guide" ? preset?.guide ?? subjectGuides[subject?.kind] ?? shownGuide : "";
   const suggestion = suggestions[cue];
+  if (shownGuide) shownHelp = preset?.help ?? subject?.kind ?? shownHelp;
+  else shownHelp = suggestions[shownCue]?.help ?? "";
   if (fixed) setGuidance(suggestion.fixed);
-  else if (suggestion) setGuidance(suggestion.live, suggestion.icon);
-  else setGuidance(shownGuide || messages[cue]);
+  else if (suggestion) setGuidance(suggestion.live, suggestion.icon, shownHelp);
+  else setGuidance(shownGuide || messages[cue], "tip", shownHelp);
 }
 
 function currentSubject(now, intent, pixels) {
@@ -591,7 +600,7 @@ async function takePhoto() {
   if (shutter.disabled || capturing) return;
   const session = cameraSession;
   const take = mode === "carousel" ? null : {
-    mission: cameraMission, note: shotNote(), cue: shownCue, preview: null,
+    mission: cameraMission, note: shotNote(), cue: shownCue, help: cameraMission ? "" : shownHelp, preview: null,
     context: shotContext(), previous: retakeCancel.hidden ? null : singleSource,
   };
   // Merging takes a moment, so keep the brightness the person saw when pressing the shutter.
@@ -675,7 +684,7 @@ controlsToggle.addEventListener("click", () => {
 cameraView.addEventListener("click", ({ target }) => {
   if (!cameraView.classList.contains("camera-live") || controlsToggle.contains(target)) return;
   if (cameraView.classList.contains("controls-hidden")) {
-    if (target === objectPicker || !target.closest("button")) showCameraControls();
+    if (target === objectPicker || !target.closest("button, a")) showCameraControls();
   } else if (target === objectPicker || cameraControls.contains(target) || cameraHeading.contains(target)) {
     showCameraControls();
   } else {
@@ -689,6 +698,7 @@ settingsButton.addEventListener("click", () => {
   cameraTools.cancelCountdown();
   cameraSettings.open();
 });
+cameraHelp.addEventListener("click", () => { helpOpenedAt = performance.now(); });
 cameraSettings.onChange(applyCameraOptions);
 cameraSettings.onClose(showCameraControls);
 shutter.addEventListener("click", pressShutter);
@@ -710,7 +720,8 @@ subjectMode.addEventListener("change", ({ target, isTrusted }) => {
   if (target.name !== "composition") updateDetection();
   resetGuidance();
   advisor.restart();
-  setGuidance(compositionPresets[genre]?.[selectedIntent()]?.guide ?? messages.checking);
+  const chosen = compositionPresets[genre]?.[selectedIntent()];
+  setGuidance(chosen?.guide ?? messages.checking, "tip", chosen?.help);
   checkFrame();
 });
 objectPicker.addEventListener("click", (event) => {
@@ -734,7 +745,15 @@ clearObjectMarker.addEventListener("click", () => {
   objectPicker.focus({ preventScroll: true });
 });
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden && !cameraView.hidden) stopCamera(t("カメラを停止しました。続けるには再開してください。"));
+  if (cameraView.hidden) return;
+  if (document.hidden) {
+    // The guide hides this page right after the tap. Any other reason to leave keeps the camera off.
+    resumeOnReturn = !cameraStop.hidden && performance.now() - helpOpenedAt < 2000;
+    stopCamera(t("カメラを停止しました。続けるには再開してください。"));
+  } else if (resumeOnReturn) {
+    resumeOnReturn = false;
+    startCamera();
+  }
 });
 window.addEventListener("pagehide", () => stopCamera());
 

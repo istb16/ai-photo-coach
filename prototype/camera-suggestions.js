@@ -8,6 +8,7 @@
 //   effect                How much following it helps. The camera shows the one with the highest
 //                         certainty × effect. Cut-off subjects are above 1, so they always come first.
 //   aim                   Suggestions with the same aim must all be settled before one counts as fixed.
+//   help                  The section of the advice guide (guides/advice-ja.html) that shows how to follow it.
 //   live, after, fixed    The text while framing, for the photo just taken, and once it is fixed.
 //                         `live` and `fixed` fit on one line of a phone screen.
 
@@ -52,7 +53,7 @@ function gazeRoom(scene, side) {
 
 const suggestions = {
   edge: {
-    aim: "frame", effect: 2, icon: "wider",
+    aim: "frame", effect: 2, icon: "wider", help: "edge",
     when({ subject, faces, genre, intent, preset }, showing) {
       // For several people, groupEdge looks at both ends.
       if (!subject || subject.people > 1 || (!preset && isPortrait(faces)) || intent === "detail" || (genre === "person" && intent !== "full")) return null;
@@ -67,7 +68,7 @@ const suggestions = {
     fixed: bilingual("枠に収まりました", "It fits in the frame"),
   },
   fullEdge: {
-    aim: "frame", effect: 2.1, icon: "wider",
+    aim: "frame", effect: 2.1, icon: "wider", help: "full",
     // A person's frame shows how close it is to the edges, without locating eyes, head or feet.
     when({ subject, genre, intent }, showing) {
       if (!subject || genre !== "person" || intent !== "full") return null;
@@ -80,7 +81,7 @@ const suggestions = {
     fixed: bilingual("全身が入りました", "Head and feet are in"),
   },
   headTight: {
-    aim: "frame", effect: 2.05, icon: "up",
+    aim: "frame", effect: 2.05, icon: "up", help: "headroom",
     when({ faces }, showing) {
       if (!faces.length || faces.some(isCloseUp)) return null;
       return Math.min(...faces.map(headTop)) < (showing ? 0.02 : 0) ? 1 : 0;
@@ -91,7 +92,7 @@ const suggestions = {
     fixed: bilingual("頭が収まりました", "The head fits now"),
   },
   groupEdge: {
-    aim: "frame", effect: 2, icon: "wider",
+    aim: "frame", effect: 2, icon: "wider", help: "group",
     when({ subject, faces, preset, intent }, showing) {
       if (faces.length > 1 && isGroupCutOff(faces)) return 1;
       // Faces show best how much room there is. Without all of them, use the frame around everyone,
@@ -108,7 +109,7 @@ const suggestions = {
     fixed: bilingual("端の人も収まりました", "Everyone fits now"),
   },
   groupGap: {
-    aim: "frame", effect: 0.8, icon: "move",
+    aim: "frame", effect: 0.8, icon: "move", help: "group",
     when: ({ faces }) => faces.length < 3 ? null : hasGroupGap(faces) ? 0.9 : 0,
     live: bilingual("端の人に少し寄ってもらいましょう", "Ask the one at the end to move in"),
     after: bilingual("端の人が少し離れています。撮り直すなら、少し寄ってもらいましょう。",
@@ -116,7 +117,7 @@ const suggestions = {
     fixed: bilingual("間隔がそろいました", "Everyone is close together"),
   },
   gazeRight: {
-    aim: "frame", effect: 0.85, icon: "right",
+    aim: "frame", effect: 0.85, icon: "right", help: "gaze",
     when: (scene) => gazeRoom(scene, "right"),
     live: bilingual("顔の向く側を広く。少し右に向けましょう", "Leave room in front. Turn right"),
     after: bilingual("顔の向く側の余白が少なめです。撮り直すなら、カメラを少し右へ向けましょう。",
@@ -124,7 +125,7 @@ const suggestions = {
     fixed: bilingual("顔の向く側が広がりました", "There is room ahead of the face"),
   },
   gazeLeft: {
-    aim: "frame", effect: 0.85, icon: "left",
+    aim: "frame", effect: 0.85, icon: "left", help: "gaze",
     when: (scene) => gazeRoom(scene, "left"),
     live: bilingual("顔の向く側を広く。少し左に向けましょう", "Leave room in front. Turn left"),
     after: bilingual("顔の向く側の余白が少なめです。撮り直すなら、カメラを少し左へ向けましょう。",
@@ -132,7 +133,7 @@ const suggestions = {
     fixed: bilingual("顔の向く側が広がりました", "There is room ahead of the face"),
   },
   eyesLow: {
-    aim: "frame", effect: 0.75, icon: "down",
+    aim: "frame", effect: 0.75, icon: "down", help: "eyes",
     when: (scene, showing) => eyeShift(scene, 1, showing),
     live: bilingual("目元を上の線へ。少し下に向けましょう", "Eyes to the upper line. Tilt down a bit"),
     after: bilingual("目元が上の線より下にあります。撮り直すなら、カメラを少し下へ向けましょう。",
@@ -140,7 +141,7 @@ const suggestions = {
     fixed: bilingual("目元が線に合いました", "The eyes are on the line"),
   },
   eyesHigh: {
-    aim: "frame", effect: 0.75, icon: "up",
+    aim: "frame", effect: 0.75, icon: "up", help: "eyes",
     when: (scene, showing) => eyeShift(scene, -1, showing),
     live: bilingual("目元を上の線へ。少し上に向けましょう", "Eyes to the upper line. Tilt up a bit"),
     after: bilingual("目元が上の線より上にあります。撮り直すなら、カメラを少し上へ向けましょう。",
@@ -148,7 +149,7 @@ const suggestions = {
     fixed: bilingual("目元が線に合いました", "The eyes are on the line"),
   },
   headWide: {
-    aim: "frame", effect: 0.75, icon: "down",
+    aim: "frame", effect: 0.75, icon: "down", help: "headroom",
     when(scene, showing) {
       const { faces, subject, genre, intent } = scene;
       if (!isAlone(scene)) return null;
@@ -166,7 +167,7 @@ const suggestions = {
     fixed: bilingual("いい位置に入りました", "It's in place"),
   },
   right: {
-    aim: "frame", effect: 0.8, icon: "right",
+    aim: "frame", effect: 0.8, icon: "right", help: "position",
     when: (scene, showing) => sidewaysShift(scene, 1, showing),
     live: bilingual("カメラを少し右に向けましょう", "Turn the camera a little to the right"),
     after: bilingual("主役が右寄りです。撮り直すなら、カメラを少し右へ向けましょう。",
@@ -174,7 +175,7 @@ const suggestions = {
     fixed: bilingual("いい位置に入りました", "It's in place"),
   },
   left: {
-    aim: "frame", effect: 0.8, icon: "left",
+    aim: "frame", effect: 0.8, icon: "left", help: "position",
     when: (scene, showing) => sidewaysShift(scene, -1, showing),
     live: bilingual("カメラを少し左に向けましょう", "Turn the camera a little to the left"),
     after: bilingual("主役が左寄りです。撮り直すなら、カメラを少し左へ向けましょう。",
@@ -182,7 +183,7 @@ const suggestions = {
     fixed: bilingual("いい位置に入りました", "It's in place"),
   },
   up: {
-    aim: "frame", effect: 0.75, icon: "up",
+    aim: "frame", effect: 0.75, icon: "up", help: "position",
     when: (scene, showing) => uprightShift(scene, -1, showing),
     live: bilingual("カメラを少し上に向けましょう", "Tilt the camera up a little"),
     after: bilingual("主役が上寄りです。撮り直すなら、カメラを少し上へ向けましょう。",
@@ -190,7 +191,7 @@ const suggestions = {
     fixed: bilingual("いい位置に入りました", "It's in place"),
   },
   down: {
-    aim: "frame", effect: 0.75, icon: "down",
+    aim: "frame", effect: 0.75, icon: "down", help: "position",
     when: (scene, showing) => uprightShift(scene, 1, showing),
     live: bilingual("カメラを少し下に向けましょう", "Tilt the camera down a little"),
     after: bilingual("主役が下寄りです。撮り直すなら、カメラを少し下へ向けましょう。",
@@ -198,7 +199,7 @@ const suggestions = {
     fixed: bilingual("いい位置に入りました", "It's in place"),
   },
   closer: {
-    aim: "frame", effect: 0.6, icon: "closer",
+    aim: "frame", effect: 0.6, icon: "closer", help: "size",
     // The share of the picture suggests a tighter view, without estimating a physical distance.
     when(scene, showing) {
       const { subject, faces, genre, preset, intent } = scene;
@@ -215,7 +216,7 @@ const suggestions = {
     fixed: bilingual("大きく入りました", "It fills more of the frame"),
   },
   dark: {
-    aim: "light", effect: 0.9, icon: "sun",
+    aim: "light", effect: 0.9, icon: "sun", help: "dark",
     // Overall brightness is the person's choice once they change it.
     when: ({ light, exposureChanged }, showing) => exposureChanged ? null
       : certainty(-light.mean, showing ? -62 : -54, -25),
@@ -225,7 +226,7 @@ const suggestions = {
     fixed: bilingual("明るくなりました", "It's brighter now"),
   },
   faceDark: {
-    aim: "light", effect: 0.9, icon: "sun",
+    aim: "light", effect: 0.9, icon: "sun", help: "backlight",
     when: ({ faces, exposureChanged }) => !faces.length || exposureChanged ? null
       : faces.every(isFaceDark) ? 0.95 : 0,
     live: bilingual("顔が暗めです。光の向きを変えましょう", "The face is dark. Change the angle"),
@@ -234,7 +235,7 @@ const suggestions = {
     fixed: bilingual("顔に光が当たりました", "Light falls on the face now"),
   },
   shade: {
-    aim: "light", effect: 0.9, icon: "sun",
+    aim: "light", effect: 0.9, icon: "sun", help: "backlight",
     // Phones, dishes and unknown things may simply be black, so only judge what reflects light when lit.
     // A face, once found, shows the light better than the outline does.
     when({ subject, faces, comparison, exposureChanged }, showing) {
@@ -248,7 +249,7 @@ const suggestions = {
     fixed: bilingual("主役に光が当たりました", "Your subject is in the light"),
   },
   backlit: {
-    aim: "light", effect: 0.65, icon: "sun",
+    aim: "light", effect: 0.65, icon: "sun", help: "backlight",
     // Without a known subject, assume that it is near the center.
     when({ subject, faces, light }, showing) {
       if (subject || faces.length) return null;
@@ -261,7 +262,7 @@ const suggestions = {
     fixed: bilingual("明るさがそろいました", "The light is more even"),
   },
   bright: {
-    aim: "light", effect: 0.55, icon: "sun",
+    aim: "light", effect: 0.55, icon: "sun", help: "bright",
     when: ({ light, exposureChanged }, showing) => exposureChanged ? null
       : certainty(light.brightShare, showing ? 0.33 : 0.38, 0.6),
     live: bilingual("明るめです。光源を枠から外しましょう", "Too bright. Keep lights out of frame"),
@@ -270,7 +271,7 @@ const suggestions = {
     fixed: bilingual("まぶしさが減りました", "It's less bright now"),
   },
   blown: {
-    aim: "light", effect: 0.5, icon: "sun",
+    aim: "light", effect: 0.5, icon: "sun", help: "bright",
     when({ subject, light }, showing) {
       const { clipped } = light;
       // In a dark scene the light itself is the subject, such as lamps, fireworks or a night view.
@@ -289,7 +290,7 @@ const suggestions = {
     fixed: bilingual("白飛びが減りました", "Less is blown out now"),
   },
   tilt: {
-    aim: "level", effect: 0.7, icon: "level",
+    aim: "level", effect: 0.7, icon: "level", help: "level",
     // A large tilt is a choice. The tilt is known only while the level is on.
     when: ({ tilt }, showing) => tilt === null || Math.abs(tilt) > 12 ? null
       : certainty(Math.abs(tilt), showing ? 1 : 2.5, 7),
@@ -299,7 +300,7 @@ const suggestions = {
     fixed: bilingual("水平になりました", "It's level now"),
   },
   shake: {
-    aim: "steady", effect: 0.7, icon: "move",
+    aim: "steady", effect: 0.7, icon: "move", help: "steady",
     // The shutter stays open longer in the dark, so less movement already blurs the photo.
     when({ shake, light }, showing) {
       if (shake === null) return null;
@@ -312,7 +313,7 @@ const suggestions = {
     fixed: bilingual("安定しました", "It's steady now"),
   },
   blend: {
-    aim: "background", effect: 0.55, icon: "move",
+    aim: "background", effect: 0.55, icon: "move", help: "background",
     when({ subject, comparison, light }, showing) {
       // The frame around several people also holds the background between them.
       if (subject?.people > 1) return null;
@@ -327,7 +328,7 @@ const suggestions = {
     fixed: bilingual("主役が見分けやすくなりました", "Your subject stands out now"),
   },
   clutter: {
-    aim: "background", effect: 0.45, icon: "move",
+    aim: "background", effect: 0.45, icon: "move", help: "background",
     when: ({ comparison, genre }, showing) => !comparison || genre === "landscape" ? null
       : certainty(comparison.detail, showing ? 0.38 : 0.47, 0.65),
     live: bilingual("背景がにぎやかです。角度を変えましょう", "Busy background. Try another angle"),
