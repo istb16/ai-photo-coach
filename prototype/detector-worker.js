@@ -117,17 +117,18 @@ function decode(outputs, content) {
 let runtime;
 let processing = false;
 let faceModel = null;
-let faceModelRequested = false;
+let faceModelRequest = null;
 
 // Only pictures of people need the face model. It loads beside detection, which goes on without it if it fails.
 function requestFaceModel() {
-  if (faceModelRequested) return;
-  faceModelRequested = true;
-  createFaceModel(ort).then((model) => { faceModel = model; }, () => {});
+  faceModelRequest ??= createFaceModel(ort).then((model) => { faceModel = model; }, () => {});
+  return faceModelRequest;
 }
 
-async function findFaces(pixels, content) {
-  requestFaceModel();
+// The live camera goes on without faces until the model is ready. A saved photo is read once, so it waits.
+async function findFaces(pixels, content, waits) {
+  const request = requestFaceModel();
+  if (waits) await request;
   try {
     return faceModel ? await faceModel.find(pixels, modelSize, content) : [];
   } catch {
@@ -152,14 +153,14 @@ self.addEventListener("message", async (event) => {
   if (event.data.type !== "frame" || !runtime || processing) return;
   processing = true;
   try {
-    const { buffer, content, findsFaces } = event.data;
+    const { buffer, content, findsFaces, waitsForFaces } = event.data;
     const pixels = new Uint8ClampedArray(buffer);
     const input = normalize(pixels);
     let outputs;
     try {
       outputs = await runtime.run({ [runtime.inputNames[0]]: input });
       const subjects = decode(outputs, content);
-      const faces = findsFaces && subjects.some(({ kind }) => kind === "person") ? await findFaces(pixels, content) : [];
+      const faces = findsFaces && subjects.some(({ kind }) => kind === "person") ? await findFaces(pixels, content, waitsForFaces) : [];
       self.postMessage({ type: "result", subjects, faces });
     } finally {
       input.dispose();

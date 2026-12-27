@@ -24,6 +24,18 @@ function coverFrame(width, height, ratio, offset = 0.5) {
   return [(width - cropWidth) * offset, (height - cropHeight) * offset, cropWidth, cropHeight];
 }
 
+// Where a cover frame can sit, from 0 to 1, to show a whole range of the photo. Null when it does not fit.
+function positionShowing(range, width, height, ratio) {
+  const [, , cropWidth, cropHeight] = coverFrame(width, height, ratio);
+  const horizontal = width - cropWidth > 0.5;
+  const span = horizontal ? width : height;
+  const cropSpan = horizontal ? cropWidth : cropHeight;
+  const lowest = Math.max(0, (horizontal ? range.right : range.bottom) * span - cropSpan);
+  const highest = Math.min((horizontal ? range.left : range.top) * span, span - cropSpan);
+  if (lowest > highest || span <= cropSpan) return null;
+  return [lowest, highest].map((start) => start / (span - cropSpan));
+}
+
 function openImage(source) {
   const image = new Image();
   const url = source.file ? URL.createObjectURL(source.file) : source.url;

@@ -378,8 +378,19 @@ dialog h2:focus { outline: none; }
   margin-inline: auto;
   padding: 12px max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
 }
-.shot-note { display: flex; gap: 8px; font-size: var(--text-body); line-height: 1.5; }
+.shot-note { display: flex; flex-wrap: wrap; gap: 8px; font-size: var(--text-body); line-height: 1.5; }
 .shot-note .icon { margin-top: 1px; color: var(--accent); }
+.shot-note > span { flex: 1; }
+#shot-fix { flex: none; width: 100%; }
+.shot-progress { color: var(--muted); font-size: var(--text-note); }
+.shot-progress:empty { display: none; }
+.shot-more summary { padding-block: 10px; color: var(--accent); font-size: var(--text-note); cursor: pointer; }
+.shot-more .photo-advice { max-height: 34dvh; overflow-y: auto; }
+.photo-advice h3 { margin: 10px 0 4px; font-size: var(--text-note); }
+.photo-advice h3:first-child { margin-top: 0; }
+.photo-advice ul { margin: 0; padding: 0; list-style: none; }
+.photo-advice li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 6px; font-size: var(--text-note); line-height: 1.5; }
+.photo-advice li button { flex: none; min-height: 44px; }
 .shot-choice { margin-top: 10px; }
 .shot-choice legend { font-size: var(--text-note); }
 .shot-list { display: flex; gap: 8px; padding: 5px 3px 3px; overflow-x: auto; }
