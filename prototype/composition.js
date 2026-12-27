@@ -194,6 +194,16 @@ function steadySubject(previous, subject) {
   return steady;
 }
 
+// Detected kinds that count as an object to photograph.
+const objectKinds = ["phone", "goods", "drink", "plant"];
+
+// Which outline to look for: the chosen subject, or whatever stands out when no known kind is found.
+function outlineRequest(genre, point) {
+  if (point) return { point };
+  if (genre === "object") return { besides: objectKinds };
+  return genre === "auto" ? { clear: true } : null;
+}
+
 // Someone at least this tall compared with the tallest person, or face, belongs to the group.
 const groupShare = 0.6;
 
@@ -223,7 +233,7 @@ function mainSubject(subjects, genre, intent) {
   let relevant = groupPeople(subjects).filter(({ kind }) => genre === "auto" || ({
     person: kind === "person",
     food: ["food", "dish", "drink"].includes(kind),
-    object: ["phone", "goods", "drink", "plant"].includes(kind),
+    object: [...objectKinds, "main"].includes(kind),
   })[genre]);
   // With food chosen, a drink is the subject only when there is no food or dish.
   const meal = genre === "food" ? relevant.filter(({ kind }) => kind !== "drink") : [];

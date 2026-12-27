@@ -16,7 +16,7 @@
 | デプロイ | `vMAJOR.MINOR.PATCH` のタグで通常のGitHub Releaseを公開すると `Deploy Firebase Hosting` が実行される |
 | 実行時のサービス | 静的配信とHTTPS。Functions・有料API・利用者アカウントは不要 |
 
-Firebase Hostingの無料枠は保存10 GB、転送10 GB／月で、単一ファイルの上限は2 GB。配信ファイルのうち最大はWASMの約12.4 MiB。自動検出の取得量はモデルとランタイムを含む約16 MBで、実際の転送量は圧縮やキャッシュで変わる。Sparkで転送枠を超えると短い猶予後に配信が停止するため、公開後はHostingのUsageで転送を確認する。 [Firebase Hostingの使用量と料金](https://firebase.google.com/docs/hosting/usage-quotas-pricing)
+Firebase Hostingの無料枠は保存10 GB、転送10 GB／月で、単一ファイルの上限は2 GB。配信ファイルのうち最大はWASMの約12.4 MiB。自動検出の取得量はすべてのモデルとランタイムを合わせて約18 MBで、実際の転送量は圧縮やキャッシュで変わる。Sparkで転送枠を超えると短い猶予後に配信が停止するため、公開後はHostingのUsageで転送を確認する。 [Firebase Hostingの使用量と料金](https://firebase.google.com/docs/hosting/usage-quotas-pricing)
 
 ## 公開までの順序
 

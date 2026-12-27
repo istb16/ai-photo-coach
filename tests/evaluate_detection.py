@@ -45,6 +45,17 @@ def start_detector(page):
         return askDetector({type: "init"});
     }""")
     assert ready == {"type": "ready"}, ready
+    # The outline model loads after the first frame without a known kind.
+    outlines = page.evaluate("""async () => {
+        for (let frame = 0; frame < 60; frame += 1) {
+            const {buffer} = new Uint8ClampedArray(416 * 416 * 4).fill(128);
+            const content = {x: 0, y: 0, width: 416, height: 416};
+            const {outline} = await askDetector({type: "frame", buffer, content, outline: {clear: true}}, [buffer]);
+            if (outline !== undefined) return true;
+        }
+        return false;
+    }""")
+    assert outlines, "The outline model did not load"
 
 
 def detect(page, folder, label):
@@ -58,10 +69,11 @@ def detect(page, folder, label):
     result = page.evaluate("""async ({data, content, box, kind, people}) => {
         const {buffer} = Uint8ClampedArray.from(atob(data), ch => ch.charCodeAt(0));
         const sentAt = performance.now();
-        const answer = await askDetector({type: "frame", buffer, content}, [buffer]);
+        const answer = await askDetector({type: "frame", buffer, content, outline: {clear: true}}, [buffer]);
         const elapsed = performance.now() - sentAt;
         if (answer.type !== "result") return answer;
-        const main = mainSubject(answer.subjects, "auto");
+        const {outline} = answer;
+        const main = mainSubject(answer.subjects, "auto") ?? (outline && {...outline, kind: "main"});
         const labelled = box && {left: box[0], top: box[1], width: box[2] - box[0], height: box[3] - box[1], kind, people};
         // Only the frame's position counts here, so the photo's light, background and faces are left out.
         const positionCue = (subject) => {
@@ -87,7 +99,7 @@ def detect(page, folder, label):
 def score(label, result):
     """Compare one result with its label. `present` lists every kind that may be reported."""
     named = label["main"] in DETECTED_KINDS
-    matches = lambda subject: subject["kind"] == label["main"] and overlap(edges(subject), label["box"]) >= 0.5
+    matches = lambda subject: subject["kind"] in (label["main"], "main") and overlap(edges(subject), label["box"]) >= 0.5
     # The right advice is what the app's own rule says about the labelled frame.
     expected = result["expected"] if named else "uncertain"
     # The app puts a group together from the people it found.
@@ -99,6 +111,8 @@ def score(label, result):
         advice = "silent" if expected in SILENT_CUES else "missed"
     return {
         "found": any(map(matches, filter(None, candidates))) if named else None,
+        # The app put its frame around the main subject, whatever it calls it.
+        "framed": bool(result["main"]) and overlap(edges(result["main"]), label["box"]) >= 0.5 if named else None,
         "wrong": sorted({subject["kind"] for subject in result["subjects"]} - set(label["present"])),
         "advice": advice,
         "expected": expected,
@@ -109,19 +123,21 @@ def print_report(labels, results):
     groups = defaultdict(list)
     for label in labels:
         groups[label["group"]].append((label, results[label["file"]]["score"]))
-    print(f"{'group':<12}{'photos':>7}{'found':>9}{'wrong kind':>12}  advice")
+    print(f"{'group':<12}{'photos':>7}{'found':>9}{'framed':>9}{'wrong kind':>12}  advice")
     for group, rows in groups.items():
         expected = [outcome["found"] for _, outcome in rows if outcome["found"] is not None]
         found = f"{sum(expected)}/{len(expected)}" if expected else "-"
+        framed = f"{sum(bool(outcome['framed']) for _, outcome in rows)}/{len(expected)}" if expected else "-"
         wrong = sum(bool(outcome["wrong"]) for _, outcome in rows)
         advice = Counter(outcome["advice"] for _, outcome in rows)
-        print(f"{group:<12}{len(rows):>7}{found:>9}{wrong:>12}  "
+        print(f"{group:<12}{len(rows):>7}{found:>9}{framed:>9}{wrong:>12}  "
               + ", ".join(f"{name} {advice[name]}" for name in ("right", "wrong", "missed", "silent") if advice[name]))
     outcomes = [result["score"] for result in results.values()]
     expected = [outcome["found"] for outcome in outcomes if outcome["found"] is not None]
     kinds = Counter(kind for outcome in outcomes for kind in outcome["wrong"])
     advice = Counter(outcome["advice"] for outcome in outcomes)
     print(f"\nFound {sum(expected)} of {len(expected)} main subjects the app can name.")
+    print(f"Put the frame around {sum(bool(outcome['framed']) for outcome in outcomes)} of them.")
     print(f"Photos with a wrong kind: {sum(bool(outcome['wrong']) for outcome in outcomes)} of {len(outcomes)}"
           f" ({', '.join(f'{kind} {count}' for kind, count in kinds.most_common()) or 'none'}).")
     print(f"Advice: {advice['right']} right, {advice['wrong']} wrong, {advice['missed']} missed, {advice['silent']} silent.")

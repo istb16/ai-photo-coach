@@ -465,6 +465,98 @@ def check_detected_kinds(page):
     save_shot(page)
 
 
+def check_outlines(page):
+    """Subjects without a known kind are framed, and a tapped subject is followed."""
+    advice = page.locator("#camera-advice")
+    overlay = page.locator("#subject-frame")
+    marker = page.locator("#object-marker")
+    subjects = page.locator("#subject-mode")
+
+    def outline(left, top=0.35, width=0.3, height=0.3):
+        point = {"x": left + width / 2, "y": top + height / 2}
+        page.evaluate("(outline) => { window.testOutline = outline; window.testSubjects = []; }",
+                      {"left": left, "top": top, "width": width, "height": height, "point": point})
+
+    def requested():
+        return page.evaluate("window.sentOutline")
+
+    def wait_for_search(x):
+        """Wait until a frame is searched at this horizontal position, or without a chosen point for None."""
+        for _ in range(50):
+            point = (requested() or {}).get("point")
+            if point is None if x is None else point and abs(point["x"] - x) < 0.001:
+                return
+            page.wait_for_timeout(100)
+        raise AssertionError((x, requested()))
+
+    outline(0.62)
+    select_format(page, "feed")
+    open_camera(page)
+    keep_controls(page)
+    subjects.get_by_text("自動", exact=True).click()
+    page.get_by_role("button", name="カメラを開始").click()
+    expect(overlay).to_have_attribute("data-label", "主役")
+    expect(advice).to_contain_text("カメラを少し右に")
+    assert requested() == {"clear": True}, requested()
+
+    # A known kind comes first.
+    page.evaluate("""window.testSubjects = [
+        {left: 0.1, top: 0.35, width: 0.3, height: 0.3, kind: "animal", confidence: 0.9}]""")
+    expect(overlay).to_have_attribute("data-label", "動物")
+    expect(advice).to_contain_text("カメラを少し左に")
+
+    outline(0.1)
+    keep_controls(page)
+    subjects.get_by_text("モノ撮り", exact=True).click()
+    choose_composition(page, "中央")
+    expect(overlay).to_have_attribute("data-label", "主役")
+    expect(advice).to_contain_text("カメラを少し左に")
+    assert requested() == {"besides": ["phone", "goods", "drink", "plant"]}, requested()
+
+    # Nothing is framed and the marker stays while the chosen subject has no outline.
+    page.evaluate("window.testOutline = null")
+    picker = page.get_by_role("button", name="モノ撮りの目印を置く")
+    picker.tap(position={"x": 100, "y": 140})
+    expect(advice).to_contain_text("目印を見ながら")
+    expect(marker).to_be_visible()
+    expect(overlay).to_be_hidden()
+
+    # Then the frame replaces the marker and later frames are searched where the subject has moved.
+    outline(0.1)
+    expect(overlay).to_be_visible()
+    expect(marker).to_be_hidden()
+    expect(advice).to_contain_text("カメラを少し左に")
+    outline(0.18)
+    wait_for_search(0.33)
+    outline(0.35)
+    expect(advice).to_contain_text("中央に置き")
+    wait_for_search(0.5)
+    page.evaluate("window.testOutline = null")
+    expect(overlay).to_be_hidden()
+    expect(marker).to_be_visible()
+    keep_controls(page)
+    page.get_by_role("button", name="目印を解除").click()
+    wait_for_search(None)
+    expect(marker).to_be_hidden()
+
+    # Plush toys are looked for only after a tap, without the object detector.
+    starts = page.evaluate("window.detectorStarts")
+    outline(0.35)
+    keep_controls(page)
+    subjects.get_by_text("ぬい撮り", exact=True).click()
+    page.wait_for_timeout(1000)
+    assert page.evaluate("window.detectorStarts") == starts
+    expect(overlay).to_be_hidden()
+    page.get_by_role("button", name="ぬいの目印を置く").tap(position={"x": 180, "y": 240})
+    expect(overlay).to_have_attribute("data-label", "ぬい")
+    expect(overlay).to_be_visible()
+    assert page.evaluate("[window.detectorStarts, window.outlineOnly]") == [starts + 1, True]
+
+    page.evaluate("window.testOutline = undefined")
+    page.get_by_role("button", name="カメラを停止").click()
+    page.get_by_role("button", name="写真を整える").click()
+
+
 def check_plush_guides(page):
     select_format(page, "story")
     open_camera(page)
@@ -480,7 +572,7 @@ def check_plush_guides(page):
     plush = page.locator("#subject-mode").get_by_text("ぬい撮り", exact=True)
     keep_controls(page)
     plush.click()
-    assert detection.evaluate("(option) => option.hidden")
+    assert not detection.evaluate("(option) => option.hidden")
     page.get_by_role("button", name="カメラを開始").click()
     advice = page.locator("#camera-advice")
     target = page.locator("#composition-target")
@@ -607,7 +699,8 @@ def main():
                 // Something must stand out from the background where the simulated detector reports it.
                 const [x, y, width, height] = frameCrop();
                 drawing.fillStyle = "#e8b48c";
-                for (const subject of window.testSubjects) {
+                for (const subject of [...window.testSubjects, window.testOutline]) {
+                    if (!subject) continue;
                     drawing.fillRect(x + subject.left * width, y + subject.top * height,
                         subject.width * width, subject.height * height);
                 }
@@ -627,13 +720,19 @@ def main():
             window.darkFrame = false;
             window.testSubjects = [];
             window.testFaces = [];
+            window.testOutline = undefined;
             window.detectorStarts = 0;
             // The app still runs the real guidance logic. Only detector results are simulated.
             window.Worker = class extends EventTarget {
-                postMessage({type}) {
-                    if (type === "init") window.detectorStarts += 1;
+                postMessage({type, outline, outlineOnly}) {
+                    if (type === "init") {
+                        window.detectorStarts += 1;
+                        window.outlineOnly = outlineOnly;
+                    } else {
+                        window.sentOutline = outline;
+                    }
                     const data = type === "init" ? {type: "ready"}
-                        : {type: "result", subjects: window.testSubjects, faces: window.testFaces};
+                        : {type: "result", subjects: window.testSubjects, faces: window.testFaces, outline: window.testOutline};
                     queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", {data})));
                 }
                 terminate() {}
@@ -651,6 +750,7 @@ def main():
         check_genre_advice(page)
         check_face_advice(page)
         check_detected_kinds(page)
+        check_outlines(page)
         page.evaluate("window.paintSubjects = false")
         check_plush_guides(page)
         check_landscape_capture(browser, args.url)

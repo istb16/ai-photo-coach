@@ -26,11 +26,20 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
   let busy = false;
   let sentAt = -Infinity;
   let receivedAt = -Infinity;
-  let requestedCrop = null;
-  let currentCrop = null;
+  let outlineOnly = false;
+  // Each view is one crop and one chosen point. Answers about an earlier view no longer apply.
+  let requestedView = null;
+  let currentView = {};
   let subjects = [];
   let faces = [];
+  let outline;
   let timeout;
+
+  function forget() {
+    subjects = [];
+    faces = [];
+    outline = undefined;
+  }
 
   function close() {
     clearTimeout(timeout);
@@ -40,14 +49,13 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
     busy = false;
     sentAt = -Infinity;
     receivedAt = -Infinity;
-    requestedCrop = null;
-    subjects = [];
-    faces = [];
+    requestedView = null;
+    forget();
   }
 
   // Hand over the prepared worker, so a saved photo can be read without loading the model again.
   function release() {
-    if (!ready) {
+    if (!ready || outlineOnly) {
       close();
       return null;
     }
@@ -71,9 +79,10 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
       onStatus(t("人物・料理・動物などの候補を端末内で検出します。"), true);
       onUpdate();
     } else if (data.type === "result") {
-      if (requestedCrop === currentCrop) {
+      if (requestedView === currentView) {
         subjects = data.subjects;
         faces = facesOfPeople(data.faces, subjects);
+        outline = data.outline;
         receivedAt = sentAt;
       }
       busy = false;
@@ -87,8 +96,10 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
     closeWith(t("検出を利用できません。枠を見ながら撮影できます。"));
   }
 
-  function start() {
-    if (worker) return;
+  function start(onlyOutlines = false) {
+    if (worker && outlineOnly === onlyOutlines) return;
+    close();
+    outlineOnly = onlyOutlines;
     onStatus(t("検出モデルを準備中です。準備中も撮影できます。"));
     try {
       if (!context) throw new Error("Canvas unavailable");
@@ -101,31 +112,30 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
         if (started === worker) useGrid();
       });
       timeout = setTimeout(useGrid, 45000);
-      started.postMessage({ type: "init" });
+      started.postMessage({ type: "init", outlineOnly });
     } catch {
       useGrid();
     }
   }
 
-  // Candidates belong to one crop. Forget them when the saved area changes.
-  function track(cropKey) {
-    currentCrop = cropKey;
-    subjects = [];
-    faces = [];
+  // Call this when the saved area or the chosen point changes.
+  function track() {
+    currentView = {};
+    forget();
     receivedAt = -Infinity;
   }
 
-  function queue(now, crop, findsFaces) {
+  function queue(now, crop, { findsFaces, outline: wanted }) {
     if (!ready || busy || now - sentAt < 800) return;
     const content = drawDetectorInput(context, video, crop);
     const { data } = context.getImageData(0, 0, detectorInput, detectorInput);
     busy = true;
     sentAt = now;
-    requestedCrop = currentCrop;
+    requestedView = currentView;
     timeout = setTimeout(() => {
       closeWith(t("検出に時間がかかっています。枠を見ながら撮影できます。"));
     }, 5000);
-    worker.postMessage({ type: "frame", buffer: data.buffer, content, findsFaces }, [data.buffer]);
+    worker.postMessage({ type: "frame", buffer: data.buffer, content, findsFaces, outline: wanted }, [data.buffer]);
   }
 
   function isCurrent(now) {
@@ -136,11 +146,16 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
     return isCurrent(now) ? mainSubject(subjects, genre, intent) : null;
   }
 
+  // What stands out in the picture, null when nothing does, or undefined when that is unknown.
+  function currentOutline(now) {
+    return isCurrent(now) ? outline : undefined;
+  }
+
   function currentFaces(now) {
     return isCurrent(now) ? faces : [];
   }
 
-  return { start, close, release, track, queue, select, currentFaces, hasSubjects: () => ready && subjects.length > 0 };
+  return { start, close, release, track, queue, select, currentFaces, currentOutline, hasSubjects: () => ready && subjects.length > 0 };
 }
 
 // Look for subjects in a saved photo, one area at a time. Every call can fail, for example once it is closed.
@@ -184,10 +199,10 @@ function createPhotoDetector(handover) {
 
   return {
     start,
-    find(picture, crop, findsFaces) {
+    find(picture, crop, findsFaces, outline = null) {
       const content = drawDetectorInput(context, picture, crop);
       const { data } = context.getImageData(0, 0, detectorInput, detectorInput);
-      worker.postMessage({ type: "frame", buffer: data.buffer, content, findsFaces, waitsForFaces: true }, [data.buffer]);
+      worker.postMessage({ type: "frame", buffer: data.buffer, content, findsFaces, outline, waitsForModels: true }, [data.buffer]);
       return receive("result");
     },
     close() {
