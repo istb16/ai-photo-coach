@@ -19,7 +19,7 @@ PAGE_ASSETS = {
     "/splash.css", "/splash.webp", "/vendor/shippori-mincho/shippori-mincho-splash.woff2",
     "/vendor/noto-sans-jp/noto-sans-jp-ui.css", "/vendor/noto-sans-jp/noto-sans-jp-ui.woff2",
     "/photo-coach.js", "/photo-adjustments.js", "/comparison-card.js", "/carousel-design.js", "/shot-review.js",
-    "/editor.js", "/composition.js", "/subject-detector.js", "/camera.js",
+    "/editor.js", "/composition.js", "/subject-detector.js", "/night-photo.js", "/camera.js",
     "/photo-practice.js", "/receipt-design.js", "/memory-receipt.js",
 }
 DETECTOR_ASSETS = {
