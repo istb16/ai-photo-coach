@@ -147,6 +147,7 @@ function stopCamera(message = messages.idle) {
   video.pause();
   video.srcObject = null;
   cameraTools.sync(null);
+  cameraLevel.sync(false);
   setCapturing(false);
   resetGuidance();
   cameraStart.disabled = false;
@@ -386,6 +387,7 @@ function applyCameraOptions() {
   detecting = cameraOptions.detection;
   if (cameraStop.hidden) return;
   cameraTools.sync(cameraStream);
+  cameraLevel.sync(true);
   updateCaptureSize();
   if (detectionChanged) {
     resetGuidance();
@@ -419,6 +421,9 @@ async function startCamera() {
   setAdvice(t("カメラへのアクセスを許可してください。"));
 
   try {
+    // Ask for the tilt first, while the tap still counts as one.
+    await cameraLevel.allow();
+    if (session !== cameraSession) return;
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: {
@@ -450,6 +455,7 @@ async function startCamera() {
     cameraAdvice.after(subjectMode);
     syncCompositionOptions();
     cameraTools.sync(cameraStream);
+    cameraLevel.sync(true);
     updateDetection();
     setGuidance(t("映像を確認しています。"));
     checkFrame();

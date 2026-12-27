@@ -49,6 +49,7 @@
   <script src="night-photo.js" defer></script>
   <script src="camera-messages.js" defer></script>
   <script src="camera-tools.js" defer></script>
+  <script src="camera-level.js" defer></script>
   <script src="camera.js" defer></script>
   <script src="photo-practice.js" defer></script>
   <script src="receipt-design.js" defer></script>
@@ -391,6 +392,7 @@
         </fieldset>
         <fieldset>
           <legend>追加する道具</legend>
+          <label><span>水準器<small id="level-note">水平になると線の色が変わります</small></span><input type="checkbox" role="switch" name="level"></label>
           <label><span>ズーム<small>対応するカメラで倍率を選べます</small></span><input type="checkbox" role="switch" name="zoom"></label>
           <label><span>明るさ調整<small>見えている明るさのまま撮れます</small></span><input type="checkbox" role="switch" name="exposure"></label>
           <label><span>ナイトモード<small>8枚を重ねて、暗い場所のざらつきを減らします</small></span><input type="checkbox" role="switch" name="night"></label>
@@ -436,6 +438,7 @@
             <div id="camera-grid" class="camera-grid" aria-hidden="true" hidden></div>
             <div id="composition-target" class="composition-target" aria-hidden="true" hidden></div>
             <div id="landscape-line" class="landscape-line" aria-hidden="true" hidden></div>
+            <div id="camera-level" class="camera-level" aria-hidden="true" hidden></div>
             <div id="subject-frame" class="subject-frame" aria-hidden="true" hidden></div>
             <div id="object-marker" class="object-marker" aria-hidden="true" hidden></div>
             <p id="camera-countdown" class="camera-countdown" role="timer" aria-live="polite" hidden></p>
