@@ -42,7 +42,7 @@ def check_hosting(origin):
     assert "default-src 'none'" in head(origin, "/night-worker.js")["Content-Security-Policy"]
     wasm = head(origin, "/vendor/onnxruntime/ort-wasm-simd-threaded.wasm")
     assert wasm.get_content_type() == "application/wasm"
-    head(origin, "/models/nanodet-416-int8.onnx")
+    head(origin, "/models/nanodet-plus-416.onnx")
     head(origin, "/models/yunet-2026may.onnx")
 
     head(origin, "/models/LICENSE.txt")

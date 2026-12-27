@@ -385,8 +385,15 @@ def check_camera(browser, url):
     expect(advice).to_contain_text("シャッターを押せます")
     page.evaluate("window.shaking = true")
     expect(advice).to_contain_text("脇を締めましょう", timeout=8000)
+    # Hold the closer look at the photo, which replaces this note once it finds the photo sharp.
+    page.evaluate("""() => {
+        const {check} = photoCheck;
+        photoCheck.check = (...photo) => { window.lookCloser = () => check(...photo); };
+    }""")
     page.get_by_role("button", name="撮影する").click()
     expect(page.locator("#shot-note")).to_contain_text("カメラが揺れていました")
+    page.evaluate("lookCloser()")
+    expect(page.locator("#shot-note")).to_contain_text("気になる点は見つかりませんでした")
     assert not errors, errors
     page.close()
 
