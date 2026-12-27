@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw
 from playwright.sync_api import expect
 
 from browser_support import (
-    PHONE, choose_composition, open_browser, open_camera, open_tool, parse_arguments, record_errors,
+    PHONE, canvas_camera, choose_composition, open_browser, open_camera, open_tool, parse_arguments, record_errors,
     record_requests, set_camera_option,
 )
 
@@ -157,25 +157,11 @@ def check_missions(page, url):
         if mission != "horizon":
             practice.click()
 
-    page.evaluate("""() => {
-      window.missionTestColor = "#db2719";
-      navigator.mediaDevices.getUserMedia = async () => {
-        const canvas = document.createElement("canvas");
-        canvas.width = 480;
-        canvas.height = 360;
-        const drawing = canvas.getContext("2d");
-        const stream = canvas.captureStream(20);
-        const [track] = stream.getVideoTracks();
-        function paint() {
-          if (track.readyState !== "live") return;
-          drawing.fillStyle = window.missionTestColor;
-          drawing.fillRect(0, 0, canvas.width, canvas.height);
-          requestAnimationFrame(paint);
-        }
-        paint();
-        return stream;
-      };
-    }""")
+    page.evaluate("window.missionTestColor = '#db2719'")
+    page.evaluate("() => {%s}" % canvas_camera(480, 360, """
+        drawing.fillStyle = window.missionTestColor;
+        drawing.fillRect(0, 0, 480, 360);
+    """))
     set_camera_option(page, "自動検出", False)
     page.get_by_role("button", name="カメラを開始").click()
     expect(shutter).to_be_enabled()

@@ -172,7 +172,7 @@ def check_exposure(page):
     set_camera_option(page, "明るさ調整", False)
     expect(tool).to_be_hidden()
     assert page.evaluate("getComputedStyle(video).filter") == "none"
-    assert page.evaluate("exposureFactor()") == 1
+    assert page.evaluate("cameraTools.exposureFactor()") == 1
 
 
 def check_exposure_drawing(url, browser_name):
@@ -192,11 +192,11 @@ def check_exposure_drawing(url, browser_name):
                     drawing.fillStyle = `rgb(${x}, ${255 - x}, 128)`;
                     drawing.fillRect(x, 0, 1, 1);
                 }
-                applyExposure(drawing, canvas);
+                cameraTools.applyExposure(drawing, canvas);
                 const pixels = drawing.getImageData(0, 0, 256, 1).data;
                 for (let x = 0; x < 256; x += 1) {
                     [x, 255 - x, 128].forEach((tone, channel) => {
-                        const expected = Math.min(255, tone * exposureFactor());
+                        const expected = Math.min(255, tone * cameraTools.exposureFactor());
                         largest = Math.max(largest, Math.abs(pixels[x * 4 + channel] - expected));
                     });
                 }

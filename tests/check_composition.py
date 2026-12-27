@@ -5,8 +5,8 @@ from PIL import Image
 from playwright.sync_api import expect
 
 from browser_support import (
-    FIXTURES, PHONE, check_jpeg, choose_composition, download, load_photo, open_browser, open_camera, open_tool,
-    parse_arguments, save_shot, select_format, set_camera_option,
+    FIXTURES, PHONE, canvas_camera, check_jpeg, choose_composition, download, load_photo, open_browser, open_camera,
+    open_tool, parse_arguments, save_shot, select_format, set_camera_option,
 )
 
 
@@ -373,43 +373,27 @@ def check_plush_guides(page):
 def check_landscape_capture(browser, url, mobile=True):
     width, height = (844, 390) if mobile else (1200, 820)
     page = browser.new_page(viewport={"width": width, "height": height}, is_mobile=mobile, has_touch=mobile)
-    page.add_init_script("""
-        navigator.mediaDevices.getUserMedia = async ({video}) => {
-            window.requestedVideoWidth = video.width.ideal;
-            const canvas = document.createElement("canvas");
-            canvas.width = 2560;
-            canvas.height = 1440;
-            const ctx = canvas.getContext("2d");
-            const draw = () => {
-                ctx.fillStyle = "#6688a0";
-                ctx.fillRect(0, 0, 2560, 1440);
-                ctx.fillStyle = "#54552f";
-                ctx.beginPath();
-                ctx.moveTo(0, 890);
-                if (window.scene === "slope") ctx.lineTo(2560, 400);
-                else if (window.scene === "ridge") {
-                    ctx.lineTo(640, 500);
-                    ctx.lineTo(1280, 800);
-                    ctx.lineTo(1920, 470);
-                    ctx.lineTo(2560, 800);
-                } else ctx.lineTo(2560, 890);
-                ctx.lineTo(2560, 1440);
-                ctx.lineTo(0, 1440);
-                ctx.fill();
-                if (!window.scene) {
-                    ctx.fillStyle = "#af4e2a";
-                    ctx.fillRect(2250, 920, 310, 520);
-                }
-            };
-            draw();
-            const stream = canvas.captureStream(15);
-            const timer = setInterval(() => {
-                if (stream.getVideoTracks()[0].readyState === "ended") clearInterval(timer);
-                else draw();
-            }, 70);
-            return stream;
-        };
-    """)
+    page.add_init_script(canvas_camera(2560, 1440, """
+        drawing.fillStyle = "#6688a0";
+        drawing.fillRect(0, 0, 2560, 1440);
+        drawing.fillStyle = "#54552f";
+        drawing.beginPath();
+        drawing.moveTo(0, 890);
+        if (window.scene === "slope") drawing.lineTo(2560, 400);
+        else if (window.scene === "ridge") {
+            drawing.lineTo(640, 500);
+            drawing.lineTo(1280, 800);
+            drawing.lineTo(1920, 470);
+            drawing.lineTo(2560, 800);
+        } else drawing.lineTo(2560, 890);
+        drawing.lineTo(2560, 1440);
+        drawing.lineTo(0, 1440);
+        drawing.fill();
+        if (!window.scene) {
+            drawing.fillStyle = "#af4e2a";
+            drawing.fillRect(2250, 920, 310, 520);
+        }
+    """, interval=70))
     assert page.goto(url).ok
     open_camera(page)
     select_format(page, "original")
@@ -443,7 +427,7 @@ def check_landscape_capture(browser, url, mobile=True):
     expect(page.locator("#camera-capture-size")).to_have_text("2560 × 1440 px")
     if mobile:
         expect(page.locator("#camera-view")).to_have_attribute("aria-modal", "true")
-    assert page.evaluate("window.requestedVideoWidth") == 3840
+    assert page.evaluate("window.requestedVideo.width.ideal") == 3840
     page.get_by_role("button", name="撮影する").click()
     expect(page.locator("#output-size")).to_have_text("JPEG · 2560 × 1440 px")
     jpeg = save_shot(page)
@@ -464,37 +448,24 @@ def main():
     args = parse_arguments(__doc__)
     with open_browser() as browser:
         page = browser.new_page(**PHONE)
+        page.add_init_script(canvas_camera(800, 600, """
+            drawing.fillStyle = window.darkFrame ? "#101010" : "#b2c1b5";
+            drawing.fillRect(0, 0, 800, 600);
+            if (window.clippedFrame) {
+                drawing.fillStyle = "#ad3925";
+                drawing.fillRect(90, 120, 220, 360);
+            }
+            if (window.plushScene) {
+                drawing.fillStyle = "#ad3925";
+                drawing.fillRect(295, 340, 90, 145);
+                drawing.fillStyle = "#305094";
+                drawing.fillRect(430, 100, 100, 150);
+            }
+        """))
         page.add_init_script("""
             window.darkFrame = false;
             window.testSubjects = [];
             window.detectorStarts = 0;
-            navigator.mediaDevices.getUserMedia = async () => {
-                const canvas = document.createElement("canvas");
-                canvas.width = 800;
-                canvas.height = 600;
-                const ctx = canvas.getContext("2d");
-                const draw = () => {
-                    ctx.fillStyle = window.darkFrame ? "#101010" : "#b2c1b5";
-                    ctx.fillRect(0, 0, canvas.width, canvas.height);
-                    if (window.clippedFrame) {
-                        ctx.fillStyle = "#ad3925";
-                        ctx.fillRect(90, 120, 220, 360);
-                    }
-                    if (window.plushScene) {
-                        ctx.fillStyle = "#ad3925";
-                        ctx.fillRect(295, 340, 90, 145);
-                        ctx.fillStyle = "#305094";
-                        ctx.fillRect(430, 100, 100, 150);
-                    }
-                };
-                draw();
-                const stream = canvas.captureStream(30);
-                const timer = setInterval(() => {
-                    if (stream.getVideoTracks()[0].readyState === "ended") clearInterval(timer);
-                    else draw();
-                }, 35);
-                return stream;
-            };
             // The app still runs the real guidance logic. Only detector results are simulated.
             window.Worker = class extends EventTarget {
                 postMessage({type}) {

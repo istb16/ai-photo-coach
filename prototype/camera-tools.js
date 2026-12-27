@@ -1,0 +1,173 @@
+"use strict";
+
+// The optional zoom, self timer and brightness controls beside the shutter.
+const cameraTools = (() => {
+  const video = document.querySelector("#camera-video");
+  const shutter = document.querySelector("#shutter");
+  const countdown = document.querySelector("#camera-countdown");
+  const activeTools = document.querySelector("#camera-active-tools");
+  const zoomTool = document.querySelector("#zoom-tool");
+  const timerTool = document.querySelector("#timer-tool");
+  const exposureTool = document.querySelector("#exposure-tool");
+  const exposure = document.querySelector("#exposure");
+  const exposureValue = document.querySelector("#exposure-value");
+  const resetExposure = document.querySelector("#reset-exposure");
+  const { options } = cameraSettings;
+  let track = null;
+  let zoom = 1;
+  let zoomChanged = false;
+  let countdownTimer = null;
+
+  // Tools hide with the other controls, so name the ones that still affect the next photo.
+  function syncActiveTools() {
+    const seconds = timerSeconds();
+    const active = [
+      !zoomTool.hidden && zoom !== 1 && `${zoom}×`,
+      options.night && t("ナイトモード"),
+      exposureChanged() && t("明るさ {level}", { level: exposureLabel() }),
+      seconds > 0 && t("{seconds}秒", { seconds }),
+    ].filter(Boolean);
+    activeTools.textContent = active.join(" · ");
+    activeTools.hidden = !active.length;
+  }
+
+  function supportedZoomLevels() {
+    const { min, max } = track?.getCapabilities?.().zoom ?? {};
+    return [0.5, 1, 2].filter((level) => level >= min && level <= max);
+  }
+
+  async function applyZoom(level) {
+    const requested = track;
+    zoom = level;
+    zoomChanged = true;
+    syncActiveTools();
+    try {
+      // New constraints replace the old ones, so keep the requested camera and resolution.
+      await requested.applyConstraints({ ...requested.getConstraints(), advanced: [{ zoom: level }] });
+    } catch {
+      if (track !== requested || zoom !== level) return;
+      zoom = requested.getSettings().zoom ?? 1;
+      for (const option of zoomTool.querySelectorAll("input")) option.checked = Number(option.value) === zoom;
+      syncActiveTools();
+    }
+  }
+
+  function syncZoom() {
+    const levels = supportedZoomLevels();
+    const available = levels.length > 1;
+    if (track) cameraSettings.showZoom(available);
+    zoomTool.hidden = !available || !options.zoom;
+    if (!available) return;
+    if (!options.zoom) {
+      if (zoomChanged && zoom !== 1) applyZoom(1);
+      zoom = 1;
+      return;
+    }
+    if (!levels.includes(zoom)) zoom = 1;
+    zoomTool.querySelector(".options").replaceChildren(...levels.map((level) =>
+      radioOption("zoom-level", String(level), `${level}×`, level === zoom)));
+    if (track.getSettings().zoom !== zoom) applyZoom(zoom);
+  }
+
+  function timerSeconds() {
+    return timerTool.hidden ? 0 : Number(timerTool.querySelector(":checked").value);
+  }
+
+  function setShutterLabel(label, counting) {
+    shutter.querySelector("span").textContent = label;
+    shutter.toggleAttribute("data-counting", counting);
+  }
+
+  function cancelCountdown() {
+    clearTimeout(countdownTimer);
+    countdownTimer = null;
+    countdown.hidden = true;
+    setShutterLabel(t("撮影する"), false);
+  }
+
+  function countDown(seconds, onEnd) {
+    if (seconds === 0) {
+      cancelCountdown();
+      onEnd();
+      return;
+    }
+    countdown.textContent = String(seconds);
+    countdown.hidden = false;
+    countdownTimer = setTimeout(() => countDown(seconds - 1, onEnd), 1000);
+  }
+
+  function startCountdown(seconds, onEnd) {
+    setShutterLabel(t("タイマーを止める"), true);
+    countDown(seconds, onEnd);
+  }
+
+  function exposureChanged() {
+    return exposure.valueAsNumber !== 0;
+  }
+
+  function exposureLabel() {
+    const level = exposure.valueAsNumber;
+    return level ? `${level > 0 ? "+" : "−"}${Math.abs(level).toFixed(1)}` : "0";
+  }
+
+  // Safari cannot change the camera's exposure. Scale display values instead: one step is about one stop.
+  function exposureFactor() {
+    return 2 ** (exposure.valueAsNumber / 2.2);
+  }
+
+  function syncExposure() {
+    const changed = exposureChanged();
+    exposureValue.value = exposureLabel();
+    exposure.setAttribute("aria-valuetext", exposureLabel());
+    resetExposure.disabled = !changed;
+    video.style.filter = changed ? `brightness(${exposureFactor()})` : "";
+    syncActiveTools();
+  }
+
+  // Match the preview's CSS brightness() without the canvas filter, which Safari lacks.
+  function applyExposure(drawing, { width, height }) {
+    const factor = exposureFactor();
+    if (factor === 1) return;
+    // Color dodge divides by the inverse of the fill, and a black veil multiplies by what it leaves.
+    const level = Math.round(255 * (1 - 1 / factor));
+    drawing.save();
+    drawing.globalCompositeOperation = factor > 1 ? "color-dodge" : "source-over";
+    drawing.fillStyle = factor > 1 ? `rgb(${level}, ${level}, ${level})` : `rgba(0, 0, 0, ${1 - factor})`;
+    drawing.fillRect(0, 0, width, height);
+    drawing.restore();
+  }
+
+  // Match the tools to the settings and the running camera. Without a stream, every tool hides.
+  function sync(stream) {
+    track = stream?.getVideoTracks()[0] ?? null;
+    if (!track) zoomChanged = false;
+    syncZoom();
+    if (!options.timer) timerTool.querySelector('[value="0"]').checked = true;
+    timerTool.hidden = !options.timer || !track;
+    if (!options.exposure) exposure.value = "0";
+    exposureTool.hidden = !options.exposure || !track;
+    syncExposure();
+  }
+
+  zoomTool.addEventListener("change", ({ target }) => applyZoom(Number(target.value)));
+  timerTool.addEventListener("change", () => {
+    cancelCountdown();
+    syncActiveTools();
+  });
+  exposure.addEventListener("input", () => {
+    syncExposure();
+    // A long drag has no click until it ends, so keep the slider in place meanwhile.
+    showCameraControls();
+  });
+  resetExposure.addEventListener("click", () => {
+    exposure.value = "0";
+    exposure.focus({ preventScroll: true });
+    syncExposure();
+  });
+
+  return {
+    sync, zoomLevel: () => zoom,
+    timerSeconds, startCountdown, cancelCountdown, isCounting: () => countdownTimer !== null,
+    exposureChanged, exposureFactor, applyExposure,
+  };
+})();

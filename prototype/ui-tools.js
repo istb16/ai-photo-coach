@@ -18,6 +18,19 @@ function button(label, action, disabled = false, className = "secondary") {
   return element;
 }
 
+function radioOption(name, value, text, checked) {
+  const label = document.createElement("label");
+  const option = document.createElement("input");
+  option.type = "radio";
+  option.name = name;
+  option.value = value;
+  option.checked = checked;
+  const caption = document.createElement("span");
+  caption.textContent = text;
+  label.append(option, caption);
+  return label;
+}
+
 // Position of a pointer event as fractions of the element's displayed size.
 function pointWithin(element, { clientX, clientY }) {
   const bounds = element.getBoundingClientRect();
