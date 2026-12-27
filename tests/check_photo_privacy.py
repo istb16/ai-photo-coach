@@ -18,14 +18,15 @@ PAGE_ASSETS = {
     "/saved-choices.js", "/camera-settings.js",
     "/splash.css", "/splash.webp", "/vendor/shippori-mincho/shippori-mincho-splash.woff2",
     "/vendor/noto-sans-jp/noto-sans-jp-ui.css", "/vendor/noto-sans-jp/noto-sans-jp-ui.woff2",
-    "/photo-coach.js", "/photo-adjustments.js", "/comparison-card.js", "/carousel-design.js", "/shot-review.js",
+    "/photo-coach.js", "/photo-adjustments.js", "/comparison-card.js", "/carousel-design.js",
+    "/photo-measure.js", "/photo-check.js", "/photo-advice.js", "/shot-review.js",
     "/carousel.js", "/editor.js", "/composition.js", "/person-advice.js", "/subject-detector.js", "/night-photo.js",
     "/camera-messages.js", "/camera-suggestions.js", "/camera-advisor.js", "/camera-motion.js",
     "/camera-tools.js", "/camera-level.js", "/camera.js",
     "/photo-practice.js", "/receipt-design.js", "/memory-receipt.js",
 }
 DETECTOR_ASSETS = {
-    "/detector-worker.js", "/face-model.js", "/outline-model.js", "/models/nanodet-416-int8.onnx",
+    "/detector-worker.js", "/face-model.js", "/outline-model.js", "/models/nanodet-plus-416.onnx",
     "/models/u2netp-160.onnx",
     "/vendor/onnxruntime/ort.wasm.min.mjs",
     "/vendor/onnxruntime/ort-wasm-simd-threaded.mjs",
@@ -76,7 +77,7 @@ def check_privacy(browser, url):
     disclosure.press("Enter")
     expect(explanation).to_be_visible()
     expect(explanation).to_contain_text("サーバーに送りません")
-    expect(explanation).to_contain_text("約17 MB")
+    expect(explanation).to_contain_text("約18 MB")
     disclosure.press("Enter")
     expect(explanation).to_be_hidden()
     assert len(requests) == initial_requests, requests[initial_requests:]

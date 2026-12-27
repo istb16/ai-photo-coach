@@ -197,12 +197,19 @@ function steadySubject(previous, subject) {
 // Detected kinds that count as an object to photograph.
 const objectKinds = ["phone", "goods", "drink", "plant"];
 
+// Which outline to look for: the chosen subject, or whatever stands out when no known kind is found.
+function outlineRequest(genre, point) {
+  if (point) return { point };
+  if (genre === "object") return { besides: objectKinds };
+  return genre === "auto" ? { clear: true } : null;
+}
+
 // Pick one detected candidate for the chosen genre, or none when two are equally likely.
 function mainSubject(subjects, genre, intent) {
   let relevant = subjects.filter(({ kind }) => genre === "auto" || ({
     person: kind === "person",
     food: ["food", "dish", "drink"].includes(kind),
-    object: objectKinds.includes(kind),
+    object: [...objectKinds, "main"].includes(kind),
   })[genre]);
   // With food chosen, a drink is the subject only when there is no food or dish.
   const meal = genre === "food" ? relevant.filter(({ kind }) => kind !== "drink") : [];

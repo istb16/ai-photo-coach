@@ -130,6 +130,13 @@ const photoAdjustments = (() => {
     changePhotoAdjustments();
   }
 
+  // Put a suggested value in the controls, where the person sees the result and can change it.
+  function suggest(change) {
+    if (!source || !image) return;
+    edits.set(source, { ...get(source), ...change });
+    changePhotoAdjustments();
+  }
+
   pickLine.addEventListener("click", () => {
     if (image && drawing) setPicker(picker.hidden);
   });
@@ -168,5 +175,5 @@ const photoAdjustments = (() => {
     change();
   });
 
-  return { get, draw, refresh, refreshObservation };
+  return { get, suggest, draw, refresh, refreshObservation };
 })();

@@ -178,6 +178,7 @@ function stopCamera(message = messages.idle) {
   subjectFrame.hidden = true;
   placeholder.hidden = false;
   setAdvice(message);
+  photoCheck.resume();
 }
 
 function hideCameraControls() {
@@ -344,13 +345,6 @@ function showCue({ cue, fixed }, resting, { preset, subject }) {
   else setGuidance(shownGuide || messages[cue]);
 }
 
-// Which outline to look for: the chosen subject, or whatever stands out when no known kind is found.
-function outlineRequest() {
-  if (objectPoint) return { point: objectPoint };
-  if (genre === "object") return { besides: objectKinds };
-  return genre === "auto" ? { clear: true } : null;
-}
-
 function currentSubject(now, intent, pixels) {
   const detected = objectPoint ? null : subjectDetector.select(now, genre, intent);
   if (detected) return detected;
@@ -405,7 +399,7 @@ function checkFrame() {
     if (genre === "landscape") {
       showLandscapeBoundary(canDetect ? horizontalBoundary(pixels, sampleWidth, sampleHeight) : null);
     } else if (canDetect) {
-      subjectDetector.queue(now, crop, { findsFaces, outline: outlineRequest() });
+      subjectDetector.queue(now, crop, { findsFaces, outline: outlineRequest(genre, objectPoint) });
       subject = currentSubject(now, intent, pixels);
       if (findsFaces && (!subject || subject.kind === "person")) faces = mainFaces(subjectDetector.currentFaces(now));
     }
@@ -480,6 +474,7 @@ async function startCamera() {
   }
 
   const session = ++cameraSession;
+  photoCheck.pause();
   advisor.restart();
   cameraStart.disabled = true;
   modes.disabled = true;
@@ -574,10 +569,22 @@ function shotNote() {
   return suggestions[shownCue]?.after ?? shotNotes[shownCue] ?? t("残したいものが枠に入っているか確認しましょう。");
 }
 
+// What the camera was set to, for looking at the saved photo once more.
+function shotContext() {
+  const usesDetection = cameraOptions.detection && cameraMission?.genre !== "auto" && !["plush", "landscape"].includes(genre);
+  return {
+    genre, intent: selectedIntent(), tilt: cameraLevel.tilt(), exposureChanged: cameraTools.exposureChanged(),
+    findsSubjects: usesDetection, point: objectPoint, guided: true,
+  };
+}
+
 async function takePhoto() {
   if (shutter.disabled || capturing) return;
   const session = cameraSession;
-  const take = mode === "carousel" ? null : { mission: cameraMission, note: shotNote(), preview: null };
+  const take = mode === "carousel" ? null : {
+    mission: cameraMission, note: shotNote(), cue: shownCue, preview: null,
+    context: shotContext(), previous: retakeCancel.hidden ? null : singleSource,
+  };
   // Merging takes a moment, so keep the brightness the person saw when pressing the shutter.
   const exposure = cameraTools.exposureFactor();
   setCapturing(true);
@@ -622,6 +629,7 @@ async function takePhoto() {
     return;
   }
 
+  if (take?.context.findsSubjects) take.context.handover = subjectDetector.release();
   showView("editor");
   const loading = selectPhoto(blob, take ? "" : t("撮影した写真です。枠を確認してから保存できます。"), {
     cameraJPEG: mode === "original",

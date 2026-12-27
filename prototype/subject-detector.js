@@ -1,11 +1,25 @@
 "use strict";
 
+const detectorInput = 416;
+
+// Draw one [x, y, width, height] area as the square picture the detector reads, and return where it is in it.
+function drawDetectorInput(context, picture, crop) {
+  const scale = detectorInput / Math.max(crop[2], crop[3]);
+  const width = Math.round(crop[2] * scale);
+  const height = Math.round(crop[3] * scale);
+  const x = Math.floor((detectorInput - width) / 2);
+  const y = Math.floor((detectorInput - height) / 2);
+  context.fillStyle = "#000";
+  context.fillRect(0, 0, detectorInput, detectorInput);
+  context.drawImage(picture, ...crop, x, y, width, height);
+  return { x, y, width, height };
+}
+
 // Send camera frames to the detection worker, one at a time, and keep its latest candidates.
 function createSubjectDetector({ video, onStatus, onUpdate }) {
-  const inputSize = 416;
   const frame = document.createElement("canvas");
-  frame.width = inputSize;
-  frame.height = inputSize;
+  frame.width = detectorInput;
+  frame.height = detectorInput;
   const context = frame.getContext("2d", { willReadFrequently: true });
   let worker = null;
   let ready = false;
@@ -37,6 +51,20 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
     receivedAt = -Infinity;
     requestedView = null;
     forget();
+  }
+
+  // Hand over the prepared worker, so a saved photo can be read without loading the model again.
+  function release() {
+    if (!ready || outlineOnly) {
+      close();
+      return null;
+    }
+    const prepared = worker;
+    // The worker skips new pictures until it has answered the last one.
+    const idle = busy ? new Promise((resolve) => { prepared.addEventListener("message", resolve, { once: true }); }) : Promise.resolve();
+    worker = null;
+    close();
+    return { worker: prepared, idle };
   }
 
   function closeWith(message) {
@@ -99,23 +127,14 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
 
   function queue(now, crop, { findsFaces, outline: wanted }) {
     if (!ready || busy || now - sentAt < 800) return;
-    const scale = inputSize / Math.max(crop[2], crop[3]);
-    const width = Math.round(crop[2] * scale);
-    const height = Math.round(crop[3] * scale);
-    const x = Math.floor((inputSize - width) / 2);
-    const y = Math.floor((inputSize - height) / 2);
-
-    context.fillStyle = "#000";
-    context.fillRect(0, 0, inputSize, inputSize);
-    context.drawImage(video, ...crop, x, y, width, height);
-    const { data } = context.getImageData(0, 0, inputSize, inputSize);
+    const content = drawDetectorInput(context, video, crop);
+    const { data } = context.getImageData(0, 0, detectorInput, detectorInput);
     busy = true;
     sentAt = now;
     requestedView = currentView;
     timeout = setTimeout(() => {
       closeWith(t("検出に時間がかかっています。枠を見ながら撮影できます。"));
     }, 5000);
-    const content = { x, y, width, height };
     worker.postMessage({ type: "frame", buffer: data.buffer, content, findsFaces, outline: wanted }, [data.buffer]);
   }
 
@@ -136,5 +155,59 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
     return isCurrent(now) ? faces : [];
   }
 
-  return { start, close, track, queue, select, currentFaces, currentOutline, hasSubjects: () => ready && subjects.length > 0 };
+  return { start, close, release, track, queue, select, currentFaces, currentOutline, hasSubjects: () => ready && subjects.length > 0 };
+}
+
+// Look for subjects in a saved photo, one area at a time. Every call can fail, for example once it is closed.
+// `handover` is the worker that the camera just used, if there is one.
+function createPhotoDetector(handover) {
+  const frame = document.createElement("canvas");
+  frame.width = frame.height = detectorInput;
+  const context = frame.getContext("2d", { willReadFrequently: true });
+  const worker = handover?.worker ?? new Worker("detector-worker.js", { type: "module" });
+  let settle = null;
+
+  function receive(expected) {
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => settle(), 45000);
+      settle = (data) => {
+        clearTimeout(timeout);
+        settle = null;
+        if (data?.type === expected) resolve(data);
+        else reject(new Error("Detection unavailable"));
+      };
+    });
+  }
+
+  function listen() {
+    worker.addEventListener("message", ({ data }) => settle?.(data));
+    worker.addEventListener("error", () => settle?.());
+  }
+
+  function start() {
+    if (handover) {
+      handover.idle.then(() => {
+        listen();
+        settle?.({ type: "ready" });
+      });
+    } else {
+      listen();
+      worker.postMessage({ type: "init" });
+    }
+    return receive("ready");
+  }
+
+  return {
+    start,
+    find(picture, crop, findsFaces, outline = null) {
+      const content = drawDetectorInput(context, picture, crop);
+      const { data } = context.getImageData(0, 0, detectorInput, detectorInput);
+      worker.postMessage({ type: "frame", buffer: data.buffer, content, findsFaces, outline, waitsForModels: true }, [data.buffer]);
+      return receive("result");
+    },
+    close() {
+      worker.terminate();
+      settle?.();
+    },
+  };
 }
