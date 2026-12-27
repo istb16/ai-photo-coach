@@ -1,11 +1,13 @@
 "use strict";
 
-// The optional zoom, self timer and brightness controls beside the shutter.
+// The optional light, zoom, self timer and brightness controls beside the shutter.
 const cameraTools = (() => {
   const video = document.querySelector("#camera-video");
   const shutter = document.querySelector("#shutter");
   const countdown = document.querySelector("#camera-countdown");
   const activeTools = document.querySelector("#camera-active-tools");
+  const lightTool = document.querySelector("#light-tool");
+  const light = document.querySelector("#light");
   const zoomTool = document.querySelector("#zoom-tool");
   const timerTool = document.querySelector("#timer-tool");
   const exposureTool = document.querySelector("#exposure-tool");
@@ -22,6 +24,7 @@ const cameraTools = (() => {
   function syncActiveTools() {
     const seconds = timerSeconds();
     const active = [
+      light.checked && t("ライト"),
       !zoomTool.hidden && zoom !== 1 && `${zoom}×`,
       options.night && t("ナイトモード"),
       exposureChanged() && t("明るさ {level}", { level: exposureLabel() }),
@@ -36,14 +39,47 @@ const cameraTools = (() => {
     return [0.5, 1, 2].filter((level) => level >= min && level <= max);
   }
 
+  // New constraints replace the old ones, so keep the requested camera and resolution, the zoom and the light.
+  function applyToCamera(requested) {
+    const tools = {};
+    if (supportedZoomLevels().length > 1) tools.zoom = zoom;
+    if (supportsLight()) tools.torch = light.checked;
+    return requested.applyConstraints({ ...requested.getConstraints(), advanced: [tools] });
+  }
+
+  function supportsLight() {
+    return Boolean(track?.getCapabilities?.().torch);
+  }
+
+  async function applyLight() {
+    const requested = track;
+    const on = light.checked;
+    syncActiveTools();
+    try {
+      await applyToCamera(requested);
+    } catch {
+      if (track !== requested || light.checked !== on) return;
+      light.checked = !on;
+      syncActiveTools();
+    }
+  }
+
+  function syncLight() {
+    const available = supportsLight();
+    if (track) cameraSettings.showTool("light", available);
+    lightTool.hidden = !available || !options.light;
+    if (!lightTool.hidden || !light.checked) return;
+    light.checked = false;
+    if (track) applyLight();
+  }
+
   async function applyZoom(level) {
     const requested = track;
     zoom = level;
     zoomChanged = true;
     syncActiveTools();
     try {
-      // New constraints replace the old ones, so keep the requested camera and resolution.
-      await requested.applyConstraints({ ...requested.getConstraints(), advanced: [{ zoom: level }] });
+      await applyToCamera(requested);
     } catch {
       if (track !== requested || zoom !== level) return;
       zoom = requested.getSettings().zoom ?? 1;
@@ -55,7 +91,7 @@ const cameraTools = (() => {
   function syncZoom() {
     const levels = supportedZoomLevels();
     const available = levels.length > 1;
-    if (track) cameraSettings.showZoom(available);
+    if (track) cameraSettings.showTool("zoom", available);
     zoomTool.hidden = !available || !options.zoom;
     if (!available) return;
     if (!options.zoom) {
@@ -140,6 +176,7 @@ const cameraTools = (() => {
   function sync(stream) {
     track = stream?.getVideoTracks()[0] ?? null;
     if (!track) zoomChanged = false;
+    syncLight();
     syncZoom();
     if (!options.timer) timerTool.querySelector('[value="0"]').checked = true;
     timerTool.hidden = !options.timer || !track;
@@ -148,6 +185,7 @@ const cameraTools = (() => {
     syncExposure();
   }
 
+  light.addEventListener("change", applyLight);
   zoomTool.addEventListener("change", ({ target }) => applyZoom(Number(target.value)));
   timerTool.addEventListener("change", () => {
     cancelCountdown();

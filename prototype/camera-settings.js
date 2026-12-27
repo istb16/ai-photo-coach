@@ -39,6 +39,6 @@ const cameraSettings = (() => {
     },
     onChange: (action) => form.addEventListener("change", action),
     onClose: (action) => sheet.addEventListener("close", action),
-    showZoom: (available) => { form.querySelector('[name="zoom"]').closest("label").hidden = !available; },
+    showTool: (name, available) => { form.querySelector(`[name="${name}"]`).closest("label").hidden = !available; },
   };
 })();
