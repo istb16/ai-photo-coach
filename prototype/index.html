@@ -393,6 +393,7 @@
         <fieldset>
           <legend>追加する道具</legend>
           <label><span>水準器<small id="level-note">水平になると線の色が変わります</small></span><input type="checkbox" role="switch" name="level"></label>
+          <label><span>ライト<small>暗い場所を照らします。近くの物は反射することがあります</small></span><input type="checkbox" role="switch" name="light"></label>
           <label><span>ズーム<small>対応するカメラで倍率を選べます</small></span><input type="checkbox" role="switch" name="zoom"></label>
           <label><span>明るさ調整<small>見えている明るさのまま撮れます</small></span><input type="checkbox" role="switch" name="exposure"></label>
           <label><span>ナイトモード<small>8枚を重ねて、暗い場所のざらつきを減らします</small></span><input type="checkbox" role="switch" name="night"></label>
@@ -461,6 +462,12 @@
                 <output id="exposure-value" for="exposure">0</output>
                 <button type="button" id="reset-exposure" class="secondary" aria-label="明るさを元に戻す" disabled>戻す</button>
               </div>
+              <fieldset id="light-tool" hidden>
+                <legend>ライト</legend>
+                <div class="options">
+                  <label><input type="checkbox" role="switch" id="light" autocomplete="off"><span>ライト</span></label>
+                </div>
+              </fieldset>
               <fieldset id="zoom-tool" hidden>
                 <legend>ズーム</legend>
                 <div class="options"></div>

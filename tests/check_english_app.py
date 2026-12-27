@@ -136,6 +136,7 @@ def check_screens(browser, url, options):
     check("camera setup")
     click("Settings")
     page.get_by_role("switch", name=re.compile("^Level")).check()
+    page.get_by_role("switch", name=re.compile("^Light")).check()
     page.get_by_role("switch", name="Self-timer").check()
     page.get_by_role("switch", name="Brightness control").check()
     page.get_by_role("switch", name="Night mode").check()

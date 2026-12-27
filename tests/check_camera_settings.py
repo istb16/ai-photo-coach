@@ -11,6 +11,7 @@ from browser_support import (
 CAMERA = """
     window.zoomRange = {min: 0.5, max: 10, step: 0.1};
     window.zoomRequests = [];
+    window.hasLight = true;
     // The tests send their own tilt. Headless Chromium reports that it has no sensor.
     window.addEventListener("deviceorientation", (event) => {
         if (event.isTrusted) event.stopImmediatePropagation();
@@ -31,13 +32,16 @@ CAMERA = """
         const stream = canvas.captureStream(20);
         const [track] = stream.getVideoTracks();
         let zoom = 1;
+        let torch = false;
         track.getConstraints = () => video;
-        track.getCapabilities = () => window.zoomRange ? {zoom: window.zoomRange} : {};
-        track.getSettings = () => ({zoom});
+        track.getCapabilities = () => ({
+            ...(window.zoomRange && {zoom: window.zoomRange}), ...(window.hasLight && {torch: true}),
+        });
+        track.getSettings = () => ({zoom, torch});
         track.applyConstraints = async (constraints) => {
             window.zoomRequests.push(constraints);
             if (window.rejectZoom) throw new DOMException("Unavailable", "OverconstrainedError");
-            zoom = constraints.advanced[0].zoom;
+            ({zoom, torch} = {torch, ...constraints.advanced[0]});
         };
         const paint = () => {
             if (track.readyState !== "live") return;
@@ -117,7 +121,7 @@ def check_zoom(page):
     assert page.evaluate("window.zoomRequests.length") == 0
     zoom.get_by_text("2×", exact=True).tap()
     request = page.evaluate("window.zoomRequests.at(-1)")
-    assert request["advanced"] == [{"zoom": 2}], request
+    assert request["advanced"] == [{"zoom": 2, "torch": False}], request
     assert request["width"]["ideal"] == 1920 and request["facingMode"] == {"ideal": "environment"}, request
     expect(active).to_be_hidden()
     page.evaluate("hideCameraControls()")
@@ -141,6 +145,70 @@ def check_zoom(page):
     assert page.evaluate("cameraStream.getVideoTracks()[0].getSettings().zoom") == 1
     expect(zoom).to_be_hidden()
     set_camera_option(page, "ズーム", True)
+
+
+def check_light(page):
+    """The light starts off, survives a zoom and never stays on by itself."""
+    tool = page.locator("#light-tool")
+    switch = page.get_by_role("switch", name="ライト", exact=True)
+    active = page.locator("#camera-active-tools")
+    zoom = page.locator("#zoom-tool")
+
+    def expect_light(on, level):
+        page.wait_for_function("""([torch, zoom]) => {
+            const settings = cameraStream.getVideoTracks()[0].getSettings();
+            return settings.torch === torch && settings.zoom === zoom;
+        }""", arg=[on, level], timeout=5000)
+
+    expect(tool).to_be_hidden()
+    set_camera_option(page, "ライト", True)
+    show_controls(page)
+    expect(switch).not_to_be_checked()
+    expect_light(False, 1)
+    tool.locator("label").tap()
+    expect_light(True, 1)
+    request = page.evaluate("window.zoomRequests.at(-1)")
+    assert request["width"]["ideal"] == 1920 and request["facingMode"] == {"ideal": "environment"}, request
+    zoom.get_by_text("2×", exact=True).tap()
+    expect_light(True, 2)
+    page.evaluate("hideCameraControls()")
+    expect(active).to_have_text("ライト · 2×")
+
+    # A refused request returns the switch to the light's real state.
+    show_controls(page)
+    zoom.get_by_text("1×", exact=True).tap()
+    expect_light(True, 1)
+    page.evaluate("window.rejectZoom = true")
+    tool.locator("label").tap()
+    expect(switch).to_be_checked()
+    page.evaluate("window.rejectZoom = false")
+    tool.locator("label").tap()
+    expect_light(False, 1)
+
+    # Every new camera stream and removing the tool turn the light off.
+    tool.locator("label").tap()
+    expect_light(True, 1)
+    page.get_by_role("button", name="撮影する").click()
+    page.get_by_role("button", name="撮り直す").click()
+    expect(page.locator("#shutter")).to_be_enabled()
+    show_controls(page)
+    expect(switch).not_to_be_checked()
+    expect_light(False, 1)
+    tool.locator("label").tap()
+    expect_light(True, 1)
+    set_camera_option(page, "ライト", False)
+    expect(tool).to_be_hidden()
+    expect_light(False, 1)
+
+    # A camera without a light does not offer one.
+    page.get_by_role("button", name="カメラを停止").click()
+    page.evaluate("window.hasLight = false")
+    start(page)
+    show_controls(page)
+    page.get_by_role("button", name="詳細設定").click()
+    expect(page.get_by_role("dialog", name="詳細設定").get_by_role("switch", name="ライト")).to_be_hidden()
+    page.get_by_role("button", name="完了").click()
+    page.evaluate("window.hasLight = true")
 
 
 def check_exposure(page):
@@ -387,6 +455,7 @@ def main():
         errors = record_errors(page)
         check_guidance_options(page)
         check_zoom(page)
+        check_light(page)
         check_exposure(page)
         check_level(context, page)
         check_timer(page)
@@ -394,7 +463,7 @@ def main():
         check_saved_choices(context, page, args.url)
     for browser_name in ("chromium", "webkit"):
         check_exposure_drawing(args.url, browser_name)
-    print("Passed: guidance options, zoom, brightness, level, self timer and choices kept for the next visit.")
+    print("Passed: guidance options, zoom, light, brightness, level, self timer and choices kept for the next visit.")
 
 
 if __name__ == "__main__":

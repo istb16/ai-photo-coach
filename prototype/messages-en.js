@@ -108,6 +108,8 @@ if (appLanguage === "en") {
     "水平になると線の色が変わります": "The line changes color when the camera is level",
     "傾きの利用が許可されていません。ブラウザを開き直すと、もう一度選べます。": "Motion access is not allowed. Reopen your browser to choose again.",
     "この端末では傾きを読み取れません。": "This device cannot read its tilt.",
+    "ライト": "Light",
+    "暗い場所を照らします。近くの物は反射することがあります": "Lights up dark places. Close objects may reflect it",
     "ズーム": "Zoom",
     "対応するカメラで倍率を選べます": "Choose a zoom level on supported cameras",
     "明るさ調整": "Brightness control",
