@@ -40,7 +40,13 @@ function showView(view, { mission = null, retaking = false } = {}) {
   }
   modes.hidden = view === "practice" || view === "receipt";
   if (view === "camera") {
-    if (!cameraStream) syncCameraFormat();
+    if (cameraStream) {
+      // The light mission runs without detection, so match it to the mission that is active now.
+      updateDetection();
+      resetGuidance();
+    } else {
+      syncCameraFormat();
+    }
   } else {
     stopCamera();
   }

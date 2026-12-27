@@ -82,6 +82,7 @@ if (appLanguage === "en") {
     "撮り直し（最初と次の写真）": "Retake (first and next photo)",
     "画像編集（明るさ・水平）": "Edit (brightness and level)",
     "撮り直しは「最初の一枚にする」を押してから、次の写真を選ぶか撮影してください。": "For a retake, tap \"Set as first photo\", then choose or take the next one.",
+    "試したこと": "What I tried",
     "試したこと（任意）": "What you tried (optional)",
     "カードを保存": "Save card",
     "カードを共有": "Share card",
