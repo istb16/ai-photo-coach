@@ -44,6 +44,10 @@ const subjectDetector = createSubjectDetector({
 });
 const nightPhoto = createNightPhoto(video);
 const nightLongestSide = 1920;
+const subjectLabels = {
+  person: t("人物"), food: t("料理"), dish: t("食器"), phone: t("スマホ"), animal: t("動物"), drink: t("飲み物"),
+  plush: t("ぬい"), plant: t("植物"), vehicle: t("乗り物"), goods: t("小物"),
+};
 
 let frameRatio = 3 / 4;
 const sampleWidth = 48;
@@ -62,6 +66,7 @@ let controlsTimer;
 let capturing = false;
 let lastCue = "";
 let shownCue = "";
+let shownGuide = "";
 let lastSubject = null;
 let consecutive = 0;
 let currentCrop;
@@ -103,6 +108,7 @@ function selectedIntent() {
 function resetGuidance() {
   lastCue = "";
   shownCue = "";
+  shownGuide = "";
   lastSubject = null;
   consecutive = 0;
   lastBoundary = null;
@@ -362,7 +368,8 @@ function checkFrame() {
       showSubject(subject);
       shownCue = cue;
       const message = cue === "uncertain" && !cameraOptions.grid ? "ready" : cue;
-      setGuidance(cue === "guide" ? preset.guide : messages[message], adviceIcons[cue]);
+      shownGuide = cue === "guide" ? preset?.guide ?? subjectGuides[subject.kind] : "";
+      setGuidance(shownGuide || messages[message], adviceIcons[cue]);
     }
   } catch {
     resetGuidance();
@@ -377,7 +384,7 @@ function showSubject(subject) {
   subjectFrame.style.top = `${subject.top * 100}%`;
   subjectFrame.style.width = `${subject.width * 100}%`;
   subjectFrame.style.height = `${subject.height * 100}%`;
-  subjectFrame.dataset.label = { person: t("人物"), food: t("料理"), dish: t("食器"), phone: t("スマホ") }[subject.kind] ?? "";
+  subjectFrame.dataset.label = subjectLabels[subject.kind] ?? "";
 }
 
 function applyCameraOptions() {
@@ -504,8 +511,7 @@ async function captureThumbnail(capture) {
 
 function shotNote() {
   if (cameraMission) return cameraMission.review;
-  const preset = compositionPresets[genre]?.[selectedIntent()];
-  if (shownCue === "guide" && preset) return t("構図の目安：{guide}。", { guide: preset.guide });
+  if (shownGuide) return t("構図の目安：{guide}。", { guide: shownGuide });
   return shotNotes[shownCue] ?? t("残したいものが枠に入っているか確認しましょう。");
 }
 

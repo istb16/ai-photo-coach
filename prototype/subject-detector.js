@@ -38,7 +38,7 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
     clearTimeout(timeout);
     if (data.type === "ready") {
       ready = true;
-      onStatus(t("人物・料理・スマホの候補を端末内で検出します。"), true);
+      onStatus(t("人物・料理・動物などの候補を端末内で検出します。"), true);
       onUpdate();
     } else if (data.type === "result") {
       if (requestedCrop === currentCrop) {

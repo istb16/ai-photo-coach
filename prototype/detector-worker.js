@@ -2,11 +2,24 @@ import * as ort from "./vendor/onnxruntime/ort.wasm.min.mjs";
 
 const modelSize = 416;
 const strides = [8, 16, 32, 64];
+// COCO classes the camera guides understand, with the confidence each one needs.
+// docs/verification/live-composition.md records the measurements and the classes left out.
 const targetClasses = new Map([
-  [0, "person"], [45, "dish"],
-  ...Array.from({ length: 10 }, (_, index) => [46 + index, "food"]),
-  [67, "phone"],
-]);
+  [[0], "person", 0.36],
+  [[46, 47, 48, 49, 50, 51, 52, 53, 54, 55], "food", 0.36],
+  [[45], "dish", 0.42],
+  [[67], "phone", 0.48],
+  [[14, 15, 16, 17, 18, 19, 20, 21, 22, 23], "animal", 0.48],
+  [[1, 2, 3, 4, 5, 6, 7, 8], "vehicle", 0.42],
+  [[39], "drink", 0.42], // bottle
+  [[40], "drink", 0.36], // wine glass
+  [[41], "drink", 0.48], // cup
+  [[58], "plant", 0.36], // potted plant
+  [[77], "plush", 0.42], // teddy bear
+  [[28, 74], "goods", 0.42], // suitcase and other bags, clock and watch
+  [[25, 63], "goods", 0.48], // umbrella, laptop
+  [[75], "goods", 0.6], // vase, which glasses and bags also resemble
+].flatMap(([ids, kind, minimum]) => ids.map((id) => [id, { kind, minimum }])));
 const sampleCount = modelSize * modelSize;
 const channels = new Float32Array(sampleCount * 3);
 
@@ -72,9 +85,8 @@ function decode(outputs, content) {
           id = label;
         }
       }
-      const kind = targetClasses.get(id);
-      const minimumConfidence = kind === "phone" ? 0.48 : kind === "dish" ? 0.42 : 0.36;
-      if (!kind || confidence < minimumConfidence) continue;
+      const target = targetClasses.get(id);
+      if (!target || confidence < target.minimum) continue;
 
       const x = (point % grid) * stride + (stride - 1) / 2;
       const y = Math.floor(point / grid) * stride + (stride - 1) / 2;
@@ -86,7 +98,7 @@ function decode(outputs, content) {
       const width = right - left;
       const height = bottom - top;
       if (width < 0.045 || height < 0.045 || width * height < 0.006) continue;
-      hits.push({ left, top, width, height, confidence, kind });
+      hits.push({ left, top, width, height, confidence, kind: target.kind });
     }
   }
 

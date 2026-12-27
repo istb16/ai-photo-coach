@@ -16,6 +16,12 @@ def verify_photo_detection(page):
         "smartphone.jpg": "phone",
         "phone-and-laptop.jpg": "phone",
         "partial-phone.jpg": None,
+        "dog.jpg": "animal",
+        "drink-glass.jpg": "drink",
+        "potted-rose.jpg": "plant",
+        "train.jpg": "vehicle",
+        "clock.jpg": "goods",
+        "teddy-bear.jpg": "plush",
     }
     for name, target in expected.items():
         with Image.open(fixtures / name) as source:
