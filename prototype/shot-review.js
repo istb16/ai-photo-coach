@@ -7,6 +7,10 @@ const shotReview = (() => {
   const picture = document.querySelector("#shot-picture");
   const drawing = picture.getContext("2d");
   const note = document.querySelector("#shot-note");
+  const fix = document.querySelector("#shot-fix");
+  const progress = document.querySelector("#shot-progress");
+  const more = document.querySelector("#shot-more");
+  const moreAdvice = document.querySelector("#shot-advice");
   const message = document.querySelector("#shot-status");
   const choice = document.querySelector("#shot-choice");
   const list = document.querySelector("#shot-list");
@@ -16,12 +20,14 @@ const shotReview = (() => {
   const thumbnails = [];
   let shown = null;
   let listed = null;
+  let suggested = null;
 
   // Photos taken in a row share one list, so a retake never replaces an earlier photo.
   function add(source) {
     const shots = singleSource?.take?.shots ?? [];
     source.take.shots = shots;
     shots.push(source);
+    photoCheck.check(source, source.take.context);
   }
 
   function shotOption(source, index) {
@@ -58,10 +64,43 @@ const shotReview = (() => {
     // While switching between takes, the previous photo stays until the next one is drawn.
     if (!dialog.open) picture.hidden = true;
     if (!take) return;
-    note.textContent = take.note;
+    more.open = false;
+    refreshAdvice();
     choice.hidden = take.shots.length < 2;
     listShots(take.shots);
     list.querySelectorAll("input")[take.shots.indexOf(source)].checked = true;
+  }
+
+  // The tip from the moment of capture stays until the closer look is ready, or when that finds nothing.
+  function refreshAdvice() {
+    if (!shown) return;
+    const { take } = shown;
+    const result = photoAdvice.review(shown);
+    const findings = result?.findings ?? [];
+    // A mission keeps its own question first, and the findings follow it.
+    const first = take.mission ? null : findings[0];
+    const settled = !take.mission && take.cue in suggestions && result?.judged[take.cue] === 0;
+    note.textContent = first?.text ?? (settled ? t("気になる点は見つかりませんでした。残したいものが枠に入っているか確認しましょう。") : take.note);
+    suggested = first?.fix ?? null;
+    fix.hidden = !suggested;
+    if (suggested) fix.textContent = suggested.label;
+    const others = findings.filter((finding) => finding !== first);
+    more.hidden = !others.length;
+    more.querySelector("summary").textContent = t("ほかの提案（{count}）", { count: others.length });
+    photoAdvice.listFindings(moreAdvice, others, openFix);
+    const text = photoCheck.state(shown) === "waiting" ? t("写真を詳しく調べています。") : photoAdvice.compare(result, take.previous);
+    if (progress.textContent !== text) progress.textContent = text;
+  }
+
+  function openEditor() {
+    dialog.close();
+    document.querySelector("#editor-title").focus({ preventScroll: true });
+    editorWorkspace.scrollIntoView();
+  }
+
+  function openFix(value) {
+    openEditor();
+    photoAdvice.apply(value);
   }
 
   function draw(output) {
@@ -69,6 +108,8 @@ const shotReview = (() => {
     Object.assign(picture, limitedSize(output.width, output.height, 1600));
     drawing.drawImage(output, 0, 0, picture.width, picture.height);
     picture.hidden = false;
+    // A change of format, crop or adjustment can settle a suggestion.
+    refreshAdvice();
   }
 
   function syncOutput(ready, shareable) {
@@ -92,11 +133,8 @@ const shotReview = (() => {
   saveShot.addEventListener("click", () => saveOutput());
   shareShot.addEventListener("click", () => shareOutput());
   back.addEventListener("click", open);
-  document.querySelector("#shot-adjust").addEventListener("click", () => {
-    dialog.close();
-    document.querySelector("#editor-title").focus({ preventScroll: true });
-    editorWorkspace.scrollIntoView();
-  });
+  fix.addEventListener("click", () => openFix(suggested));
+  document.querySelector("#shot-adjust").addEventListener("click", openEditor);
   document.querySelector("#shot-retake").addEventListener("click", () => {
     const { mission } = shown.take;
     dialog.close();
@@ -105,5 +143,5 @@ const shotReview = (() => {
     startCamera();
   });
 
-  return { add, show, draw, syncOutput, showMessage, open };
+  return { add, show, draw, refreshAdvice, syncOutput, showMessage, open };
 })();
