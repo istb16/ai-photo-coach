@@ -20,7 +20,8 @@ PAGE_ASSETS = {
     "/vendor/noto-sans-jp/noto-sans-jp-ui.css", "/vendor/noto-sans-jp/noto-sans-jp-ui.woff2",
     "/photo-coach.js", "/photo-adjustments.js", "/comparison-card.js", "/carousel-design.js", "/shot-review.js",
     "/carousel.js", "/editor.js", "/composition.js", "/subject-detector.js", "/night-photo.js",
-    "/camera-messages.js", "/camera-tools.js", "/camera-level.js", "/camera.js",
+    "/camera-messages.js", "/camera-suggestions.js", "/camera-advisor.js", "/camera-motion.js",
+    "/camera-tools.js", "/camera-level.js", "/camera.js",
     "/photo-practice.js", "/receipt-design.js", "/memory-receipt.js",
 }
 DETECTOR_ASSETS = {

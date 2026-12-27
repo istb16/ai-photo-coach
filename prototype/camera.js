@@ -60,10 +60,11 @@ let lightTimer;
 const controlsVisibleFor = 4000;
 let controlsTimer;
 let capturing = false;
-let lastCue = "";
+const advisor = createAdvisor();
+const shakeMeter = createShakeMeter();
 let shownCue = "";
 let lastSubject = null;
-let consecutive = 0;
+let subjectChecks = 0;
 let currentCrop;
 let genre = "auto";
 const intents = {};
@@ -101,10 +102,11 @@ function selectedIntent() {
 }
 
 function resetGuidance() {
-  lastCue = "";
+  advisor.clear();
+  shakeMeter.clear();
   shownCue = "";
   lastSubject = null;
-  consecutive = 0;
+  subjectChecks = 0;
   lastBoundary = null;
   boundaryFrames = 0;
   showSubject(null);
@@ -300,6 +302,23 @@ function showLandscapeBoundary(candidate) {
   if (!landscapeLine.hidden) landscapeLine.style.top = `${candidate * 100}%`;
 }
 
+// What to say while there is nothing to suggest.
+function restingCue(scene) {
+  if (cameraMission?.genre === "auto") return "ready";
+  if (scene.preset) return objectPoint && genre === "object" ? "marked" : "guide";
+  if (!cameraOptions.detection) return "ready";
+  if (!scene.subject) return cameraOptions.grid ? "uncertain" : "ready";
+  return needsFraming(scene) ? "ready" : "framed";
+}
+
+function showCue({ cue, fixed }, resting, preset) {
+  shownCue = fixed ? resting : cue;
+  const suggestion = suggestions[cue];
+  if (fixed) setGuidance(suggestion.fixed);
+  else if (suggestion) setGuidance(suggestion.live, suggestion.icon);
+  else setGuidance(cue === "guide" ? preset.guide : messages[cue]);
+}
+
 function checkFrame() {
   if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth || !video.videoHeight) {
     shutter.disabled = true;
@@ -327,10 +346,10 @@ function checkFrame() {
     }
     lightContext.drawImage(video, ...crop, 0, 0, sampleWidth, sampleHeight);
     const pixels = lightContext.getImageData(0, 0, sampleWidth, sampleHeight).data;
-    const lighting = lightingState(pixels, sampleWidth, sampleHeight);
+    const light = measureLight(pixels, sampleWidth, sampleHeight);
     const now = performance.now();
     const lightMission = cameraMission?.genre === "auto";
-    const canDetect = !lightMission && genre !== "plush" && cameraOptions.detection && lighting !== "dark" && !objectPoint;
+    const canDetect = !lightMission && genre !== "plush" && cameraOptions.detection && light.mean >= 54 && !objectPoint;
     const intent = selectedIntent();
     const preset = compositionPresets[genre]?.[intent];
     let subject = null;
@@ -343,27 +362,24 @@ function checkFrame() {
         subject = findSubject(pixels, sampleWidth, sampleHeight);
       }
     }
-    const framing = objectPoint && genre === "object" ? "marked" : genreFramingCue(subject, genre, intent, preset);
-    const needsMovement = !["uncertain", "framed", "guide", "marked"].includes(framing);
-    const observed = lightMission || (lighting !== "ready" && !needsMovement) ? lighting
-      : !preset && !cameraOptions.detection ? "ready" : framing;
-    // Overall brightness is now the person's choice, so the camera's own level no longer describes the photo.
-    const cue = cameraTools.exposureChanged() && ["dark", "bright"].includes(observed) ? "ready" : observed;
     const nearby = subject?.kind === lastSubject?.kind && nearbySubject(subject, lastSubject);
-    if (cue !== lastCue || !nearby) {
-      lastCue = cue;
-      consecutive = 0;
-    }
-    if (!nearby) showSubject(null);
-    const subjectDisappeared = !subject && lastSubject;
+    subjectChecks = nearby ? subjectChecks + 1 : 1;
+    subject = steadySubject(lastSubject, subject);
     lastSubject = subject;
-    consecutive += 1;
-    if (consecutive >= 2 || subjectDisappeared) {
-      showSubject(subject);
-      shownCue = cue;
-      const message = cue === "uncertain" && !cameraOptions.grid ? "ready" : cue;
-      setGuidance(cue === "guide" ? preset.guide : messages[message], adviceIcons[cue]);
-    }
+    showSubject(subjectChecks >= 2 ? subject : null);
+
+    shakeMeter.add(pixels, sampleWidth, sampleHeight, now);
+    const scene = {
+      genre, intent, preset, subject, light,
+      comparison: subject && measureSubject(pixels, sampleWidth, sampleHeight, subject),
+      tilt: cameraLevel.tilt(),
+      shake: shakeMeter.level(),
+      exposureChanged: cameraTools.exposureChanged(),
+      lightOnly: lightMission,
+    };
+    const resting = restingCue(scene);
+    const advised = advisor.next(scene, resting, now);
+    if (advised) showCue(advised, resting, preset);
   } catch {
     resetGuidance();
     setGuidance(messages.ready);
@@ -415,6 +431,7 @@ async function startCamera() {
   }
 
   const session = ++cameraSession;
+  advisor.restart();
   cameraStart.disabled = true;
   modes.disabled = true;
   cameraStart.textContent = t("カメラに接続中");
@@ -506,7 +523,7 @@ function shotNote() {
   if (cameraMission) return cameraMission.review;
   const preset = compositionPresets[genre]?.[selectedIntent()];
   if (shownCue === "guide" && preset) return t("構図の目安：{guide}。", { guide: preset.guide });
-  return shotNotes[shownCue] ?? t("残したいものが枠に入っているか確認しましょう。");
+  return suggestions[shownCue]?.after ?? shotNotes[shownCue] ?? t("残したいものが枠に入っているか確認しましょう。");
 }
 
 async function takePhoto() {
@@ -627,6 +644,7 @@ subjectMode.addEventListener("change", ({ target, isTrusted }) => {
   if (cameraStop.hidden) return;
   if (target.name !== "composition") updateDetection();
   resetGuidance();
+  advisor.restart();
   setGuidance(compositionPresets[genre]?.[selectedIntent()]?.guide ?? messages.checking);
   checkFrame();
 });

@@ -451,6 +451,15 @@ def main():
         page.add_init_script(canvas_camera(800, 600, """
             drawing.fillStyle = window.darkFrame ? "#101010" : "#b2c1b5";
             drawing.fillRect(0, 0, 800, 600);
+            if (window.paintSubjects && !window.darkFrame) {
+                // Something must stand out from the background where the simulated detector reports it.
+                const [x, y, width, height] = frameCrop();
+                drawing.fillStyle = "#e8b48c";
+                for (const subject of window.testSubjects) {
+                    drawing.fillRect(x + subject.left * width, y + subject.top * height,
+                        subject.width * width, subject.height * height);
+                }
+            }
             if (window.clippedFrame) {
                 drawing.fillStyle = "#ad3925";
                 drawing.fillRect(90, 120, 220, 360);
@@ -478,12 +487,16 @@ def main():
             };
         """)
         assert page.goto(args.url).ok
+        page.evaluate("window.paintSubjects = true")
         check_live_advice(page)
+        page.evaluate("window.paintSubjects = false")
         check_controls_hide(page)
         check_deliberate_crop(page)
         check_crop_advice(page)
         check_story_capture(page)
+        page.evaluate("window.paintSubjects = true")
         check_genre_advice(page)
+        page.evaluate("window.paintSubjects = false")
         check_plush_guides(page)
         check_landscape_capture(browser, args.url)
         check_landscape_capture(browser, args.url, mobile=False)

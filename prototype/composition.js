@@ -56,25 +56,6 @@ function horizontalBoundary(pixels, width, height) {
   return best / height;
 }
 
-function genreFramingCue(subject, genre, intent, preset) {
-  if (!preset) return framingCue(subject);
-  if (!subject) return "guide";
-  const right = subject.left + subject.width;
-  const bottom = subject.top + subject.height;
-  const nearEdge = Math.min(subject.left, subject.top, 1 - right, 1 - bottom) < 0.045;
-  if (genre === "person") {
-    // A person bounding box supplies edge evidence, without locating eyes, head or feet.
-    if (intent === "full" && (subject.top < 0.06 || bottom > 0.94)) return "fullEdge";
-    if (intent === "full" && nearEdge) return "edge";
-    return "guide";
-  }
-  if (nearEdge && intent !== "detail") return "edge";
-  const shift = subject.left + subject.width / 2 - preset.x;
-  if (Math.abs(shift) >= 0.12) return shift > 0 ? "right" : "left";
-  if (intent === "detail" && subject.width < 0.27 && subject.height < 0.30) return "closer";
-  return "guide";
-}
-
 function colorGap(pixels, first, second) {
   return Math.max(
     Math.abs(pixels[first] - pixels[second]),
@@ -185,33 +166,20 @@ function findSubject(pixels, width, height) {
   };
 }
 
-function framingCue(subject) {
-  if (!subject) return "uncertain";
-
-  const x = subject.left + subject.width / 2 - 0.5;
-  const y = subject.top + subject.height / 2 - 0.5;
-  // Moving the camera toward the subject shifts the subject toward the center of the preview.
-  if (Math.abs(x) >= 0.125 && Math.abs(x) >= Math.abs(y)) {
-    return x > 0 ? "right" : "left";
-  }
-  if (Math.abs(y) >= 0.15) return y > 0 ? "down" : "up";
-  if (Math.abs(x) >= 0.125) return x > 0 ? "right" : "left";
-
-  const nearEdge = subject.left < 0.035 || subject.top < 0.035
-    || subject.left + subject.width > 0.965 || subject.top + subject.height > 0.965;
-  if (nearEdge) return "edge";
-
-  // Image occupancy suggests a tighter view, without estimating a physical distance.
-  if (subject.width < 0.27 && subject.height < 0.30) return "closer";
-  return "framed";
-}
-
 function nearbySubject(first, second) {
   if (!first || !second) return first === second;
   return Math.abs(first.left - second.left) < 0.12
     && Math.abs(first.top - second.top) < 0.12
     && Math.abs(first.width - second.width) < 0.15
     && Math.abs(first.height - second.height) < 0.15;
+}
+
+// Average nearby positions over a few checks, so a jittering frame does not flip the advice.
+function steadySubject(previous, subject) {
+  if (!previous || !subject || previous.kind !== subject.kind || !nearbySubject(previous, subject)) return subject;
+  const steady = { ...subject };
+  for (const side of ["left", "top", "width", "height"]) steady[side] = (previous[side] + subject[side]) / 2;
+  return steady;
 }
 
 // Pick one detected candidate for the chosen genre, or none when two are equally likely.
@@ -241,31 +209,101 @@ function mainSubject(subjects, genre, intent) {
   return first && (!second || first.rank - second.rank >= 0.09) ? first.candidate : null;
 }
 
-function lightingState(pixels, width, height) {
+function lumaValues(pixels) {
+  const luma = new Float32Array(pixels.length / 4);
+  for (let i = 0; i < luma.length; i += 1) {
+    luma[i] = luminance(pixels[4 * i], pixels[4 * i + 1], pixels[4 * i + 2]);
+  }
+  return luma;
+}
+
+function meanAndSpread(values) {
+  const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+  const variance = values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length;
+  return { mean, spread: Math.sqrt(variance) };
+}
+
+// Provisional display-space values for the video preview, not exposure measurements.
+function measureLight(pixels, width, height) {
+  const luma = lumaValues(pixels);
+  const clipped = new Uint8Array(luma.length);
   let total = 0;
   let centerTotal = 0;
   let centerCount = 0;
   let brightCount = 0;
-
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
-      const index = (y * width + x) * 4;
-      const luma = luminance(pixels[index], pixels[index + 1], pixels[index + 2]);
-      total += luma;
-      if (luma >= 236) brightCount += 1;
+      const point = y * width + x;
+      total += luma[point];
+      if (luma[point] >= 236) brightCount += 1;
+      clipped[point] = Number(Math.min(pixels[4 * point], pixels[4 * point + 1], pixels[4 * point + 2]) >= 251);
       if (x >= width / 4 && x < width * 3 / 4 && y >= height / 4 && y < height * 3 / 4) {
-        centerTotal += luma;
+        centerTotal += luma[point];
         centerCount += 1;
       }
     }
   }
+  const [region] = foregroundRegions(clipped, width, height);
+  return {
+    mean: total / luma.length,
+    center: centerTotal / centerCount,
+    surroundings: (total - centerTotal) / (luma.length - centerCount),
+    brightShare: brightCount / luma.length,
+    // The largest area without any detail left.
+    clipped: region ? {
+      share: region.area / luma.length,
+      left: region.left / width,
+      top: region.top / height,
+      width: (region.right - region.left) / width,
+      height: (region.bottom - region.top) / height,
+    } : null,
+  };
+}
 
-  // Provisional display-space cues for the video preview, not exposure measurements.
-  const count = width * height;
-  const center = centerTotal / centerCount;
-  const surroundings = (total - centerTotal) / (count - centerCount);
-  if (total / count < 54) return "dark";
-  if (center < 102 && surroundings - center > 62) return "backlit";
-  if (brightCount / count > 0.38) return "bright";
-  return "ready";
+// Compare the subject's frame with the area right around it.
+function measureSubject(pixels, width, height, subject) {
+  const luma = lumaValues(pixels);
+  const left = subject.left * width;
+  const top = subject.top * height;
+  const right = left + subject.width * width;
+  const bottom = top + subject.height * height;
+  const within = (x, y, sideways, upright) => x >= left - sideways && x < right + sideways
+    && y >= top - upright && y < bottom + upright;
+  const marginX = (right - left) * 0.4;
+  const marginY = (bottom - top) * 0.4;
+  const inside = [];
+  const core = [];
+  const around = [];
+  let edges = 0;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const point = y * width + x;
+      if (within(x, y, 0, 0)) {
+        inside.push(luma[point]);
+        // The corners of the frame usually show the background.
+        if (within(x, y, -(right - left) / 5, -(bottom - top) / 5)) core.push(point);
+      } else if (!within(x, y, 1.5, 1.5) && within(x, y, marginX + 1.5, marginY + 1.5)) {
+        around.push(point);
+        const across = x + 1 < width ? Math.abs(luma[point] - luma[point + 1]) : 0;
+        const down = y + 1 < height ? Math.abs(luma[point] - luma[point + width]) : 0;
+        if (Math.max(across, down) > 26) edges += 1;
+      }
+    }
+  }
+  // Too little is visible of the subject or its surroundings to compare them.
+  if (core.length < 20 || around.length < 120) return null;
+
+  const channelMean = (points, channel) => points.reduce((sum, point) => sum + pixels[4 * point + channel], 0) / points.length;
+  const coreLight = meanAndSpread(core.map((point) => luma[point]));
+  const aroundLight = meanAndSpread(around.map((point) => luma[point]));
+  inside.sort((first, second) => first - second);
+  return {
+    // The lighter parts: dark clothes or hair alone do not make a subject dark.
+    highlights: inside[Math.floor(inside.length * 0.85)],
+    around: aroundLight.mean,
+    colorGap: Math.max(...[0, 1, 2].map((channel) =>
+      Math.abs(channelMean(core, channel) - channelMean(around, channel)))),
+    spreadGap: Math.abs(coreLight.spread - aroundLight.spread),
+    detail: edges / around.length,
+  };
 }
