@@ -82,7 +82,18 @@ def open_camera(page):
     back = page.get_by_role("button", name="トップに戻る")
     if back.is_visible():
         back.click()
-    page.get_by_role("button", name="カメラで撮る", exact=True).click()
+    if page.locator("#start-camera").is_visible():
+        # The button on the start page also starts the camera. Links to #camera stop at the settings.
+        page.evaluate("showView('camera')")
+    else:
+        page.get_by_role("button", name="カメラで撮る", exact=True).click()
+
+
+def open_exposure(page):
+    """Show the live controls with the brightness slider open."""
+    page.evaluate("showCameraControls()")
+    if not page.locator("#exposure-tool").is_visible():
+        page.locator("#exposure-open").click()
 
 
 def set_camera_option(page, label, enabled):

@@ -56,4 +56,7 @@ function showView(view, { mission = null, retaking = false } = {}) {
 }
 
 for (const [name, { button }] of Object.entries(views)) button.addEventListener("click", () => showView(name));
-document.querySelector("#start-camera").addEventListener("click", () => showView("camera"));
+document.querySelector("#start-camera").addEventListener("click", () => {
+  showView("camera");
+  startCamera();
+});
