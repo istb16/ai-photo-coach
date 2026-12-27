@@ -26,7 +26,7 @@ PAGE_ASSETS = {
     "/photo-practice.js", "/receipt-design.js", "/memory-receipt.js",
 }
 DETECTOR_ASSETS = {
-    "/detector-worker.js", "/face-model.js", "/models/nanodet-416-int8.onnx",
+    "/detector-worker.js", "/face-model.js", "/models/nanodet-plus-416.onnx",
     "/vendor/onnxruntime/ort.wasm.min.mjs",
     "/vendor/onnxruntime/ort-wasm-simd-threaded.mjs",
     "/vendor/onnxruntime/ort-wasm-simd-threaded.wasm",
@@ -75,7 +75,7 @@ def check_privacy(browser, url):
     disclosure.press("Enter")
     expect(explanation).to_be_visible()
     expect(explanation).to_contain_text("サーバーに送りません")
-    expect(explanation).to_contain_text("約14 MB")
+    expect(explanation).to_contain_text("約16 MB")
     disclosure.press("Enter")
     expect(explanation).to_be_hidden()
     assert len(requests) == initial_requests, requests[initial_requests:]
