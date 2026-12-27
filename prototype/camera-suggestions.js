@@ -146,7 +146,7 @@ const suggestions = {
     aim: "light", effect: 0.55, icon: "sun",
     when: ({ light, exposureChanged }, showing) => exposureChanged ? null
       : certainty(light.brightShare, showing ? 0.33 : 0.38, 0.6),
-    live: bilingual("明るめです。光源を枠から外しましょう", "A bit bright. Keep the light out of frame"),
+    live: bilingual("明るめです。光源を枠から外しましょう", "Too bright. Keep lights out of frame"),
     after: bilingual("明るい部分が広めです。撮り直すなら、光源を枠から外してみましょう。",
       "Large parts of the photo are bright. To retake, keep the light source out of the frame."),
     fixed: bilingual("まぶしさが減りました", "It's less bright now"),
@@ -165,7 +165,7 @@ const suggestions = {
         && middle.y > subject.top && middle.y < subject.top + subject.height) return null;
       return certainty(clipped.share, showing ? 0.05 : 0.08, 0.25);
     },
-    live: bilingual("空や窓が白飛び。少し枠から外しましょう", "Sky or window is blown out. Turn a little"),
+    live: bilingual("空や窓が白飛び。少し枠から外しましょう", "Sky or window too bright. Turn a bit"),
     after: bilingual("空や窓が白く飛んでいます。撮り直すなら、その部分を減らす向きを試しましょう。",
       "The sky or a window has lost its detail. To retake, try an angle that shows less of it."),
     fixed: bilingual("白飛びが減りました", "Less is blown out now"),
