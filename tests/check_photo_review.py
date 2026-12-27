@@ -127,6 +127,11 @@ def check_conditions(page):
         for photo in unknown:
             assert page.evaluate(judge, [name, photo]) is None, (name, photo)
 
+    # In a photo chosen later, a group is cut by mistake only when exactly one end is.
+    deliberate = page.evaluate("""() => [[0, 0.7], [0.03, 0.7], [0, 1]].map(([left, width]) =>
+        isDeliberate("groupEdge", {subject: {left, width, top: 0.2, height: 0.8, people: 3}, light: {}}, {guided: false}))""")
+    assert deliberate == [False, True, True], deliberate
+
 
 def check_measurements(page):
     measure = """async (data) => {
