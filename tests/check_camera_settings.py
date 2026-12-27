@@ -11,6 +11,10 @@ from browser_support import (
 CAMERA = """
     window.zoomRange = {min: 0.5, max: 10, step: 0.1};
     window.zoomRequests = [];
+    // The tests send their own tilt. Headless Chromium reports that it has no sensor.
+    window.addEventListener("deviceorientation", (event) => {
+        if (event.isTrusted) event.stopImmediatePropagation();
+    });
     // Safari asks before sharing the tilt. Chromium has no such request.
     window.permission = "granted";
     window.permissionRequests = 0;
@@ -219,7 +223,8 @@ def check_level(context, page):
     device = context.new_cdp_session(page)
 
     def hold(beta, gamma):
-        device.send("DeviceOrientation.setDeviceOrientationOverride", {"alpha": 0, "beta": beta, "gamma": gamma})
+        page.evaluate("""(angles) => window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", angles))""",
+                      {"beta": beta, "gamma": gamma})
 
     def expect_line(edge, tilt):
         """The line's rotation from the nearest edge, clockwise on the screen."""
@@ -230,16 +235,16 @@ def check_level(context, page):
         }""", arg=[edge, tilt], timeout=5000)
 
     hold(80, 0)
-    page.wait_for_timeout(200)
     expect(level).to_be_hidden()
     assert page.evaluate("window.permissionRequests") == 0
     set_camera_option(page, "水準器", True)
     assert page.evaluate("window.permissionRequests") == 1
+    hold(80, 0)
     expect_line(0, 0)
     expect(level).to_have_attribute("data-straight", "")
 
     # Upright and turned 10 degrees clockwise or counterclockwise: the horizon turns the other way.
-    hold(80, 89.9)
+    hold(80, 90)
     expect_line(0, -10)
     expect(level).not_to_have_attribute("data-straight", "")
     hold(80, -90)
@@ -270,12 +275,10 @@ def check_level(context, page):
     page.get_by_role("button", name="カメラを停止").click()
     expect(level).to_be_hidden()
     hold(70, 0)
-    page.wait_for_timeout(200)
     expect(level).to_be_hidden()
 
     # Refusing the tilt still opens the camera, and the settings say why there is no line.
     page.evaluate("window.permission = 'denied'")
-    device.send("DeviceOrientation.clearDeviceOrientationOverride")
     start(page)
     assert page.evaluate("window.permissionRequests") >= 2
     expect(page.locator("#level-note")).to_contain_text("許可されていません")
