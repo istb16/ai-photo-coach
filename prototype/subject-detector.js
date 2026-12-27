@@ -15,6 +15,7 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
   let requestedCrop = null;
   let currentCrop = null;
   let subjects = [];
+  let faces = [];
   let timeout;
 
   function close() {
@@ -27,6 +28,7 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
     receivedAt = -Infinity;
     requestedCrop = null;
     subjects = [];
+    faces = [];
   }
 
   function closeWith(message) {
@@ -43,6 +45,7 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
     } else if (data.type === "result") {
       if (requestedCrop === currentCrop) {
         subjects = data.subjects;
+        faces = facesOfPeople(data.faces, subjects);
         receivedAt = sentAt;
       }
       busy = false;
@@ -80,10 +83,11 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
   function track(cropKey) {
     currentCrop = cropKey;
     subjects = [];
+    faces = [];
     receivedAt = -Infinity;
   }
 
-  function queue(now, crop) {
+  function queue(now, crop, findsFaces) {
     if (!ready || busy || now - sentAt < 800) return;
     const scale = inputSize / Math.max(crop[2], crop[3]);
     const width = Math.round(crop[2] * scale);
@@ -101,12 +105,21 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
     timeout = setTimeout(() => {
       closeWith(t("検出に時間がかかっています。枠を見ながら撮影できます。"));
     }, 5000);
-    worker.postMessage({ type: "frame", buffer: data.buffer, content: { x, y, width, height } }, [data.buffer]);
+    const content = { x, y, width, height };
+    worker.postMessage({ type: "frame", buffer: data.buffer, content, findsFaces }, [data.buffer]);
+  }
+
+  function isCurrent(now) {
+    return now - receivedAt <= 2100;
   }
 
   function select(now, genre, intent) {
-    return now - receivedAt > 2100 ? null : mainSubject(subjects, genre, intent);
+    return isCurrent(now) ? mainSubject(subjects, genre, intent) : null;
   }
 
-  return { start, close, track, queue, select, hasSubjects: () => ready && subjects.length > 0 };
+  function currentFaces(now) {
+    return isCurrent(now) ? faces : [];
+  }
+
+  return { start, close, track, queue, select, currentFaces, hasSubjects: () => ready && subjects.length > 0 };
 }

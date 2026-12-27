@@ -43,8 +43,10 @@ def check_hosting(origin):
     wasm = head(origin, "/vendor/onnxruntime/ort-wasm-simd-threaded.wasm")
     assert wasm.get_content_type() == "application/wasm"
     head(origin, "/models/nanodet-416-int8.onnx")
+    head(origin, "/models/yunet-2026may.onnx")
 
     head(origin, "/models/LICENSE.txt")
+    head(origin, "/models/LICENSE-yunet.txt")
     head(origin, "/vendor/onnxruntime/ThirdPartyNotices.txt")
     head(origin, "/vendor/noto-sans-jp/LICENSE.txt")
     head(origin, "/vendor/shippori-mincho/LICENSE.txt")

@@ -339,19 +339,27 @@ function checkFrame() {
     const canDetect = !lightMission && genre !== "plush" && cameraOptions.detection && lighting !== "dark" && !objectPoint;
     const intent = selectedIntent();
     const preset = compositionPresets[genre]?.[intent];
+    const findsFaces = genre === "person" || genre === "auto";
     let subject = null;
+    let faces = [];
     if (genre === "landscape") {
       showLandscapeBoundary(canDetect ? horizontalBoundary(pixels, sampleWidth, sampleHeight) : null);
     } else if (canDetect) {
-      subjectDetector.queue(now, crop);
+      subjectDetector.queue(now, crop, findsFaces);
       subject = subjectDetector.select(now, genre, intent);
+      if (findsFaces && (!subject || subject.kind === "person")) faces = subjectDetector.currentFaces(now);
       if (!subject && genre === "auto" && !subjectDetector.hasSubjects()) {
         subject = findSubject(pixels, sampleWidth, sampleHeight);
       }
     }
-    const framing = objectPoint && genre === "object" ? "marked" : genreFramingCue(subject, genre, intent, preset);
-    const needsMovement = !["uncertain", "framed", "guide", "marked"].includes(framing);
-    const observed = lightMission || (lighting !== "ready" && !needsMovement) ? lighting
+    const outline = objectPoint && genre === "object" ? "marked" : genreFramingCue(subject, genre, intent, preset);
+    const framing = personCue(faces, {
+      framing: outline, subject, intent, previous: shownCue, checkLight: !cameraTools.exposureChanged(),
+    });
+    const needsMovement = !["uncertain", "framed", "guide", "marked", "eyesSet"].includes(framing);
+    // A face shows whether the light falls on the person, so the middle of the picture no longer has to.
+    const lightingMatters = lighting !== "ready" && !(lighting === "backlit" && faces.length);
+    const observed = lightMission || (lightingMatters && !needsMovement) ? lighting
       : !preset && !cameraOptions.detection ? "ready" : framing;
     // Overall brightness is now the person's choice, so the camera's own level no longer describes the photo.
     const cue = cameraTools.exposureChanged() && ["dark", "bright"].includes(observed) ? "ready" : observed;

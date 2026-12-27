@@ -1,4 +1,5 @@
 import * as ort from "./vendor/onnxruntime/ort.wasm.min.mjs";
+import { createFaceModel } from "./face-model.js";
 
 const modelSize = 416;
 const strides = [8, 16, 32, 64];
@@ -115,6 +116,25 @@ function decode(outputs, content) {
 
 let runtime;
 let processing = false;
+let faceModel = null;
+let faceModelRequested = false;
+
+// Only pictures of people need the face model. It loads beside detection, which goes on without it if it fails.
+function requestFaceModel() {
+  if (faceModelRequested) return;
+  faceModelRequested = true;
+  createFaceModel(ort).then((model) => { faceModel = model; }, () => {});
+}
+
+async function findFaces(pixels, content) {
+  requestFaceModel();
+  try {
+    return faceModel ? await faceModel.find(pixels, modelSize, content) : [];
+  } catch {
+    faceModel = null;
+    return [];
+  }
+}
 
 self.addEventListener("message", async (event) => {
   if (event.data.type === "init") {
@@ -132,12 +152,15 @@ self.addEventListener("message", async (event) => {
   if (event.data.type !== "frame" || !runtime || processing) return;
   processing = true;
   try {
-    const pixels = new Uint8ClampedArray(event.data.buffer);
+    const { buffer, content, findsFaces } = event.data;
+    const pixels = new Uint8ClampedArray(buffer);
     const input = normalize(pixels);
     let outputs;
     try {
       outputs = await runtime.run({ [runtime.inputNames[0]]: input });
-      self.postMessage({ type: "result", subjects: decode(outputs, event.data.content) });
+      const subjects = decode(outputs, content);
+      const faces = findsFaces && subjects.some(({ kind }) => kind === "person") ? await findFaces(pixels, content) : [];
+      self.postMessage({ type: "result", subjects, faces });
     } finally {
       input.dispose();
       if (outputs) {
