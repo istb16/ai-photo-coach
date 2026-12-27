@@ -20,6 +20,11 @@ function t(text, values = {}) {
   return (translations.get(text) ?? text).replace(/\{(\w+)\}/g, (placeholder, name) => values[name] ?? placeholder);
 }
 
+// For texts that keep both languages side by side instead of in messages-en.js.
+function bilingual(japanese, english) {
+  return appLanguage === "en" ? english : japanese;
+}
+
 function translatePage() {
   document.title = t(document.title);
   const nodes = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);

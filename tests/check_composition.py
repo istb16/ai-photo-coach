@@ -5,7 +5,7 @@ from PIL import Image
 from playwright.sync_api import expect
 
 from browser_support import (
-    FIXTURES, PHONE, canvas_camera, check_jpeg, choose_composition, download, load_photo, open_browser, open_camera,
+    FIXTURES, PHONE, canvas_camera, check_jpeg, choose_composition, detected_face as face, download, load_photo, open_browser, open_camera,
     open_tool, parse_arguments, save_shot, select_format, set_camera_option,
 )
 
@@ -313,17 +313,6 @@ def check_genre_advice(page):
         page.get_by_role("button", name="写真を整える").click()
 
 
-def face(left, top, height=0.2, turn=0, light=None):
-    """A detected face. `turn` moves the nose sideways, as a share of the face width."""
-    width = height * 0.8
-    points = [(0.3, 0.4), (0.7, 0.4), (0.5 + turn, 0.6), (0.35, 0.8), (0.65, 0.8)]
-    return {
-        "left": left, "top": top, "width": width, "height": height, "confidence": 0.9,
-        "points": [{"x": left + x * width, "y": top + y * height} for x, y in points],
-        "light": light or {"face": 140, "around": 120},
-    }
-
-
 def check_face_advice(page):
     advice = page.locator("#camera-advice")
     person = {"left": 0.2, "top": 0.1, "width": 0.6, "height": 0.9, "kind": "person", "confidence": 0.95}
@@ -423,7 +412,7 @@ def check_detected_kinds(page):
         candidates({**centered, "kind": kind})
         expect(advice).to_contain_text(tip)
         expect(overlay).to_have_attribute("data-label", label)
-        candidates({**centered, "left": 0.58, "kind": kind})
+        candidates({**centered, "left": 0.55, "kind": kind})
         expect(advice).to_contain_text("カメラを少し右に")
 
     # An animal or vehicle on a thirds line leaves room ahead. Other kinds still move to the center.
@@ -600,6 +589,15 @@ def main():
         page.add_init_script(canvas_camera(800, 600, """
             drawing.fillStyle = window.darkFrame ? "#101010" : "#b2c1b5";
             drawing.fillRect(0, 0, 800, 600);
+            if (window.paintSubjects && !window.darkFrame) {
+                // Something must stand out from the background where the simulated detector reports it.
+                const [x, y, width, height] = frameCrop();
+                drawing.fillStyle = "#e8b48c";
+                for (const subject of window.testSubjects) {
+                    drawing.fillRect(x + subject.left * width, y + subject.top * height,
+                        subject.width * width, subject.height * height);
+                }
+            }
             if (window.clippedFrame) {
                 drawing.fillStyle = "#ad3925";
                 drawing.fillRect(90, 120, 220, 360);
@@ -628,14 +626,18 @@ def main():
             };
         """)
         assert page.goto(args.url).ok
+        page.evaluate("window.paintSubjects = true")
         check_live_advice(page)
+        page.evaluate("window.paintSubjects = false")
         check_controls_hide(page)
         check_deliberate_crop(page)
         check_crop_advice(page)
         check_story_capture(page)
+        page.evaluate("window.paintSubjects = true")
         check_genre_advice(page)
         check_face_advice(page)
         check_detected_kinds(page)
+        page.evaluate("window.paintSubjects = false")
         check_plush_guides(page)
         check_landscape_capture(browser, args.url)
         check_landscape_capture(browser, args.url, mobile=False)
