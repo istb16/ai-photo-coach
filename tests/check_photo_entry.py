@@ -147,6 +147,32 @@ def check_mobile(browser, url, width, height):
     page.close()
 
 
+def check_camera_start(browser, url):
+    """One tap on the start page opens the live camera. A refusal shows its reason on the screen."""
+    page = browser.new_page(**PHONE)
+    assert page.goto(url).ok
+    page.keyboard.press("Escape")
+    camera = page.get_by_role("button", name="カメラで撮る", exact=True)
+    others = [page.locator("#start-pick"), page.locator("#start-sample")]
+    assert all(camera.bounding_box()["y"] < other.bounding_box()["y"] for other in others)
+    camera.tap()
+    expect(page.locator("#shutter")).to_be_enabled()
+    expect(page.locator("#camera-view")).to_have_class(re.compile("camera-live"))
+    page.get_by_role("button", name="カメラを停止").click()
+
+    page.add_init_script("""navigator.mediaDevices.getUserMedia = async () => {
+        throw new DOMException("Refused", "NotAllowedError");
+    };""")
+    page.reload()
+    page.keyboard.press("Escape")
+    camera.tap()
+    reason = page.locator("#camera-advice")
+    expect(reason).to_contain_text("許可されませんでした")
+    expect(reason).to_be_in_viewport()
+    expect(page.get_by_role("button", name="カメラを開始")).to_be_enabled()
+    page.close()
+
+
 def check_desktop(browser, url):
     page = browser.new_page(viewport={"width": 1280, "height": 900})
     assert page.goto(url, wait_until="networkidle").ok
@@ -158,9 +184,9 @@ def check_desktop(browser, url):
     page.keyboard.press("Tab")
     expect(page.locator(".privacy-note summary")).to_be_focused()
     page.keyboard.press("Tab")
-    expect(pick).to_be_focused()
-    page.keyboard.press("Tab")
     expect(camera).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(pick).to_be_focused()
 
     data = page.evaluate_handle("""bytes => {
       const transfer = new DataTransfer();
@@ -222,6 +248,7 @@ if __name__ == "__main__":
         check_splash(browser, url)
         check_mobile(browser, url, 320, 568)
         check_mobile(browser, url, 390, 844)
+        check_camera_start(browser, url)
         check_desktop(browser, url)
         check_format_tools(browser, url)
         check_script_names(browser, url)

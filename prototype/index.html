@@ -9,13 +9,13 @@
   <script src="language.js"></script>
   <meta name="theme-color" content="#b0967c">
   <title>AI撮影コーチ – 撮影・写真編集</title>
-  <meta name="description" content="写真の構図を整えて、いつもの写真やInstagramの投稿・ストーリーズ用に保存。人物・料理・風景などの構図ガイドを見ながらカメラでも撮れます。写真は端末内で処理します。">
+  <meta name="description" content="人物・料理・風景などの構図ガイドを見ながらカメラで撮影。撮った写真や手元の写真を、いつもの写真やInstagramの投稿・ストーリーズ用に整えて保存できます。写真は端末内で処理します。">
   <link rel="canonical" href="https://aipc.tk3.biz/">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://aipc.tk3.biz/">
   <meta property="og:locale" content="ja_JP">
   <meta property="og:title" content="AI撮影コーチ – 撮影・写真編集">
-  <meta property="og:description" content="構図を決めて、いつもの写真やInstagram用の一枚に。">
+  <meta property="og:description" content="構図を見ながら撮って、いつもの写真やInstagram用の一枚に。">
   <meta property="og:image" content="https://aipc.tk3.biz/guides/share.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -76,6 +76,8 @@
     <symbol id="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /><path d="M12 2v2" /><path d="M12 20v2" /><path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" /><path d="M2 12h2" /><path d="M20 12h2" /><path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" /></symbol>
     <symbol id="icon-level" viewBox="0 0 24 24"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z" /><path d="m14.5 12.5 2-2" /><path d="m11.5 9.5 2-2" /><path d="m8.5 6.5 2-2" /><path d="m17.5 15.5 2-2" /></symbol>
     <symbol id="icon-settings" viewBox="0 0 24 24"><path d="M10 5H3" /><path d="M12 19H3" /><path d="M14 3v4" /><path d="M16 17v4" /><path d="M21 12h-9" /><path d="M21 19h-5" /><path d="M21 5h-7" /><path d="M8 10v4" /><path d="M8 12H3" /></symbol>
+    <symbol id="icon-light" viewBox="0 0 24 24"><path d="M12 13v1" /><path d="M17 2a1 1 0 0 1 1 1v4a3 3 0 0 1-.6 1.8l-.6.8A4 4 0 0 0 16 12v8a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-8a4 4 0 0 0-.8-2.4l-.6-.8A3 3 0 0 1 6 7V3a1 1 0 0 1 1-1z" /><path d="M6 6h12" /></symbol>
+    <symbol id="icon-timer" viewBox="0 0 24 24"><line x1="10" x2="14" y1="2" y2="2" /><line x1="12" x2="15" y1="14" y2="11" /><circle cx="12" cy="14" r="8" /></symbol>
     <symbol id="icon-compare" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M12 3v18" /></symbol>
     <symbol id="icon-auto" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /><path d="M20 2v4" /><path d="M22 4h-4" /><circle cx="4" cy="20" r="2" /></symbol>
     <symbol id="icon-person" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></symbol>
@@ -120,24 +122,24 @@
   <main class="shell app-main">
     <section id="photo-start" class="photo-start" aria-labelledby="start-title">
       <div class="photo-start-content">
-        <h1 id="start-title" tabindex="-1">写真を整える</h1>
-        <p class="photo-start-intro">構図を決めて、いつもの写真やInstagram用の一枚に。</p>
+        <h1 id="start-title" tabindex="-1">構図を見ながら撮る</h1>
+        <p class="photo-start-intro">人物・料理・風景などに合わせて、撮り方を一言で案内します。</p>
+        <button type="button" id="start-camera" class="start-camera" aria-controls="camera-view"><svg class="icon" aria-hidden="true"><use href="#icon-camera"/></svg>カメラで撮る</button>
         <div id="start-drop" class="start-drop">
-          <button type="button" id="start-pick" class="start-pick"><svg class="icon" aria-hidden="true"><use href="#icon-image"/></svg>写真を選ぶ</button>
+          <div class="start-actions">
+            <button type="button" id="start-pick" class="secondary"><svg class="icon" aria-hidden="true"><use href="#icon-image"/></svg>写真を選ぶ</button>
+            <button type="button" id="start-sample" class="secondary">見本で試す</button>
+          </div>
           <p class="drop-hint">ここに写真をドラッグ＆ドロップ</p>
         </div>
-        <div class="start-actions">
-          <button type="button" id="start-camera" class="secondary" aria-controls="camera-view"><svg class="icon" aria-hidden="true"><use href="#icon-camera"/></svg>カメラで撮る</button>
-          <button type="button" id="start-sample" class="secondary">見本で試す</button>
-        </div>
-        <p class="start-privacy">写真はこの端末内で処理します。</p>
+        <p class="start-privacy">写真はこの端末内で処理します。<span>カメラの自動検出は、初回に約16 MBを取得します。</span></p>
         <p id="start-message" role="status"></p>
       </div>
       <div class="start-photo" aria-hidden="true"></div>
     </section>
     <nav class="mode-switch" aria-label="機能を選ぶ">
-      <button type="button" id="edit-mode" hidden aria-pressed="true" aria-controls="editor-view">写真を整える</button>
       <button type="button" id="camera-mode" hidden aria-pressed="false" aria-controls="camera-view">カメラで撮る</button>
+      <button type="button" id="edit-mode" hidden aria-pressed="true" aria-controls="editor-view">写真を整える</button>
       <button type="button" id="practice-mode" aria-pressed="false" aria-controls="practice-view">撮影の傾向</button>
       <button type="button" id="receipt-mode" aria-pressed="false" aria-controls="receipt-view">思い出レシート</button>
     </nav>
@@ -431,7 +433,14 @@
           <button type="button" id="camera-start">カメラを開始</button>
           <button type="button" id="camera-stop" class="secondary icon-button" hidden><svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg><span>カメラを停止</span></button>
           <button type="button" id="retake-cancel" class="secondary" hidden>撮り直しをやめる</button>
-          <button type="button" id="camera-settings-open" class="secondary" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg><span>詳細設定</span></button>
+          <div id="camera-quick-tools" class="camera-quick-tools">
+            <div id="light-tool" class="options" hidden>
+              <label><input type="checkbox" role="switch" id="light" autocomplete="off"><span><svg class="icon" aria-hidden="true"><use href="#icon-light"/></svg>ライト</span></label>
+            </div>
+            <button type="button" id="timer" class="secondary icon-button" hidden><svg class="icon" aria-hidden="true"><use href="#icon-timer"/></svg><span>セルフタイマー</span> <strong id="timer-value">オフ</strong></button>
+            <button type="button" id="exposure-open" class="secondary icon-button" aria-expanded="false" aria-controls="exposure-tool" hidden><svg class="icon" aria-hidden="true"><use href="#icon-sun"/></svg><span>明るさ調整</span></button>
+            <button type="button" id="camera-settings-open" class="secondary icon-button" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg><span>詳細設定</span></button>
+          </div>
           <span id="camera-active-tools" class="camera-active-tools" hidden></span>
         </div>
         <p id="detection-download" class="camera-note">人物・一部の料理・飲み物・動物・植物・乗り物・小物を検出します。初回に配信元から約16 MBを取得し、映像は端末内で処理します。</p>
@@ -483,23 +492,9 @@
                 <output id="exposure-value" for="exposure">0</output>
                 <button type="button" id="reset-exposure" class="secondary" aria-label="明るさを元に戻す" disabled>戻す</button>
               </div>
-              <fieldset id="light-tool" hidden>
-                <legend>ライト</legend>
-                <div class="options">
-                  <label><input type="checkbox" role="switch" id="light" autocomplete="off"><span>ライト</span></label>
-                </div>
-              </fieldset>
               <fieldset id="zoom-tool" hidden>
                 <legend>ズーム</legend>
                 <div class="options"></div>
-              </fieldset>
-              <fieldset id="timer-tool" hidden>
-                <legend>セルフタイマー</legend>
-                <div class="options">
-                  <label><input type="radio" name="timer-seconds" value="0" checked><span>オフ</span></label>
-                  <label><input type="radio" name="timer-seconds" value="3"><span>3秒</span></label>
-                  <label><input type="radio" name="timer-seconds" value="10"><span>10秒</span></label>
-                </div>
               </fieldset>
             </div>
           </div>

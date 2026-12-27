@@ -3,7 +3,7 @@ from PIL import Image, ImageStat
 from playwright.sync_api import expect
 
 from browser_support import (
-    PHONE, open_browser, open_camera, parse_arguments, record_errors, save_shot, select_format, set_camera_option,
+    PHONE, open_browser, open_camera, open_exposure, parse_arguments, record_errors, save_shot, select_format, set_camera_option,
 )
 
 
@@ -86,7 +86,7 @@ def bright_width(photo):
 def check_shutter_state(page):
     """What happens while the frames merge must not change the photo or cover the editor."""
     set_camera_option(page, "明るさ調整", True)
-    page.evaluate("showCameraControls()")
+    open_exposure(page)
     page.locator("#exposure").fill("1")
     expected = brightness(take(page))
     expect(page.locator("#shutter")).to_be_enabled()

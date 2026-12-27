@@ -40,7 +40,7 @@ def check_controls_hide(page):
     # A hidden settings panel must act as part of the picture, except where the advice opens its guide.
     row = subjects.bounding_box()
     # A touch this close would snap to the link, so use an exact click.
-    page.mouse.click(195, row["y"] + 2)
+    page.mouse.click(row["x"] + 4, row["y"] + row["height"] / 2)
     expect(subjects).to_be_visible()
     page.touchscreen.tap(195, 250)
     expect_hidden()
