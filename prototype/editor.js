@@ -226,6 +226,7 @@ async function loadActive(message = "") {
   photoAdjustments.refresh(null, null);
   if (mode === "original") document.querySelector("#output-size").textContent = t("JPEG · 寸法は写真を選んで確認");
   photoCoach.refresh();
+  photoAdvice.refresh();
 
   if (!source || !context) {
     showStatus(message);
@@ -393,6 +394,7 @@ function render() {
   }
   photoAdjustments.refresh(source, image);
   photoCoach.refresh();
+  photoAdvice.refresh();
   scheduleOutput(() => preserveCameraJPEG ? source.file : encodeJPEG(canvas, original ? 0.97 : 0.92));
 }
 
@@ -405,6 +407,13 @@ function changeLayout() {
   if (mode === "carousel") invalidateCarousel();
   showStatus("");
   render();
+}
+
+// Use a framing from elsewhere, such as a suggestion, as if it had been set with the controls.
+function changeFraming({ fit, position: place = position.valueAsNumber }) {
+  framing.querySelector(`[value="${fit}"]`).checked = true;
+  position.value = String(place);
+  changeLayout();
 }
 
 function changePhotoAdjustments() {

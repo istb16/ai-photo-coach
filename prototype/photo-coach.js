@@ -96,17 +96,11 @@ const photoCoach = (() => {
       return;
     }
 
-    const horizontal = width - cropWidth > tolerance;
-    const span = horizontal ? width : height;
-    const cropSpan = horizontal ? cropWidth : cropHeight;
-    const start = (horizontal ? range.left : range.top) * span;
-    const end = (horizontal ? range.right : range.bottom) * span;
-    const min = Math.max(0, end - cropSpan);
-    const max = Math.min(start, span - cropSpan);
-    if (min <= max && span > cropSpan) {
+    const positions = positionShowing(range, width, height, selectedOutputRatio());
+    if (positions) {
       advice.textContent = t("今の枠では指定した範囲の一部が切れます。枠をずらすと、両端を残せます。");
       apply.textContent = t("収まる位置へ枠を移す");
-      recommended = { fit: "cover", position: (min + max) / 2 / (span - cropSpan) * 100 };
+      recommended = { fit: "cover", position: (positions[0] + positions[1]) * 50 };
     } else {
       advice.textContent = t("この比率で枠をいっぱいにすると、指定した範囲の一部が切れます。余白を足せます。撮り直すなら、残したいものが両方入るよう少し引いてみてください。");
       apply.textContent = t("余白を足して全体を残す");
@@ -280,10 +274,8 @@ const photoCoach = (() => {
   });
   apply.addEventListener("click", () => {
     if (!recommended) return;
-    framing.querySelector(`[value="${recommended.fit}"]`).checked = true;
-    position.value = String(recommended.position);
     markArea.focus();
-    changeLayout();
+    changeFraming(recommended);
   });
   markBefore.addEventListener("click", () => {
     if (!prepared || mode === "carousel") return;

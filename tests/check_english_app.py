@@ -98,9 +98,15 @@ def check_screens(browser, url, options):
                   for name in (GPS_PHOTO, "01-crop-movable.jpg", GPS_PHOTO)]
     page.locator("#photo-input").set_input_files(photos[0])
     expect(page.get_by_role("button", name="Save JPEG", exact=True)).to_be_enabled()
-    for name in ("Photo", "Format", "Position", "Brightness", "Level", "Compare"):
+    for name in ("Photo", "Format", "Position", "Brightness", "Level", "Tips", "Compare"):
         tool(name)
         check(name)
+    tool("Tips")
+    click("Check this photo")
+    expect(page.locator("#check-photo")).to_be_hidden()
+    expect(page.locator("#advice-status")).not_to_have_text("Taking a closer look at the photo.", timeout=50000)
+    check("tips")
+    tool("Compare")
     click("Mark an area to keep")
     check("area")
     click("Close the original photo")

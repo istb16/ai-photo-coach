@@ -41,6 +41,9 @@
   <script src="photo-adjustments.js" defer></script>
   <script src="comparison-card.js" defer></script>
   <script src="carousel-design.js" defer></script>
+  <script src="photo-measure.js" defer></script>
+  <script src="photo-check.js" defer></script>
+  <script src="photo-advice.js" defer></script>
   <script src="shot-review.js" defer></script>
   <script src="carousel.js" defer></script>
   <script src="editor.js" defer></script>
@@ -106,7 +109,7 @@
         <div class="privacy-copy">
           <p>写真・カメラ映像・入力した文字はこの端末のブラウザ内で処理し、サーバーに送りません。編集内容はこのページを開いている間だけ保持します。</p>
           <p>写真の用途、被写体と構図、詳細設定の選択は、次回も使えるようこのブラウザに保存します。写真や入力した文字は保存しません。</p>
-          <p>ページの表示には通信が発生します。自動検出をオンにすると、必要に応じて配信元から検出モデルなど約16 MBを取得します。</p>
+          <p>ページの表示には通信が発生します。自動検出や写真の提案を使うと、必要に応じて配信元から検出モデルなど約16 MBを取得します。</p>
           <p>書き出したJPEGには元の撮影場所（GPS）を引き継ぎません。「共有」では、ご自身で選んだアプリに画像を渡せます。</p>
         </div>
       </details>
@@ -338,6 +341,11 @@
               </div>
             </details>
           </div>
+          <div id="tool-advice" class="tool-panel" hidden>
+            <p id="advice-status" role="status"></p>
+            <div id="advice-list" class="photo-advice"></div>
+            <button type="button" id="check-photo" class="secondary">この写真を調べる</button>
+          </div>
           <div id="tool-tabs" class="tool-tabs" role="group" aria-label="編集の道具">
             <button type="button" data-tool="photo" aria-pressed="false" aria-controls="tool-photo"><svg class="icon" aria-hidden="true"><use href="#icon-image"/></svg>写真</button>
             <button type="button" data-tool="format" aria-pressed="true" aria-controls="tool-format"><svg class="icon" aria-hidden="true"><use href="#icon-crop"/></svg>形</button>
@@ -345,6 +353,7 @@
             <button type="button" data-tool="brightness" aria-pressed="false" aria-controls="tool-brightness"><svg class="icon" aria-hidden="true"><use href="#icon-sun"/></svg>明るさ</button>
             <button type="button" data-tool="level" aria-pressed="false" aria-controls="tool-level"><svg class="icon" aria-hidden="true"><use href="#icon-level"/></svg>水平</button>
             <button type="button" data-tool="compare" aria-pressed="false" aria-controls="tool-compare"><svg class="icon" aria-hidden="true"><use href="#icon-compare"/></svg>比べる</button>
+            <button type="button" data-tool="advice" aria-pressed="false" aria-controls="tool-advice"><svg class="icon" aria-hidden="true"><use href="#icon-tip"/></svg>提案</button>
           </div>
         </section>
       </div>
@@ -362,7 +371,13 @@
         <p class="shot-note">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M8.5 15a6 6 0 1 1 7 0v0H8.5z"/></svg>
           <span id="shot-note"></span>
+          <button type="button" id="shot-fix" class="secondary" hidden></button>
         </p>
+        <p id="shot-progress" class="shot-progress" role="status"></p>
+        <details id="shot-more" class="shot-more" hidden>
+          <summary></summary>
+          <div id="shot-advice" class="photo-advice"></div>
+        </details>
         <fieldset id="shot-choice" class="shot-choice" hidden>
           <legend>使う写真を選ぶ</legend>
           <div id="shot-list" class="shot-list"></div>
