@@ -16,7 +16,7 @@ from browser_support import open_browser
 PHOTOS = Path(__file__).with_name("fixtures") / "evaluation"
 INPUT_SIZE = 416
 # Labels say what is in the photo. The app names food and tableware separately.
-DETECTED_KINDS = ("person", "food", "dish", "phone")
+DETECTED_KINDS = ("person", "food", "dish", "phone", "animal", "drink", "plush", "plant", "vehicle", "goods")
 SILENT_CUES = {"uncertain", "guide", "framed"}
 
 
@@ -55,19 +55,19 @@ def detect(page, folder, label):
     x, y = (INPUT_SIZE - photo.width) // 2, (INPUT_SIZE - photo.height) // 2
     frame = Image.new("RGBA", (INPUT_SIZE, INPUT_SIZE), (0, 0, 0, 255))
     frame.paste(photo, (x, y))
-    result = page.evaluate("""async ({data, content, box}) => {
+    result = page.evaluate("""async ({data, content, box, kind}) => {
         const {buffer} = Uint8ClampedArray.from(atob(data), ch => ch.charCodeAt(0));
         const sentAt = performance.now();
         const answer = await askDetector({type: "frame", buffer, content}, [buffer]);
         const elapsed = performance.now() - sentAt;
         if (answer.type !== "result") return answer;
         const main = mainSubject(answer.subjects, "auto");
-        const labelled = box && {left: box[0], top: box[1], width: box[2] - box[0], height: box[3] - box[1]};
-        return {...answer, elapsed, main, cue: framingCue(main), expected: framingCue(labelled)};
+        const labelled = box && {left: box[0], top: box[1], width: box[2] - box[0], height: box[3] - box[1], kind};
+        return {...answer, elapsed, main, cue: genreFramingCue(main, "auto"), expected: genreFramingCue(labelled, "auto")};
     }""", {
         "data": base64.b64encode(frame.tobytes()).decode("ascii"),
         "content": {"x": x, "y": y, "width": photo.width, "height": photo.height},
-        "box": label["box"],
+        "box": label["box"], "kind": label["main"],
     })
     assert result["type"] == "result", (label["file"], result)
     return result

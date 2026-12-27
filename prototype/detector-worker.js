@@ -3,13 +3,24 @@ import { createFaceModel } from "./face-model.js";
 
 const modelSize = 416;
 const strides = [8, 16, 32, 64];
+// COCO classes the camera guides understand, with the confidence each one needs.
+// docs/verification has the measurements: detection-accuracy.md for the first four, live-composition.md for the rest.
 const targetClasses = new Map([
-  [0, "person"], [45, "dish"],
-  ...Array.from({ length: 10 }, (_, index) => [46 + index, "food"]),
-  [67, "phone"],
-]);
-// Chosen on labelled photos to find each kind more often at a similar rate of wrong reports.
-const minimumConfidence = { person: 0.39, food: 0.42, dish: 0.45, phone: 0.45 };
+  [[0], "person", 0.39],
+  [[46, 47, 48, 49, 50, 51, 52, 53, 54, 55], "food", 0.42],
+  [[45], "dish", 0.45],
+  [[67], "phone", 0.45],
+  [[14, 15, 16, 17, 18, 19, 20, 21, 22, 23], "animal", 0.48],
+  [[1, 2, 3, 4, 5, 6, 7, 8], "vehicle", 0.42],
+  [[39], "drink", 0.42], // bottle
+  [[40], "drink", 0.36], // wine glass
+  [[41], "drink", 0.48], // cup
+  [[58], "plant", 0.36], // potted plant
+  [[77], "plush", 0.42], // teddy bear
+  [[28, 74], "goods", 0.42], // suitcase and other bags, clock and watch
+  [[25, 63], "goods", 0.48], // umbrella, laptop
+  [[75], "goods", 0.6], // vase, which glasses and bags also resemble
+].flatMap(([ids, kind, minimum]) => ids.map((id) => [id, { kind, minimum }])));
 const sampleCount = modelSize * modelSize;
 const channels = new Float32Array(sampleCount * 3);
 
@@ -76,8 +87,8 @@ function decode(outputs, content) {
           id = label;
         }
       }
-      const kind = targetClasses.get(id);
-      if (!kind || confidence < minimumConfidence[kind]) continue;
+      const target = targetClasses.get(id);
+      if (!target || confidence < target.minimum) continue;
 
       const x = (point % grid) * stride + (stride - 1) / 2;
       const y = Math.floor(point / grid) * stride + (stride - 1) / 2;
@@ -89,7 +100,7 @@ function decode(outputs, content) {
       const width = right - left;
       const height = bottom - top;
       if (width < 0.045 || height < 0.045 || width * height < 0.006) continue;
-      hits.push({ left, top, width, height, confidence, kind });
+      hits.push({ left, top, width, height, confidence, kind: target.kind });
     }
   }
 
