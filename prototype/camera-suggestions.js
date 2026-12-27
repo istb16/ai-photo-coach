@@ -33,11 +33,26 @@ function edgeSpace({ left, top, width, height }) {
   return { left, top, right: 1 - left - width, bottom: 1 - top - height };
 }
 
+function eyeShift(scene, direction, showing) {
+  const distance = eyeDistance(scene);
+  return distance === null ? null : certainty(distance * direction, showing ? 0.05 : 0.08, 0.25);
+}
+
+function gazeRoom({ genre, intent, faces }, side) {
+  const chosen = genre === "person" && intent === "gaze";
+  if (faces.length !== 1 || !(chosen ? !isCloseUp(faces[0]) : !intent && isPortrait(faces))) return null;
+  const space = gazeSpace(faces[0]);
+  if (!space) return null;
+  // Without the matching composition, only point out a face that nearly touches the edge ahead of it.
+  const [smallest, difference] = chosen ? [1, 0.08] : [0.15, 0.3];
+  return space.side === side && space.front < smallest && space.behind - space.front >= difference ? 0.9 : 0;
+}
+
 const suggestions = {
   edge: {
     aim: "frame", effect: 2, icon: "wider",
-    when({ subject, genre, intent, preset }, showing) {
-      if (!subject || intent === "detail" || (genre === "person" && intent !== "full")) return null;
+    when({ subject, faces, genre, intent, preset }, showing) {
+      if (!subject || (!preset && isPortrait(faces)) || intent === "detail" || (genre === "person" && intent !== "full")) return null;
       const space = edgeSpace(subject);
       // A portrait from the waist up reaches the bottom on purpose.
       if (!preset && subject.kind === "person") delete space.bottom;
@@ -60,6 +75,82 @@ const suggestions = {
     after: bilingual("頭上か足元の余白が少なめです。撮り直すなら、少し引きましょう。",
       "There is little space above the head or below the feet. To retake, step back a little."),
     fixed: bilingual("全身が入りました", "Head and feet are in"),
+  },
+  headTight: {
+    aim: "frame", effect: 2.05, icon: "up",
+    when({ faces }, showing) {
+      if (faces.length !== 1 || isCloseUp(faces[0])) return null;
+      return headTop(faces[0]) < (showing ? 0.02 : 0) ? 1 : 0;
+    },
+    live: bilingual("頭上が狭めです。少し上へ向けましょう", "Tight above the head. Tilt up a little"),
+    after: bilingual("頭上の余白が少なめです。撮り直すなら、カメラを少し上へ向けましょう。",
+      "There is little space above the head. To retake, tilt the camera up a little."),
+    fixed: bilingual("頭が収まりました", "The head fits now"),
+  },
+  groupEdge: {
+    aim: "frame", effect: 2, icon: "wider",
+    when: ({ faces }) => faces.length < 2 ? null : Number(isGroupCutOff(faces)),
+    live: bilingual("端の人が切れそうです。少し引きましょう", "Someone is near the edge. Step back"),
+    after: bilingual("端の人が枠の端に近めです。撮り直すなら、少し引きましょう。",
+      "Someone is close to the edge. To retake, step back a little."),
+    fixed: bilingual("端の人も収まりました", "Everyone fits now"),
+  },
+  groupGap: {
+    aim: "frame", effect: 0.8, icon: "move",
+    when: ({ faces }) => faces.length < 3 ? null : hasGroupGap(faces) ? 0.9 : 0,
+    live: bilingual("端の人に少し寄ってもらいましょう", "Ask the person at the end to move closer"),
+    after: bilingual("端の人が少し離れています。撮り直すなら、少し寄ってもらいましょう。",
+      "The person at the end is a little apart. To retake, ask them to move closer."),
+    fixed: bilingual("間隔がそろいました", "Everyone is close together"),
+  },
+  gazeRight: {
+    aim: "frame", effect: 0.85, icon: "right",
+    when: (scene) => gazeRoom(scene, "right"),
+    live: bilingual("顔の向く側を広く。少し右に向けましょう", "Leave room ahead of the face. Turn right"),
+    after: bilingual("顔の向く側の余白が少なめです。撮り直すなら、カメラを少し右へ向けましょう。",
+      "There is little space ahead of the face. To retake, turn the camera a little to the right."),
+    fixed: bilingual("顔の向く側が広がりました", "There is room ahead of the face"),
+  },
+  gazeLeft: {
+    aim: "frame", effect: 0.85, icon: "left",
+    when: (scene) => gazeRoom(scene, "left"),
+    live: bilingual("顔の向く側を広く。少し左に向けましょう", "Leave room ahead of the face. Turn left"),
+    after: bilingual("顔の向く側の余白が少なめです。撮り直すなら、カメラを少し左へ向けましょう。",
+      "There is little space ahead of the face. To retake, turn the camera a little to the left."),
+    fixed: bilingual("顔の向く側が広がりました", "There is room ahead of the face"),
+  },
+  eyesLow: {
+    aim: "frame", effect: 0.75, icon: "down",
+    when: (scene, showing) => eyeShift(scene, 1, showing),
+    live: bilingual("目元を上の線へ。少し下に向けましょう", "Eyes to the upper line. Tilt down a little"),
+    after: bilingual("目元が上の線より下にあります。撮り直すなら、カメラを少し下へ向けましょう。",
+      "The eyes are below the upper line. To retake, tilt the camera down a little."),
+    fixed: bilingual("目元が線に合いました", "The eyes are on the line"),
+  },
+  eyesHigh: {
+    aim: "frame", effect: 0.75, icon: "up",
+    when: (scene, showing) => eyeShift(scene, -1, showing),
+    live: bilingual("目元を上の線へ。少し上に向けましょう", "Eyes to the upper line. Tilt up a little"),
+    after: bilingual("目元が上の線より上にあります。撮り直すなら、カメラを少し上へ向けましょう。",
+      "The eyes are above the upper line. To retake, tilt the camera up a little."),
+    fixed: bilingual("目元が線に合いました", "The eyes are on the line"),
+  },
+  headWide: {
+    aim: "frame", effect: 0.75, icon: "down",
+    when({ faces, subject, genre, intent }, showing) {
+      if (faces.length !== 1) return null;
+      const above = headTop(faces[0]);
+      const slack = showing ? 0.04 : 0;
+      if (genre === "person" && intent === "full") {
+        const below = subject ? 1 - subject.top - subject.height : 1;
+        return below < above / 2 ? certainty(above, 0.32 - slack, 0.6) : 0;
+      }
+      return !intent && isPortrait(faces) ? certainty(above, 0.4 - slack, 0.6) : null;
+    },
+    live: bilingual("頭上が広めです。少し下へ向けましょう", "Lots of space above. Tilt down a little"),
+    after: bilingual("頭上の余白が広めです。撮り直すなら、カメラを少し下へ向けましょう。",
+      "There is a lot of space above the head. To retake, tilt the camera down a little."),
+    fixed: bilingual("いい位置に入りました", "It's in place"),
   },
   right: {
     aim: "frame", effect: 0.8, icon: "right",
@@ -96,7 +187,10 @@ const suggestions = {
   closer: {
     aim: "frame", effect: 0.6, icon: "closer",
     // The share of the picture suggests a tighter view, without estimating a physical distance.
-    when({ subject, preset, intent }, showing) {
+    when({ subject, faces, genre, preset, intent }, showing) {
+      if (genre === "person" && intent !== "full" && faces.length === 1) {
+        return faces[0].height < (showing ? 0.1 : 0.08) ? 0.9 : 0;
+      }
       if (!subject || (preset && intent !== "detail")) return null;
       const slack = showing ? 0.05 : 0;
       return subject.width < 0.27 + slack && subject.height < 0.3 + slack ? 0.9 : 0;
@@ -116,11 +210,21 @@ const suggestions = {
       "The photo is a bit dark. To retake, turn toward the light."),
     fixed: bilingual("明るくなりました", "It's brighter now"),
   },
+  faceDark: {
+    aim: "light", effect: 0.9, icon: "sun",
+    when: ({ faces, exposureChanged }) => !faces.length || exposureChanged ? null
+      : faces.every(isFaceDark) ? 0.95 : 0,
+    live: bilingual("顔が暗めです。光の向きを変えましょう", "The face is dark. Change the angle"),
+    after: bilingual("顔が周りより暗めです。撮り直すなら、顔に光が当たる向きを試しましょう。",
+      "The face is darker than its surroundings. To retake, try an angle where light falls on it."),
+    fixed: bilingual("顔に光が当たりました", "Light falls on the face now"),
+  },
   shade: {
     aim: "light", effect: 0.9, icon: "sun",
     // Phones, dishes and unknown things may simply be black, so only judge what reflects light when lit.
-    when({ subject, comparison, exposureChanged }, showing) {
-      if (!["person", "food"].includes(subject?.kind) || !comparison || exposureChanged) return null;
+    // A face, once found, shows the light better than the outline does.
+    when({ subject, faces, comparison, exposureChanged }, showing) {
+      if (faces.length || !["person", "food"].includes(subject?.kind) || !comparison || exposureChanged) return null;
       if (comparison.highlights >= (showing ? 110 : 95)) return 0;
       return certainty(comparison.around - comparison.highlights, showing ? 50 : 65, 130);
     },
@@ -132,8 +236,8 @@ const suggestions = {
   backlit: {
     aim: "light", effect: 0.65, icon: "sun",
     // Without a known subject, assume that it is near the center.
-    when({ subject, light }, showing) {
-      if (subject) return null;
+    when({ subject, faces, light }, showing) {
+      if (subject || faces.length) return null;
       if (light.center >= (showing ? 112 : 102)) return 0;
       return certainty(light.surroundings - light.center, showing ? 50 : 62, 130);
     },
@@ -209,7 +313,7 @@ const suggestions = {
   clutter: {
     aim: "background", effect: 0.45, icon: "move",
     when: ({ comparison, genre }, showing) => !comparison || genre === "landscape" ? null
-      : certainty(comparison.detail, showing ? 0.34 : 0.42, 0.65),
+      : certainty(comparison.detail, showing ? 0.38 : 0.47, 0.65),
     live: bilingual("背景がにぎやかです。角度を変えましょう", "Busy background. Try another angle"),
     after: bilingual("主役の周りがにぎやかです。撮り直すなら、背景がすっきりする角度を試しましょう。",
       "The area around your subject is busy. To retake, try an angle with a simpler background."),

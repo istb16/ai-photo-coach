@@ -206,6 +206,8 @@ if (appLanguage === "en") {
     "目印を見ながら位置を決めましょう": "Use the marker to frame your shot",
     "主役が中央付近に入っています": "Your subject is near the center",
     "主役が中央付近に入っています。": "Your subject is near the center.",
+    "目元が上の線に合っています": "The eyes are on the upper line",
+    "目元が上の線の近くに入っています。": "The eyes are close to the upper line.",
     "自動検出はオフです。枠を見ながら撮影できます。": "Auto detection is off. You can shoot using the frame.",
     "長く水平に続く境目があるとき、点線で示します。": "A dotted line appears when there is a long, level edge.",
     "通常の写真は映像全体を保存します。横長で撮るには、端末を横に構えてください。": "A regular photo keeps the whole camera view. For a wide photo, hold your phone sideways.",

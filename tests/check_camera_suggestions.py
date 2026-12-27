@@ -1,7 +1,9 @@
 """Check when each camera suggestion appears, how one is chosen, and that it reaches the screen and the photo note."""
 from playwright.sync_api import expect
 
-from browser_support import PHONE, canvas_camera, open_browser, open_camera, parse_arguments, record_errors, set_camera_option
+from browser_support import (
+    PHONE, canvas_camera, detected_face as face, open_browser, open_camera, parse_arguments, record_errors, set_camera_option,
+)
 
 
 # A scene as checkFrame() describes it: an evenly lit room with a well-placed subject.
@@ -12,7 +14,7 @@ HELPERS = """
             subject: {left: 0.3, top: 0.25, width: 0.4, height: 0.5, kind: "person", confidence: 0.9},
             light: {mean: 125, center: 125, surroundings: 125, brightShare: 0, clipped: null},
             comparison: {highlights: 180, around: 120, colorGap: 60, spreadGap: 20, detail: 0.1},
-            tilt: 0, shake: 0, exposureChanged: false, lightOnly: false,
+            faces: [], tilt: 0, shake: 0, exposureChanged: false, lightOnly: false,
         };
         const {subject, light, comparison, ...rest} = changes;
         Object.assign(scene, rest);
@@ -37,6 +39,10 @@ HELPERS = """
 
 WINDOW = {"share": 0.15, "left": 0.5, "top": 0, "width": 0.5, "height": 0.3}
 FULL_BODY = {"genre": "person", "intent": "full"}
+UPPER = {"genre": "person", "intent": "upper"}
+GAZE = {"genre": "person", "intent": "gaze"}
+DARK_FACE = face(0.4, 0.25, light={"face": 45, "around": 180})
+ROW = [face(left, 0.3, height=0.12) for left in (0.3, 0.45, 0.6)]
 
 # For each suggestion: scenes that show it, scenes with nothing to improve, and scenes where the camera cannot tell.
 CASES = {
@@ -44,13 +50,54 @@ CASES = {
         [{"subject": {"left": 0.01}}, {"subject": {"top": 0.02}},
          {"subject": {"top": 0.55, "height": 0.44, "kind": "food"}}],
         [{}, {"subject": {"top": 0.3, "height": 0.7}}],
-        [{"subject": None}, {"subject": {"left": 0.01}, "genre": "person", "intent": "upper"},
+        [{"subject": None}, {"subject": {"left": 0.01}, **UPPER}, {"subject": {"left": 0.01}, "faces": [face(0.4, 0.25)]},
          {"subject": {"left": 0.01, "kind": "food"}, "genre": "food", "intent": "detail"}],
     ),
     "fullEdge": (
         [{**FULL_BODY, "subject": {"top": 0.02, "height": 0.8}}, {**FULL_BODY, "subject": {"top": 0.2, "height": 0.79}}],
         [{**FULL_BODY, "subject": {"top": 0.1, "height": 0.8}}],
         [{"subject": {"top": 0.02}}, {"genre": "person", "intent": "upper", "subject": {"top": 0.02}}],
+    ),
+    "headTight": (
+        [{"faces": [face(0.4, 0.03)]}, {**UPPER, "faces": [face(0.4, 0.03)]}],
+        [{"faces": [face(0.4, 0.2)]}],
+        [{}, {"faces": [face(0.1, 0.03, height=0.6)]}, {"faces": ROW}],
+    ),
+    "headWide": (
+        [{"faces": [face(0.4, 0.6)]}, {**FULL_BODY, "subject": {"top": 0.4, "height": 0.52}, "faces": [face(0.45, 0.42, height=0.1)]}],
+        [{"faces": [face(0.4, 0.25)]}, {**FULL_BODY, "faces": [face(0.45, 0.42, height=0.1)]}],
+        [{}, {"faces": [face(0.4, 0.6, height=0.08)]}, {**UPPER, "faces": [face(0.4, 0.6)]}],
+    ),
+    "eyesLow": (
+        [{**UPPER, "faces": [face(0.4, 0.45)]}, {**GAZE, "faces": [face(0.4, 0.45)]}],
+        [{**UPPER, "faces": [face(0.4, 0.25)]}],
+        [UPPER, {"faces": [face(0.4, 0.45)]}, {**FULL_BODY, "faces": [face(0.4, 0.45)]}, {**UPPER, "faces": [face(0.1, 0.4, height=0.5)]}],
+    ),
+    "eyesHigh": (
+        [{**UPPER, "faces": [face(0.4, 0.12)]}],
+        [{**UPPER, "faces": [face(0.4, 0.25)]}],
+        [UPPER, {"faces": [face(0.4, 0.12)]}],
+    ),
+    "gazeRight": (
+        [{**GAZE, "faces": [face(0.6, 0.25, turn=0.3)]}, {"faces": [face(0.8, 0.25, turn=0.3)]}],
+        [{**GAZE, "faces": [face(0.24, 0.25, turn=0.3)]}, {**GAZE, "faces": [face(0.24, 0.25, turn=-0.3)]},
+         {"faces": [face(0.6, 0.25, turn=0.3)]}],
+        [GAZE, {**GAZE, "faces": [face(0.6, 0.25)]}, {**UPPER, "faces": [face(0.8, 0.25, turn=0.3)]}],
+    ),
+    "gazeLeft": (
+        [{**GAZE, "faces": [face(0.24, 0.25, turn=-0.3)]}],
+        [{**GAZE, "faces": [face(0.6, 0.25, turn=-0.3)]}],
+        [GAZE, {**GAZE, "faces": [face(0.24, 0.25)]}],
+    ),
+    "groupEdge": (
+        [{"faces": [face(0.02, 0.3, height=0.12), *ROW]}],
+        [{"faces": ROW}, {"faces": [face(0.05, 0.3), face(0.6, 0.3)]}],
+        [{}, {"faces": [face(0.02, 0.3)]}],
+    ),
+    "groupGap": (
+        [{"faces": [face(left, 0.3, height=0.1) for left in (0.12, 0.24, 0.36, 0.78)]}],
+        [{"faces": ROW}],
+        [{}, {"faces": [face(0.1, 0.3), face(0.7, 0.3)]}],
     ),
     "right": (
         [{"subject": {"left": 0.5}}, {"subject": {"left": 0.4}, "genre": "object", "intent": "left"}],
@@ -74,14 +121,21 @@ CASES = {
     ),
     "closer": (
         [{"subject": {"width": 0.2, "height": 0.2}},
-         {"subject": {"width": 0.2, "height": 0.2, "kind": "food"}, "genre": "food", "intent": "detail"}],
-        [{}, {"subject": {"width": 0.2}}],
+         {"subject": {"width": 0.2, "height": 0.2, "kind": "food"}, "genre": "food", "intent": "detail"},
+         {**UPPER, "faces": [face(0.45, 0.3, height=0.07)]}],
+        [{}, {"subject": {"width": 0.2}}, {**UPPER, "faces": [face(0.4, 0.25)]}],
         [{"subject": None}, {"subject": {"width": 0.2, "height": 0.2}, "genre": "object", "intent": "left"}],
     ),
     "dark": (
         [{"light": {"mean": 40}}],
         [{}, {"light": {"mean": 70}}],
         [{"light": {"mean": 40}, "exposureChanged": True}],
+    ),
+    "faceDark": (
+        [{"faces": [DARK_FACE]}, {**UPPER, "faces": [DARK_FACE]}],
+        # A darker face in ordinary light, and a group where only one person is in the shade.
+        [{"faces": [face(0.4, 0.25, light={"face": 65, "around": 120})]}, {"faces": [DARK_FACE, face(0.6, 0.25)]}],
+        [{}, {"faces": [DARK_FACE], "exposureChanged": True}],
     ),
     "shade": (
         [{"comparison": {"highlights": 70, "around": 170}},
@@ -90,12 +144,14 @@ CASES = {
         [{}, {"comparison": {"highlights": 130, "around": 200}}, {"comparison": {"highlights": 60, "around": 80}}],
         [{"comparison": {"highlights": 40, "around": 200}, "subject": {"kind": "phone"}},
          {"comparison": {"highlights": 40, "around": 200}, "subject": {"kind": None}},
-         {"comparison": {"highlights": 70, "around": 170}, "exposureChanged": True}, {"comparison": None}],
+         {"comparison": {"highlights": 70, "around": 170}, "exposureChanged": True}, {"comparison": None},
+         {"comparison": {"highlights": 70, "around": 170}, "faces": [face(0.4, 0.25)]}],
     ),
     "backlit": (
         [{"subject": None, "light": {"center": 60, "surroundings": 160}}],
         [{"subject": None}, {"subject": None, "light": {"center": 115, "surroundings": 200}}],
-        [{"light": {"center": 60, "surroundings": 160}}],
+        [{"light": {"center": 60, "surroundings": 160}},
+         {"subject": None, "light": {"center": 60, "surroundings": 160}, "faces": ROW}],
     ),
     "bright": (
         [{"light": {"brightShare": 0.5}}],

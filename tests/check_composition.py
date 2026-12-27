@@ -5,7 +5,7 @@ from PIL import Image
 from playwright.sync_api import expect
 
 from browser_support import (
-    FIXTURES, PHONE, canvas_camera, check_jpeg, choose_composition, download, load_photo, open_browser, open_camera,
+    FIXTURES, PHONE, canvas_camera, check_jpeg, choose_composition, detected_face as face, download, load_photo, open_browser, open_camera,
     open_tool, parse_arguments, save_shot, select_format, set_camera_option,
 )
 
@@ -313,6 +313,76 @@ def check_genre_advice(page):
         page.get_by_role("button", name="写真を整える").click()
 
 
+def check_face_advice(page):
+    advice = page.locator("#camera-advice")
+    person = {"left": 0.2, "top": 0.1, "width": 0.6, "height": 0.9, "kind": "person", "confidence": 0.95}
+    everyone = {**person, "left": 0, "top": 0, "width": 1, "height": 1}
+
+    def show(faces, subject=person):
+        page.evaluate("([faces, subject]) => { window.testFaces = faces; window.testSubjects = [subject]; }",
+                      [faces, subject])
+
+    page.evaluate("window.darkFrame = false")
+    show([])
+    select_format(page, "feed")
+    open_camera(page)
+    set_camera_option(page, "自動検出", True)
+    page.get_by_role("button", name="カメラを開始").click()
+    keep_controls(page)
+    page.locator("#subject-mode").get_by_text("人物", exact=True).click()
+    choose_composition(page, "上半身")
+    # A person seen from behind has no face, so the example for the composition stays.
+    expect(advice).to_have_text("目元を上の線に近づけましょう")
+    show([face(0.42, 0.45)])
+    expect(advice).to_contain_text("少し下に向けましょう")
+    show([face(0.42, 0.12)])
+    expect(advice).to_contain_text("少し上に向けましょう")
+    show([face(0.42, 0.25)])
+    expect(advice).to_have_text("目元が上の線に合っています")
+    show([face(0.42, 0.03)])
+    expect(advice).to_contain_text("頭上が狭め")
+    backlit = {"face": 45, "around": 180}
+    show([face(0.42, 0.25, light=backlit)])
+    expect(advice).to_contain_text("顔が暗め")
+    # A darker face in ordinary light is not a lighting problem.
+    show([face(0.42, 0.25, light={"face": 65, "around": 120})])
+    expect(advice).to_have_text("目元が上の線に合っています")
+    # Faces outside every person, such as posters or pets, and sideways faces are ignored.
+    show([face(0.42, 0.45)], {**person, "left": 0, "width": 0.3})
+    expect(advice).to_have_text("目元を上の線に近づけましょう")
+    sideways = face(0.42, 0.45)
+    for point in sideways["points"]:
+        point["y"] = 0.55
+    show([face(0.42, 0.25)])
+    expect(advice).to_have_text("目元が上の線に合っています")
+    show([sideways])
+    expect(advice).to_have_text("目元を上の線に近づけましょう")
+
+    keep_controls(page)
+    choose_composition(page, "視線の先に余白")
+    show([face(0.6, 0.25, turn=0.3)])
+    expect(advice).to_have_text("顔の向く側を広く。少し右に向けましょう")
+    show([face(0.24, 0.25, turn=-0.3)])
+    expect(advice).to_have_text("顔の向く側を広く。少し左に向けましょう")
+    show([face(0.24, 0.25, turn=0.3)])
+    expect(advice).to_have_text("目元が上の線に合っています")
+
+    # Several people: watch both ends, and ignore a much smaller passer-by.
+    row = [face(left, 0.3, height=0.12) for left in (0.3, 0.45, 0.6)]
+    show([face(0.02, 0.3, height=0.12), *row], everyone)
+    expect(advice).to_contain_text("端の人が切れそう")
+    show([*row, face(0.0, 0.3, height=0.05)], everyone)
+    expect(advice).to_have_text("視線の先に余白を残しましょう")
+    show([face(left, 0.3, height=0.1) for left in (0.12, 0.24, 0.36, 0.78)], everyone)
+    expect(advice).to_have_text("端の人に少し寄ってもらいましょう")
+
+    page.get_by_role("button", name="撮影する").click()
+    expect(page.locator("#shot-note")).to_contain_text("少し離れています")
+    save_shot(page)
+    show([])
+    page.evaluate("window.testSubjects = []")
+
+
 def check_plush_guides(page):
     select_format(page, "story")
     open_camera(page)
@@ -474,13 +544,14 @@ def main():
         page.add_init_script("""
             window.darkFrame = false;
             window.testSubjects = [];
+            window.testFaces = [];
             window.detectorStarts = 0;
             // The app still runs the real guidance logic. Only detector results are simulated.
             window.Worker = class extends EventTarget {
                 postMessage({type}) {
                     if (type === "init") window.detectorStarts += 1;
                     const data = type === "init" ? {type: "ready"}
-                        : {type: "result", subjects: window.testSubjects};
+                        : {type: "result", subjects: window.testSubjects, faces: window.testFaces};
                     queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", {data})));
                 }
                 terminate() {}
@@ -496,6 +567,7 @@ def main():
         check_story_capture(page)
         page.evaluate("window.paintSubjects = true")
         check_genre_advice(page)
+        check_face_advice(page)
         page.evaluate("window.paintSubjects = false")
         check_plush_guides(page)
         check_landscape_capture(browser, args.url)

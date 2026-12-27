@@ -305,7 +305,8 @@ function showLandscapeBoundary(candidate) {
 // What to say while there is nothing to suggest.
 function restingCue(scene) {
   if (cameraMission?.genre === "auto") return "ready";
-  if (scene.preset) return objectPoint && genre === "object" ? "marked" : "guide";
+  if (objectPoint && genre === "object") return "marked";
+  if (scene.preset) return eyesOnLine(scene) ? "eyesSet" : "guide";
   if (!cameraOptions.detection) return "ready";
   if (!scene.subject) return cameraOptions.grid ? "uncertain" : "ready";
   return needsFraming(scene) ? "ready" : "framed";
@@ -352,12 +353,15 @@ function checkFrame() {
     const canDetect = !lightMission && genre !== "plush" && cameraOptions.detection && light.mean >= 54 && !objectPoint;
     const intent = selectedIntent();
     const preset = compositionPresets[genre]?.[intent];
+    const findsFaces = genre === "person" || genre === "auto";
     let subject = null;
+    let faces = [];
     if (genre === "landscape") {
       showLandscapeBoundary(canDetect ? horizontalBoundary(pixels, sampleWidth, sampleHeight) : null);
     } else if (canDetect) {
-      subjectDetector.queue(now, crop);
+      subjectDetector.queue(now, crop, findsFaces);
       subject = subjectDetector.select(now, genre, intent);
+      if (findsFaces && (!subject || subject.kind === "person")) faces = mainFaces(subjectDetector.currentFaces(now));
       if (!subject && genre === "auto" && !subjectDetector.hasSubjects()) {
         subject = findSubject(pixels, sampleWidth, sampleHeight);
       }
@@ -370,7 +374,7 @@ function checkFrame() {
 
     shakeMeter.add(pixels, sampleWidth, sampleHeight, now);
     const scene = {
-      genre, intent, preset, subject, light,
+      genre, intent, preset, subject, faces, light,
       comparison: subject && measureSubject(pixels, sampleWidth, sampleHeight, subject),
       tilt: cameraLevel.tilt(),
       shake: shakeMeter.level(),

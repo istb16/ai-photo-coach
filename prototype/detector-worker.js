@@ -1,4 +1,5 @@
 import * as ort from "./vendor/onnxruntime/ort.wasm.min.mjs";
+import { createFaceModel } from "./face-model.js";
 
 const modelSize = 416;
 const strides = [8, 16, 32, 64];
@@ -7,6 +8,8 @@ const targetClasses = new Map([
   ...Array.from({ length: 10 }, (_, index) => [46 + index, "food"]),
   [67, "phone"],
 ]);
+// Chosen on labelled photos to find each kind more often at a similar rate of wrong reports.
+const minimumConfidence = { person: 0.39, food: 0.42, dish: 0.45, phone: 0.45 };
 const sampleCount = modelSize * modelSize;
 const channels = new Float32Array(sampleCount * 3);
 
@@ -16,11 +19,12 @@ ort.env.logLevel = "error";
 ort.env.wasm.wasmPaths = new URL("./vendor/onnxruntime/", import.meta.url).href;
 
 function normalize(pixels) {
-  // RGB input and normalization match the OpenCV Zoo reference for this checkpoint.
+  // NanoDet was trained on images read by OpenCV, so the channels go in as blue, green, red.
+  // The OpenCV Zoo demo passes RGB with these same values, which lowers the confidence.
   for (let i = 0; i < sampleCount; i += 1) {
-    channels[i] = (pixels[i * 4] - 103.53) / 57.375;
+    channels[i] = (pixels[i * 4 + 2] - 103.53) / 57.375;
     channels[sampleCount + i] = (pixels[i * 4 + 1] - 116.28) / 57.12;
-    channels[sampleCount * 2 + i] = (pixels[i * 4 + 2] - 123.675) / 58.395;
+    channels[sampleCount * 2 + i] = (pixels[i * 4] - 123.675) / 58.395;
   }
   return new ort.Tensor("float32", channels, [1, 3, modelSize, modelSize]);
 }
@@ -73,8 +77,7 @@ function decode(outputs, content) {
         }
       }
       const kind = targetClasses.get(id);
-      const minimumConfidence = kind === "phone" ? 0.48 : kind === "dish" ? 0.42 : 0.36;
-      if (!kind || confidence < minimumConfidence) continue;
+      if (!kind || confidence < minimumConfidence[kind]) continue;
 
       const x = (point % grid) * stride + (stride - 1) / 2;
       const y = Math.floor(point / grid) * stride + (stride - 1) / 2;
@@ -102,6 +105,25 @@ function decode(outputs, content) {
 
 let runtime;
 let processing = false;
+let faceModel = null;
+let faceModelRequested = false;
+
+// Only pictures of people need the face model. It loads beside detection, which goes on without it if it fails.
+function requestFaceModel() {
+  if (faceModelRequested) return;
+  faceModelRequested = true;
+  createFaceModel(ort).then((model) => { faceModel = model; }, () => {});
+}
+
+async function findFaces(pixels, content) {
+  requestFaceModel();
+  try {
+    return faceModel ? await faceModel.find(pixels, modelSize, content) : [];
+  } catch {
+    faceModel = null;
+    return [];
+  }
+}
 
 self.addEventListener("message", async (event) => {
   if (event.data.type === "init") {
@@ -119,12 +141,15 @@ self.addEventListener("message", async (event) => {
   if (event.data.type !== "frame" || !runtime || processing) return;
   processing = true;
   try {
-    const pixels = new Uint8ClampedArray(event.data.buffer);
+    const { buffer, content, findsFaces } = event.data;
+    const pixels = new Uint8ClampedArray(buffer);
     const input = normalize(pixels);
     let outputs;
     try {
       outputs = await runtime.run({ [runtime.inputNames[0]]: input });
-      self.postMessage({ type: "result", subjects: decode(outputs, event.data.content) });
+      const subjects = decode(outputs, content);
+      const faces = findsFaces && subjects.some(({ kind }) => kind === "person") ? await findFaces(pixels, content) : [];
+      self.postMessage({ type: "result", subjects, faces });
     } finally {
       input.dispose();
       if (outputs) {
