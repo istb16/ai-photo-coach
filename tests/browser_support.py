@@ -53,6 +53,26 @@ def load_photo(page, archive, name, mime_type="image/jpeg"):
     })
 
 
+def canvas_camera(width, height, paint, interval=35):
+    """Script that replaces the camera with a canvas. `paint` runs for every frame and draws on `drawing`."""
+    return """
+        navigator.mediaDevices.getUserMedia = async ({video}) => {
+            window.requestedVideo = video;
+            const canvas = document.createElement("canvas");
+            [canvas.width, canvas.height] = [%d, %d];
+            const drawing = canvas.getContext("2d");
+            const paint = () => { %s };
+            paint();
+            const stream = canvas.captureStream(30);
+            const timer = setInterval(() => {
+                if (stream.getVideoTracks()[0].readyState === "ended") clearInterval(timer);
+                else paint();
+            }, %d);
+            return stream;
+        };
+    """ % (width, height, paint, interval)
+
+
 def open_tool(page, name):
     page.locator("#tool-tabs").get_by_role("button", name=name, exact=True).click()
 

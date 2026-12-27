@@ -1,9 +1,13 @@
 """Check the first screen, file input and camera entry in Chromium."""
+from collections import Counter
 from pathlib import Path
+import re
 
 from playwright.sync_api import expect
 
-from browser_support import PHONE, open_browser, open_camera, parse_arguments, record_requests, set_camera_option
+from browser_support import (
+    PHONE, open_browser, open_camera, parse_arguments, record_requests, select_format, set_camera_option,
+)
 
 
 PHOTO = Path(__file__).resolve().parent / "fixtures/composition/pizza.jpg"
@@ -177,6 +181,41 @@ def check_desktop(browser, url):
     page.close()
 
 
+def check_script_names(browser, url):
+    """The scripts share one scope, where a second function with the same name silently replaces the first."""
+    page = browser.new_page()
+    assert page.goto(url).ok
+    sources = page.locator("script[src]").evaluate_all("scripts => scripts.map((script) => script.src)")
+    names = Counter()
+    for source in sources:
+        names.update(re.findall(r"^(?:async )?function (\w+)", page.request.get(source).text(), re.MULTILINE))
+    assert names, sources
+    assert not [name for name, count in names.items() if count > 1], names
+    page.close()
+
+
+def check_format_tools(browser, url):
+    """Each format shows only the tools it can use, also after a visit that ended in another format."""
+    page = browser.new_page(**PHONE)
+    shared = ["写真", "形", "明るさ", "水平"]
+
+    def check(mode, names):
+        select_format(page, mode)
+        tabs = page.locator("#tool-tabs button:visible")
+        expect(tabs).to_have_count(len(names))
+        assert {name.strip() for name in tabs.all_inner_texts()} == set(names), tabs.all_inner_texts()
+
+    for _ in range(2):
+        assert page.goto(url).ok
+        page.keyboard.press("Escape")
+        page.locator("#start-sample").click()
+        check("feed", [*shared, "位置", "比べる"])
+        check("carousel", [*shared, "位置"])
+        check("story", [*shared, "位置", "比べる"])
+        check("original", shared)
+    page.close()
+
+
 if __name__ == "__main__":
     url = parse_arguments(__doc__).url
     with open_browser(fake_camera=True) as browser:
@@ -184,4 +223,6 @@ if __name__ == "__main__":
         check_mobile(browser, url, 320, 568)
         check_mobile(browser, url, 390, 844)
         check_desktop(browser, url)
-    print("Chromium: splash, photo and camera above the fold, keyboard access, drop, manual shutter, and JPEG export passed.")
+        check_format_tools(browser, url)
+        check_script_names(browser, url)
+    print("Chromium: splash, format tools, photo and camera above the fold, keyboard access, drop, manual shutter, and JPEG export passed.")

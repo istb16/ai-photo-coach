@@ -31,15 +31,7 @@ const captureSize = document.querySelector("#camera-capture-size");
 const cameraControls = cameraView.querySelector(".camera-controls");
 const cameraHeading = cameraView.querySelector(".camera-heading");
 const settingsButton = document.querySelector("#camera-settings-open");
-const activeTools = document.querySelector("#camera-active-tools");
-const cameraTools = document.querySelector("#camera-tools");
-const zoomTool = document.querySelector("#zoom-tool");
-const timerTool = document.querySelector("#timer-tool");
-const exposureTool = document.querySelector("#exposure-tool");
-const exposure = document.querySelector("#exposure");
-const exposureValue = document.querySelector("#exposure-value");
-const resetExposure = document.querySelector("#reset-exposure");
-const countdown = document.querySelector("#camera-countdown");
+const toolControls = document.querySelector("#camera-tools");
 const cameraOptions = cameraSettings.options;
 const controlsToggle = document.querySelector("#camera-controls-toggle");
 const cameraIntro = cameraView.querySelector(".camera-intro");
@@ -60,44 +52,6 @@ const lightSample = document.createElement("canvas");
 lightSample.width = sampleWidth;
 lightSample.height = sampleHeight;
 const lightContext = lightSample.getContext("2d", { willReadFrequently: true });
-const messages = {
-  idle: t("カメラを開始すると、構図と明るさのガイドが表示されます。"),
-  ready: t("撮りたい位置でシャッターを押せます"),
-  checking: t("位置と明るさを確認しています"),
-  uncertain: t("グリッドを目安に構図を決めましょう"),
-  right: t("カメラを少し右に向けましょう"),
-  left: t("カメラを少し左に向けましょう"),
-  up: t("カメラを少し上に向けましょう"),
-  down: t("カメラを少し下に向けましょう"),
-  closer: t("もう少し近づいてみましょう"),
-  edge: t("枠の端にあります。少し引きましょう"),
-  fullEdge: t("頭上と足元が入るよう引きましょう"),
-  marked: t("目印を見ながら位置を決めましょう"),
-  framed: t("主役が中央付近に入っています"),
-  dark: t("暗めです。光のある方へ向けましょう"),
-  backlit: t("中央が暗めです。光の向きを変えましょう"),
-  bright: t("明るめです。光源を枠から外しましょう"),
-};
-
-const adviceIcons = {
-  right: "right", left: "left", up: "up", down: "down", closer: "closer",
-  edge: "wider", fullEdge: "wider", dark: "sun", backlit: "sun", bright: "sun",
-};
-
-// The same observations after the capture, when the camera can no longer be moved for this photo.
-const shotNotes = {
-  right: t("主役が右寄りです。撮り直すなら、カメラを少し右へ向けましょう。"),
-  left: t("主役が左寄りです。撮り直すなら、カメラを少し左へ向けましょう。"),
-  up: t("主役が上寄りです。撮り直すなら、カメラを少し上へ向けましょう。"),
-  down: t("主役が下寄りです。撮り直すなら、カメラを少し下へ向けましょう。"),
-  closer: t("主役が小さめです。撮り直すなら、もう少し近づきましょう。"),
-  edge: t("主役が枠の端にあります。全体を残すなら、少し引いて撮り直しましょう。"),
-  fullEdge: t("頭上か足元の余白が少なめです。撮り直すなら、少し引きましょう。"),
-  framed: t("主役が中央付近に入っています。"),
-  dark: t("暗めに写っています。撮り直すなら、光のある方へ向きを変えましょう。"),
-  backlit: t("中央が周りより暗めです。撮り直すなら、主役に光が当たる向きを試しましょう。"),
-  bright: t("明るい部分が広めです。撮り直すなら、光源を枠から外してみましょう。"),
-};
 
 let cameraSession = 0;
 let cameraMission = null;
@@ -117,9 +71,6 @@ let objectPoint = null;
 let lastBoundary = null;
 let boundaryFrames = 0;
 let detecting = cameraOptions.detection;
-let zoomLevel = 1;
-let zoomChanged = false;
-let countdownTimer = null;
 
 function setAdvice(message, icon = "tip") {
   cameraAdvice.removeAttribute("data-guidance");
@@ -173,7 +124,7 @@ function updateDetection() {
 function stopCamera(message = messages.idle) {
   cameraSession += 1;
   clearInterval(lightTimer);
-  cancelCountdown();
+  cameraTools.cancelCountdown();
   subjectDetector.close();
   nightPhoto.close();
   detectionStatus.hidden = true;
@@ -189,8 +140,7 @@ function stopCamera(message = messages.idle) {
   }
   video.pause();
   video.srcObject = null;
-  zoomChanged = false;
-  syncTools();
+  cameraTools.sync(null);
   capturing = false;
   resetGuidance();
   cameraStart.disabled = false;
@@ -223,7 +173,7 @@ function showCameraControls() {
     // Keep controls in place while keyboard focus is using them.
     const focused = document.activeElement;
     const keyboardFocus = focused.matches(":focus-visible")
-      && [subjectMode, cameraTools, settingsButton, clearObjectMarker].some((control) => control.contains(focused));
+      && [subjectMode, toolControls, settingsButton, clearObjectMarker].some((control) => control.contains(focused));
     if (keyboardFocus || cameraSettings.isOpen()) showCameraControls();
     else hideCameraControls();
   }, controlsVisibleFor);
@@ -289,19 +239,6 @@ function syncDetectionOption() {
   detectionDownload.textContent = lightMission ? t("光の向きは映像の明るさを使って案内します。")
     : genre === "plush" ? t("ぬい撮りではガイド線と手動の目印を使います。")
       : cameraOptions.detection ? objectModelNote : t("自動検出はオフです。詳細設定でオンにできます。");
-}
-
-function radioOption(name, value, text, checked) {
-  const label = document.createElement("label");
-  const option = document.createElement("input");
-  option.type = "radio";
-  option.name = name;
-  option.value = value;
-  option.checked = checked;
-  const caption = document.createElement("span");
-  caption.textContent = text;
-  label.append(option, caption);
-  return label;
 }
 
 function syncCompositionOptions() {
@@ -371,7 +308,7 @@ function checkFrame() {
   try {
     const crop = frameCrop();
     // Zooming changes the picture inside the same crop, so earlier candidates no longer apply.
-    const cropKey = [...crop.map(Math.round), zoomLevel].join(",");
+    const cropKey = [...crop.map(Math.round), cameraTools.zoomLevel()].join(",");
     if (currentCrop !== cropKey) {
       currentCrop = cropKey;
       subjectDetector.track(cropKey);
@@ -401,7 +338,7 @@ function checkFrame() {
     const observed = lightMission || (lighting !== "ready" && !needsMovement) ? lighting
       : !preset && !cameraOptions.detection ? "ready" : framing;
     // Overall brightness is now the person's choice, so the camera's own level no longer describes the photo.
-    const cue = exposure.valueAsNumber && ["dark", "bright"].includes(observed) ? "ready" : observed;
+    const cue = cameraTools.exposureChanged() && ["dark", "bright"].includes(observed) ? "ready" : observed;
     const nearby = subject?.kind === lastSubject?.kind && nearbySubject(subject, lastSubject);
     if (cue !== lastCue || !nearby) {
       lastCue = cue;
@@ -433,111 +370,13 @@ function showSubject(subject) {
   subjectFrame.dataset.label = { person: t("人物"), food: t("料理"), dish: t("食器"), phone: t("スマホ") }[subject.kind] ?? "";
 }
 
-function supportedZoomLevels() {
-  const [track] = cameraStream?.getVideoTracks() ?? [];
-  const { min, max } = track?.getCapabilities?.().zoom ?? {};
-  return [0.5, 1, 2].filter((level) => level >= min && level <= max);
-}
-
-async function applyZoom(level) {
-  const [track] = cameraStream.getVideoTracks();
-  zoomLevel = level;
-  zoomChanged = true;
-  syncActiveTools();
-  try {
-    // New constraints replace the old ones, so keep the requested camera and resolution.
-    await track.applyConstraints({ ...track.getConstraints(), advanced: [{ zoom: level }] });
-  } catch {
-    if (cameraStream?.getVideoTracks()[0] !== track || zoomLevel !== level) return;
-    zoomLevel = track.getSettings().zoom ?? 1;
-    for (const option of zoomTool.querySelectorAll("input")) option.checked = Number(option.value) === zoomLevel;
-    syncActiveTools();
-  }
-}
-
-function syncZoomTool() {
-  const levels = supportedZoomLevels();
-  const available = levels.length > 1;
-  if (cameraStream) cameraSettings.showZoom(available);
-  zoomTool.hidden = !available || !cameraOptions.zoom;
-  if (!available) return;
-  if (!cameraOptions.zoom) {
-    if (zoomChanged && zoomLevel !== 1) applyZoom(1);
-    zoomLevel = 1;
-    return;
-  }
-  if (!levels.includes(zoomLevel)) zoomLevel = 1;
-  zoomTool.querySelector(".options").replaceChildren(...levels.map((level) =>
-    radioOption("zoom-level", String(level), `${level}×`, level === zoomLevel)));
-  const [track] = cameraStream.getVideoTracks();
-  if (track.getSettings().zoom !== zoomLevel) applyZoom(zoomLevel);
-}
-
-function timerSeconds() {
-  return timerTool.hidden ? 0 : Number(timerTool.querySelector(":checked").value);
-}
-
-function exposureLabel() {
-  const level = exposure.valueAsNumber;
-  return level ? `${level > 0 ? "+" : "−"}${Math.abs(level).toFixed(1)}` : "0";
-}
-
-// Safari cannot change the camera's exposure. Scale display values instead: one step is about one stop.
-function exposureFactor() {
-  return 2 ** (exposure.valueAsNumber / 2.2);
-}
-
-function syncExposure() {
-  const changed = exposure.valueAsNumber !== 0;
-  exposureValue.value = exposureLabel();
-  exposure.setAttribute("aria-valuetext", exposureLabel());
-  resetExposure.disabled = !changed;
-  video.style.filter = changed ? `brightness(${exposureFactor()})` : "";
-  syncActiveTools();
-}
-
-// Match the preview's CSS brightness() without the canvas filter, which Safari lacks.
-function applyExposure(drawing, { width, height }) {
-  const factor = exposureFactor();
-  if (factor === 1) return;
-  // Color dodge divides by the inverse of the fill, and a black veil multiplies by what it leaves.
-  const level = Math.round(255 * (1 - 1 / factor));
-  drawing.save();
-  drawing.globalCompositeOperation = factor > 1 ? "color-dodge" : "source-over";
-  drawing.fillStyle = factor > 1 ? `rgb(${level}, ${level}, ${level})` : `rgba(0, 0, 0, ${1 - factor})`;
-  drawing.fillRect(0, 0, width, height);
-  drawing.restore();
-}
-
-// Tools hide with the other controls, so name the ones that still affect the next photo.
-function syncActiveTools() {
-  const seconds = timerSeconds();
-  const active = [
-    !zoomTool.hidden && zoomLevel !== 1 && `${zoomLevel}×`,
-    cameraOptions.night && t("ナイトモード"),
-    exposure.valueAsNumber !== 0 && t("明るさ {level}", { level: exposureLabel() }),
-    seconds > 0 && t("{seconds}秒", { seconds }),
-  ].filter(Boolean);
-  activeTools.textContent = active.join(" · ");
-  activeTools.hidden = !active.length;
-}
-
-function syncTools() {
-  syncZoomTool();
-  if (!cameraOptions.timer) timerTool.querySelector('[value="0"]').checked = true;
-  timerTool.hidden = !cameraOptions.timer || !cameraStream;
-  if (!cameraOptions.exposure) exposure.value = "0";
-  exposureTool.hidden = !cameraOptions.exposure || !cameraStream;
-  syncExposure();
-}
-
 function applyCameraOptions() {
   cameraView.classList.toggle("guidance-off", !cameraOptions.advice);
   syncDetectionOption();
   const detectionChanged = detecting !== cameraOptions.detection;
   detecting = cameraOptions.detection;
   if (cameraStop.hidden) return;
-  syncTools();
+  cameraTools.sync(cameraStream);
   updateCaptureSize();
   if (detectionChanged) {
     resetGuidance();
@@ -546,37 +385,13 @@ function applyCameraOptions() {
   checkFrame();
 }
 
-function setShutterLabel(label, counting) {
-  shutter.querySelector("span").textContent = label;
-  shutter.toggleAttribute("data-counting", counting);
-}
-
-function cancelCountdown() {
-  clearTimeout(countdownTimer);
-  countdownTimer = null;
-  countdown.hidden = true;
-  setShutterLabel(t("撮影する"), false);
-}
-
-function countDown(seconds) {
-  if (seconds === 0) {
-    cancelCountdown();
-    takePhoto();
-    return;
-  }
-  countdown.textContent = String(seconds);
-  countdown.hidden = false;
-  countdownTimer = setTimeout(() => countDown(seconds - 1), 1000);
-}
-
 function pressShutter() {
-  const seconds = timerSeconds();
-  if (countdownTimer !== null) {
-    cancelCountdown();
+  const seconds = cameraTools.timerSeconds();
+  if (cameraTools.isCounting()) {
+    cameraTools.cancelCountdown();
   } else if (seconds) {
     if (cameraView.classList.contains("camera-live")) hideCameraControls();
-    setShutterLabel(t("タイマーを止める"), true);
-    countDown(seconds);
+    cameraTools.startCountdown(seconds, takePhoto);
   } else {
     takePhoto();
   }
@@ -625,7 +440,7 @@ async function startCamera() {
     updateCaptureSize();
     cameraAdvice.after(subjectMode);
     syncCompositionOptions();
-    syncTools();
+    cameraTools.sync(cameraStream);
     updateDetection();
     setGuidance(t("映像を確認しています。"));
     checkFrame();
@@ -706,7 +521,7 @@ async function takePhoto() {
     } else {
       drawing.drawImage(video, ...crop, 0, 0, capture.width, capture.height);
     }
-    applyExposure(drawing, capture);
+    cameraTools.applyExposure(drawing, capture);
     blob = await encodeJPEG(capture, mode === "original" ? 0.97 : 0.94);
     if (session === cameraSession && take) take.preview = await captureThumbnail(capture);
   } catch {
@@ -771,26 +586,11 @@ cameraView.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && cameraView.classList.contains("camera-live")) cameraStop.click();
 });
 settingsButton.addEventListener("click", () => {
-  cancelCountdown();
+  cameraTools.cancelCountdown();
   cameraSettings.open();
 });
 cameraSettings.onChange(applyCameraOptions);
 cameraSettings.onClose(showCameraControls);
-zoomTool.addEventListener("change", ({ target }) => applyZoom(Number(target.value)));
-timerTool.addEventListener("change", () => {
-  cancelCountdown();
-  syncActiveTools();
-});
-exposure.addEventListener("input", () => {
-  syncExposure();
-  // A long drag has no click until it ends, so keep the slider in place meanwhile.
-  showCameraControls();
-});
-resetExposure.addEventListener("click", () => {
-  exposure.value = "0";
-  exposure.focus({ preventScroll: true });
-  syncExposure();
-});
 shutter.addEventListener("click", pressShutter);
 subjectMode.addEventListener("change", ({ target, isTrusted }) => {
   if (target.name === "composition") {
