@@ -19,16 +19,19 @@ PAGE_ASSETS = {
     "/splash.css", "/splash.webp", "/vendor/shippori-mincho/shippori-mincho-splash.woff2",
     "/vendor/noto-sans-jp/noto-sans-jp-ui.css", "/vendor/noto-sans-jp/noto-sans-jp-ui.woff2",
     "/photo-coach.js", "/photo-adjustments.js", "/comparison-card.js", "/carousel-design.js", "/shot-review.js",
-    "/carousel.js", "/editor.js", "/composition.js", "/subject-detector.js", "/night-photo.js",
+    "/carousel.js", "/editor.js", "/composition.js", "/person-advice.js", "/subject-detector.js", "/night-photo.js",
     "/camera-messages.js", "/camera-tools.js", "/camera-level.js", "/camera.js",
     "/photo-practice.js", "/receipt-design.js", "/memory-receipt.js",
 }
 DETECTOR_ASSETS = {
-    "/detector-worker.js", "/models/nanodet-416-int8.onnx",
+    "/detector-worker.js", "/face-model.js", "/models/nanodet-416-int8.onnx",
     "/vendor/onnxruntime/ort.wasm.min.mjs",
     "/vendor/onnxruntime/ort-wasm-simd-threaded.mjs",
     "/vendor/onnxruntime/ort-wasm-simd-threaded.wasm",
 }
+
+# The face model loads only when a person is in the picture, which the browser's test camera never shows.
+PERSON_ASSETS = {"/models/yunet-2026may.onnx"}
 
 
 def check_privacy(browser, url):
@@ -135,7 +138,7 @@ def check_privacy(browser, url):
         target = urlsplit(request.url)
         assert request.method == "GET" and request.post_data is None, request.method
         assert target.netloc == origin and not target.query, request.url
-        assert target.path in PAGE_ASSETS | DETECTOR_ASSETS, request.url
+        assert target.path in PAGE_ASSETS | DETECTOR_ASSETS | PERSON_ASSETS, request.url
         loaded_assets.add(target.path)
     assert DETECTOR_ASSETS <= loaded_assets, DETECTOR_ASSETS - loaded_assets
     assert worker_headers, "No detector worker response"
