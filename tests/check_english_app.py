@@ -85,7 +85,7 @@ def check_screens(browser, url, options):
 
     page.goto(url + "?lang=en")
     expect(page.locator("html")).to_have_attribute("lang", "en")
-    expect(page.locator("#start-title")).to_have_text("Edit a photo")
+    expect(page.locator("#start-title")).to_have_text("Shoot with live tips")
     expect(page.locator(".splash-promise")).to_have_text("Your photos and videoare never sent to a server")
     check("splash")
     page.keyboard.press("Escape")
@@ -160,11 +160,13 @@ def check_screens(browser, url, options):
         page.locator("#subject-mode").get_by_text(subject, exact=True).click()
         check(f"camera {subject}")
     page.evaluate("showCameraControls()")
+    page.locator("#exposure-open").click()
     page.locator("#exposure").fill("1")
-    page.locator("#timer-tool").get_by_text("3 s", exact=True).click()
+    page.locator("#timer").click()
     check("timer")
     page.evaluate("showCameraControls()")
-    page.locator("#timer-tool").get_by_text("Off", exact=True).click()
+    for _ in range(2):
+        page.locator("#timer").click()
     click("Take photo")
     expect(page.get_by_role("dialog", name="Your photo")).to_be_visible()
     check("photo review")
@@ -184,9 +186,9 @@ def check_screens(browser, url, options):
 
     page.get_by_role("link", name="日本語", exact=True).click()
     expect(page.locator("html")).to_have_attribute("lang", "ja")
-    expect(page.locator("#start-title")).to_have_text("写真を整える")
+    expect(page.locator("#start-title")).to_have_text("構図を見ながら撮る")
     page.get_by_role("link", name="English", exact=True).click()
-    expect(page.locator("#start-title")).to_have_text("Edit a photo")
+    expect(page.locator("#start-title")).to_have_text("Shoot with live tips")
     assert not errors, errors
     context.close()
 
