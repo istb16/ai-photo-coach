@@ -3,12 +3,12 @@ import * as ort from "./vendor/onnxruntime/ort.wasm.min.mjs";
 const modelSize = 416;
 const strides = [8, 16, 32, 64];
 // COCO classes the camera guides understand, with the confidence each one needs.
-// docs/verification/live-composition.md records the measurements and the classes left out.
+// docs/verification has the measurements: detection-accuracy.md for the first four, live-composition.md for the rest.
 const targetClasses = new Map([
-  [[0], "person", 0.36],
-  [[46, 47, 48, 49, 50, 51, 52, 53, 54, 55], "food", 0.36],
-  [[45], "dish", 0.42],
-  [[67], "phone", 0.48],
+  [[0], "person", 0.39],
+  [[46, 47, 48, 49, 50, 51, 52, 53, 54, 55], "food", 0.42],
+  [[45], "dish", 0.45],
+  [[67], "phone", 0.45],
   [[14, 15, 16, 17, 18, 19, 20, 21, 22, 23], "animal", 0.48],
   [[1, 2, 3, 4, 5, 6, 7, 8], "vehicle", 0.42],
   [[39], "drink", 0.42], // bottle
@@ -29,11 +29,12 @@ ort.env.logLevel = "error";
 ort.env.wasm.wasmPaths = new URL("./vendor/onnxruntime/", import.meta.url).href;
 
 function normalize(pixels) {
-  // RGB input and normalization match the OpenCV Zoo reference for this checkpoint.
+  // NanoDet was trained on images read by OpenCV, so the channels go in as blue, green, red.
+  // The OpenCV Zoo demo passes RGB with these same values, which lowers the confidence.
   for (let i = 0; i < sampleCount; i += 1) {
-    channels[i] = (pixels[i * 4] - 103.53) / 57.375;
+    channels[i] = (pixels[i * 4 + 2] - 103.53) / 57.375;
     channels[sampleCount + i] = (pixels[i * 4 + 1] - 116.28) / 57.12;
-    channels[sampleCount * 2 + i] = (pixels[i * 4 + 2] - 123.675) / 58.395;
+    channels[sampleCount * 2 + i] = (pixels[i * 4] - 123.675) / 58.395;
   }
   return new ort.Tensor("float32", channels, [1, 3, modelSize, modelSize]);
 }
