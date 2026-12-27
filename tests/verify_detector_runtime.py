@@ -1,14 +1,19 @@
 """Run the real detector worker offline without camera permission."""
 import base64
+import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from PIL import Image
 
-from browser_support import open_browser, parse_arguments
+from browser_support import open_browser, parse_arguments, record_requests
 
 
 FACE_MODEL = "/models/yunet-2026may.onnx"
+OUTLINE_MODEL = "/models/u2netp-160.onnx"
+EVALUATION = Path(__file__).with_name("fixtures") / "evaluation"
+# Photos in which the detector finds no known kind, but one thing stands out.
+OUTLINED_PHOTOS = ("flower-01.jpg", "object-03.jpg")
 
 
 def verify_photo_detection(page):
@@ -39,8 +44,8 @@ def verify_photo_detection(page):
             assert face["top"] < 0.3 and 0 < face["light"]["face"] < 255, face
 
 
-def start_worker(page):
-    ready = page.evaluate("""async () => {
+def start_worker(page, outline_only=False):
+    ready = page.evaluate("""async (outlineOnly) => {
         const worker = new Worker("detector-worker.js", {type: "module"});
         window.detectorFixture = worker;
         window.sendDetectorFixture = (message, transfer = []) => new Promise((resolve, reject) => {
@@ -55,24 +60,27 @@ def start_worker(page):
             };
             worker.postMessage(message, transfer);
         });
-        return window.sendDetectorFixture({type: "init"});
-    }""")
+        return window.sendDetectorFixture({type: "init", outlineOnly});
+    }""", outline_only)
     assert ready == {"type": "ready"}, ready
 
 
-def detect(page, path, finds_faces=True):
+def detect(page, path, finds_faces=True, outline=None):
     with Image.open(path) as source:
         photo = source.convert("RGBA")
+    photo.thumbnail((416, 416))
     x, y = (416 - photo.width) // 2, (416 - photo.height) // 2
     frame = Image.new("RGBA", (416, 416), (0, 0, 0, 255))
     frame.paste(photo, (x, y))
-    return page.evaluate("""({data, content, findsFaces}) => {
+    return page.evaluate("""async ({data, content, findsFaces, outline}) => {
         const {buffer} = Uint8ClampedArray.from(atob(data), ch => ch.charCodeAt(0));
-        return window.sendDetectorFixture({type: "frame", buffer, content, findsFaces}, [buffer]);
+        const answer = await window.sendDetectorFixture({type: "frame", buffer, content, findsFaces, outline}, [buffer]);
+        return {...answer, outlineChecked: answer.outline !== undefined};
     }""", {
         "data": base64.b64encode(frame.tobytes()).decode("ascii"),
         "content": {"x": x, "y": y, "width": photo.width, "height": photo.height},
         "findsFaces": finds_faces,
+        "outline": outline,
     })
 
 
@@ -88,6 +96,67 @@ def load_face_model(page, requests):
         if detect(page, fixtures / "full-body.jpg")["faces"]:
             return
     raise AssertionError("The face model did not start")
+
+
+def load_outline_model(page, requests, photo, outline):
+    """The outline model must wait for a subject it is needed for."""
+    detect(page, EVALUATION.parent / "composition" / "dog.jpg", outline={"clear": True})
+    assert not any(url.endswith(OUTLINE_MODEL) for url in requests), requests
+    for _ in range(40):
+        result = detect(page, photo, outline=outline)
+        assert result["type"] == "result", result
+        if result["outlineChecked"]:
+            return result
+    raise AssertionError("The outline model did not start")
+
+
+def check_outline(outline, box):
+    left, top, right, bottom = box
+    found = [outline["left"], outline["top"], outline["left"] + outline["width"], outline["top"] + outline["height"]]
+    assert all(abs(first - second) < 0.12 for first, second in zip(found, (left, top, right, bottom))), (found, box)
+    assert found[0] <= outline["point"]["x"] <= found[2] and found[1] <= outline["point"]["y"] <= found[3], outline
+
+
+def verify_outlines(browser, url):
+    labels = {label["file"]: label["box"] for label in json.loads((EVALUATION / "labels.json").read_text())}
+    context = browser.new_context()
+    requests = record_requests(context)
+    page = context.new_page()
+    assert page.goto(url, wait_until="load").ok
+    start_worker(page)
+    first, *others = OUTLINED_PHOTOS
+    load_outline_model(page, requests, EVALUATION / first, {"clear": True})
+    for name in (first, *others):
+        result = detect(page, EVALUATION / name, outline={"clear": True})
+        assert not result["subjects"] and result["outline"], (name, result)
+        check_outline(result["outline"], labels[name])
+    # Known kinds need no outline, and a person is not an object to photograph.
+    person = EVALUATION.parent / "composition" / "full-body.jpg"
+    assert not detect(page, person, outline={"clear": True})["outlineChecked"]
+    result = detect(page, person, outline={"besides": ["goods"]})
+    assert result["outlineChecked"] and result["outline"] is None, result
+
+    # A chosen subject needs only the outline model, and no known kinds.
+    start_worker(page, outline_only=True)
+    left, top, right, bottom = labels[first]
+    point = {"x": (left + right) / 2, "y": (top + bottom) / 2}
+    for _ in range(40):
+        result = detect(page, EVALUATION / first, outline={"point": point})
+        if result.get("outline"):
+            break
+    check_outline(result["outline"], labels[first])
+    assert not result["subjects"], result
+    context.close()
+
+    context = browser.new_context()
+    context.route("**" + OUTLINE_MODEL, lambda route: route.abort())
+    page = context.new_page()
+    assert page.goto(url, wait_until="load").ok
+    start_worker(page)
+    for _ in range(3):
+        result = detect(page, EVALUATION / first, outline={"clear": True})
+        assert result["type"] == "result" and not result["outlineChecked"], result
+    context.close()
 
 
 def verify_missing_face_model(browser, url):
@@ -144,4 +213,5 @@ if __name__ == "__main__":
         verify_runtime(browser, args.url, args.browser == "chromium")
         if args.browser == "chromium":
             verify_missing_face_model(browser, args.url)
+            verify_outlines(browser, args.url)
     print(f"{args.browser}: real detector initialization and offline inference passed.")

@@ -25,7 +25,8 @@ PAGE_ASSETS = {
     "/photo-practice.js", "/receipt-design.js", "/memory-receipt.js",
 }
 DETECTOR_ASSETS = {
-    "/detector-worker.js", "/face-model.js", "/models/nanodet-416-int8.onnx",
+    "/detector-worker.js", "/face-model.js", "/outline-model.js", "/models/nanodet-416-int8.onnx",
+    "/models/u2netp-160.onnx",
     "/vendor/onnxruntime/ort.wasm.min.mjs",
     "/vendor/onnxruntime/ort-wasm-simd-threaded.mjs",
     "/vendor/onnxruntime/ort-wasm-simd-threaded.wasm",
@@ -56,7 +57,8 @@ def check_privacy(browser, url):
                 super(...args);
                 this.addEventListener("message", ({data}) => {
                     if (data.type === "result") {
-                        document.documentElement.dataset.detectionCompleted = "yes";
+                        // Undefined until the outline model has loaded, which the test camera's plain picture asks for.
+                        if (data.outline !== undefined) document.documentElement.dataset.detectionCompleted = "yes";
                         if (offlineFrames !== null && ++offlineFrames >= 2) {
                             document.documentElement.dataset.offlineDetectionCompleted = "yes";
                         }
@@ -74,7 +76,7 @@ def check_privacy(browser, url):
     disclosure.press("Enter")
     expect(explanation).to_be_visible()
     expect(explanation).to_contain_text("サーバーに送りません")
-    expect(explanation).to_contain_text("約14 MB")
+    expect(explanation).to_contain_text("約17 MB")
     disclosure.press("Enter")
     expect(explanation).to_be_hidden()
     assert len(requests) == initial_requests, requests[initial_requests:]
@@ -124,7 +126,7 @@ def check_privacy(browser, url):
     page.get_by_role("button", name="カメラを開始").click()
     expect(page.locator("#detection-status")).to_contain_text("端末内で検出", timeout=50000)
     frames = page.locator("html")
-    expect(frames).to_have_attribute("data-detection-completed", "yes")
+    expect(frames).to_have_attribute("data-detection-completed", "yes", timeout=30000)
     loaded_requests = len(requests)
     context.set_offline(True)
     page.evaluate('() => window.dispatchEvent(new Event("test-offline"))')

@@ -194,12 +194,15 @@ function steadySubject(previous, subject) {
   return steady;
 }
 
+// Detected kinds that count as an object to photograph.
+const objectKinds = ["phone", "goods", "drink", "plant"];
+
 // Pick one detected candidate for the chosen genre, or none when two are equally likely.
 function mainSubject(subjects, genre, intent) {
   let relevant = subjects.filter(({ kind }) => genre === "auto" || ({
     person: kind === "person",
     food: ["food", "dish", "drink"].includes(kind),
-    object: ["phone", "goods", "drink", "plant"].includes(kind),
+    object: objectKinds.includes(kind),
   })[genre]);
   // With food chosen, a drink is the subject only when there is no food or dish.
   const meal = genre === "food" ? relevant.filter(({ kind }) => kind !== "drink") : [];
