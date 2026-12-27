@@ -4,22 +4,21 @@ import { createFaceModel } from "./face-model.js";
 const modelSize = 416;
 const strides = [8, 16, 32, 64];
 // COCO classes the camera guides understand, with the confidence each one needs.
-// docs/verification has the measurements: detection-accuracy.md for the first four, live-composition.md for the rest.
+// docs/verification/detection-accuracy.md has the measurements.
 const targetClasses = new Map([
-  [[0], "person", 0.39],
-  [[46, 47, 48, 49, 50, 51, 52, 53, 54, 55], "food", 0.42],
-  [[45], "dish", 0.45],
-  [[67], "phone", 0.45],
+  [[0], "person", 0.4],
+  [[46, 47, 48, 49, 50, 51, 52, 53, 54, 55], "food", 0.4],
+  [[45], "dish", 0.58],
+  [[67], "phone", 0.52],
   [[14, 15, 16, 17, 18, 19, 20, 21, 22, 23], "animal", 0.48],
-  [[1, 2, 3, 4, 5, 6, 7, 8], "vehicle", 0.42],
-  [[39], "drink", 0.42], // bottle
-  [[40], "drink", 0.36], // wine glass
-  [[41], "drink", 0.48], // cup
-  [[58], "plant", 0.36], // potted plant
-  [[77], "plush", 0.42], // teddy bear
+  [[1, 2, 3, 4, 5, 6, 7, 8], "vehicle", 0.48],
+  [[39, 40], "drink", 0.45], // bottle, wine glass
+  [[41], "drink", 0.54], // cup
+  [[58], "plant", 0.39], // potted plant
+  [[77], "plush", 0.45], // teddy bear
   [[28, 74], "goods", 0.42], // suitcase and other bags, clock and watch
-  [[25, 63], "goods", 0.48], // umbrella, laptop
-  [[75], "goods", 0.6], // vase, which glasses and bags also resemble
+  [[25, 63], "goods", 0.56], // umbrella, laptop
+  [[75], "goods", 0.62], // vase, which glasses and bags also resemble
 ].flatMap(([ids, kind, minimum]) => ids.map((id) => [id, { kind, minimum }])));
 const sampleCount = modelSize * modelSize;
 const channels = new Float32Array(sampleCount * 3);
@@ -31,7 +30,6 @@ ort.env.wasm.wasmPaths = new URL("./vendor/onnxruntime/", import.meta.url).href;
 
 function normalize(pixels) {
   // NanoDet was trained on images read by OpenCV, so the channels go in as blue, green, red.
-  // The OpenCV Zoo demo passes RGB with these same values, which lowers the confidence.
   for (let i = 0; i < sampleCount; i += 1) {
     channels[i] = (pixels[i * 4 + 2] - 103.53) / 57.375;
     channels[sampleCount + i] = (pixels[i * 4 + 1] - 116.28) / 57.12;
@@ -60,43 +58,40 @@ function overlap(a, b) {
   return intersection / (a.width * a.height + b.width * b.height - intersection);
 }
 
-function decode(outputs, content) {
-  const size = (tensor) => tensor.dims.at(-1);
-  const cells = (tensor) => tensor.dims.at(-2);
-  const levels = Object.values(outputs);
-  const scores = levels.filter((tensor) => size(tensor) === 80).sort((a, b) => cells(b) - cells(a));
-  const boxes = levels.filter((tensor) => size(tensor) === 32);
-  if (!scores.length || scores.length > strides.length) throw new Error("Unexpected NanoDet outputs");
+// Each row holds 80 class scores, then 8 distance bins for each side of the box.
+// Rows cover the grid of every stride in turn, from the finest to the coarsest.
+function decode(output, content) {
+  const rowSize = 112;
+  const grids = strides.map((stride) => Math.ceil(modelSize / stride));
+  const rowCount = grids.reduce((sum, grid) => sum + grid * grid, 0);
+  if (output.dims.at(-1) !== rowSize || output.dims.at(-2) !== rowCount) throw new Error("Unexpected NanoDet output");
+  const { data } = output;
   const hits = [];
   const clip = (value) => Math.max(0, Math.min(1, value));
 
-  for (const [level, score] of scores.entries()) {
-    const count = cells(score);
-    const grid = Math.sqrt(count);
-    const box = boxes.find((tensor) => cells(tensor) === count);
-    if (!Number.isInteger(grid) || !box) throw new Error("Unexpected NanoDet grid");
+  let row = 0;
+  for (const [level, grid] of grids.entries()) {
     const stride = strides[level];
-
-    for (let point = 0; point < count; point += 1) {
-      const offset = point * 80;
+    for (let point = 0; point < grid * grid; point += 1, row += 1) {
+      const offset = row * rowSize;
       let confidence = 0;
       let id = -1;
       for (let label = 0; label < 80; label += 1) {
-        if (score.data[offset + label] > confidence) {
-          confidence = score.data[offset + label];
+        if (data[offset + label] > confidence) {
+          confidence = data[offset + label];
           id = label;
         }
       }
       const target = targetClasses.get(id);
       if (!target || confidence < target.minimum) continue;
 
-      const x = (point % grid) * stride + (stride - 1) / 2;
-      const y = Math.floor(point / grid) * stride + (stride - 1) / 2;
-      const base = point * 32;
-      const left = clip((x - distance(box.data, base, stride) - content.x) / content.width);
-      const top = clip((y - distance(box.data, base + 8, stride) - content.y) / content.height);
-      const right = clip((x + distance(box.data, base + 16, stride) - content.x) / content.width);
-      const bottom = clip((y + distance(box.data, base + 24, stride) - content.y) / content.height);
+      const x = (point % grid) * stride;
+      const y = Math.floor(point / grid) * stride;
+      const box = offset + 80;
+      const left = clip((x - distance(data, box, stride) - content.x) / content.width);
+      const top = clip((y - distance(data, box + 8, stride) - content.y) / content.height);
+      const right = clip((x + distance(data, box + 16, stride) - content.x) / content.width);
+      const bottom = clip((y + distance(data, box + 24, stride) - content.y) / content.height);
       const width = right - left;
       const height = bottom - top;
       if (width < 0.045 || height < 0.045 || width * height < 0.006) continue;
@@ -140,7 +135,7 @@ self.addEventListener("message", async (event) => {
   if (event.data.type === "init") {
     if (runtime) return;
     try {
-      const url = new URL("./models/nanodet-416-int8.onnx", import.meta.url).href;
+      const url = new URL("./models/nanodet-plus-416.onnx", import.meta.url).href;
       runtime = await ort.InferenceSession.create(url, { executionProviders: ["wasm"] });
       self.postMessage({ type: "ready" });
     } catch {
@@ -158,7 +153,7 @@ self.addEventListener("message", async (event) => {
     let outputs;
     try {
       outputs = await runtime.run({ [runtime.inputNames[0]]: input });
-      const subjects = decode(outputs, content);
+      const subjects = decode(outputs[runtime.outputNames[0]], content);
       const faces = findsFaces && subjects.some(({ kind }) => kind === "person") ? await findFaces(pixels, content) : [];
       self.postMessage({ type: "result", subjects, faces });
     } finally {
