@@ -63,7 +63,17 @@ def detect(page, folder, label):
         if (answer.type !== "result") return answer;
         const main = mainSubject(answer.subjects, "auto");
         const labelled = box && {left: box[0], top: box[1], width: box[2] - box[0], height: box[3] - box[1], kind};
-        return {...answer, elapsed, main, cue: genreFramingCue(main, "auto"), expected: genreFramingCue(labelled, "auto")};
+        // Only the frame's position counts here, so the photo's light, background and faces are left out.
+        const positionCue = (subject) => {
+            if (!subject) return "uncertain";
+            const scene = {genre: "auto", subject, faces: []};
+            const position = ([, {aim}]) => aim === "frame";
+            const [best] = Object.entries(suggestions).filter(position)
+                .map(([name, {when, effect}]) => ({name, score: when(scene, false) * effect}))
+                .filter(({score}) => score > 0).sort((first, second) => second.score - first.score);
+            return best?.name ?? "framed";
+        };
+        return {...answer, elapsed, main, cue: positionCue(main), expected: positionCue(labelled)};
     }""", {
         "data": base64.b64encode(frame.tobytes()).decode("ascii"),
         "content": {"x": x, "y": y, "width": photo.width, "height": photo.height},

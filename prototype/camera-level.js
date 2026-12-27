@@ -7,6 +7,7 @@ const cameraLevel = (() => {
   const usualNote = note.textContent;
   const { options } = cameraSettings;
   const radians = Math.PI / 180;
+  let tilt = null;
 
   function explain(message) {
     if (note.textContent !== message) note.textContent = message;
@@ -25,6 +26,7 @@ const cameraLevel = (() => {
   }
 
   function showTilt({ beta, gamma }) {
+    tilt = null;
     if (beta === null || gamma === null) {
       level.hidden = true;
       explain(t("この端末では傾きを読み取れません。"));
@@ -40,7 +42,7 @@ const cameraLevel = (() => {
     const horizon = Math.atan2(right, top) / radians - (screen.orientation?.angle ?? window.orientation ?? 0);
     // Compare with the nearest edge, so a phone held sideways with rotation locked also works.
     const edge = Math.round(horizon / 90) * 90;
-    const tilt = horizon - edge;
+    tilt = horizon - edge;
     // Leaving takes a little more tilt than arriving, so the color does not flicker.
     const limit = level.hasAttribute("data-straight") ? 1.5 : 1;
     level.toggleAttribute("data-straight", Math.abs(tilt) < limit);
@@ -55,10 +57,12 @@ const cameraLevel = (() => {
     } else {
       window.removeEventListener("deviceorientation", showTilt);
       level.hidden = true;
+      tilt = null;
     }
   }
 
   cameraSettings.onChange(allow);
 
-  return { allow, sync };
+  // Degrees from the nearest edge, or null while the level is off or there is no horizon.
+  return { allow, sync, tilt: () => tilt };
 })();

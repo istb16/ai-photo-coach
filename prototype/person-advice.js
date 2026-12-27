@@ -1,6 +1,6 @@
 "use strict";
 
-// Turn face positions into framing cues for people. Only positions and brightness count, never who or how someone looks.
+// Read framing and light from face positions, for the suggestions about people. Only positions and brightness count, never who or how someone looks.
 const eyeLine = 1 / 3;
 
 function middleOf(first, second) {
@@ -32,14 +32,13 @@ function facingSide({ points: [rightEye, leftEye, nose], width }) {
   return Math.abs(turn) < 0.14 ? null : turn > 0 ? "right" : "left";
 }
 
-function gazeCue(face, smallest, difference) {
+// The space ahead of and behind a turned face, or null when it looks at the camera.
+function gazeSpace(face) {
   const side = facingSide(face);
   if (!side) return null;
   const left = face.left;
   const right = 1 - face.left - face.width;
-  const [front, behind] = side === "right" ? [right, left] : [left, right];
-  if (front >= smallest || behind - front < difference) return null;
-  return side === "right" ? "gazeRight" : "gazeLeft";
+  return side === "right" ? { side, front: right, behind: left } : { side, front: left, behind: right };
 }
 
 // Skin tones differ, so a face counts as dark only when it is far darker than bright surroundings.
@@ -47,61 +46,48 @@ function isFaceDark({ light }) {
   return light !== null && light.face < 70 && light.around - light.face > 75;
 }
 
-function groupCue(faces) {
+// Shoulders reach about half a face past the cheek. Two people often choose a tighter picture.
+function isGroupCutOff(faces) {
   const first = faces[0];
   const last = faces.at(-1);
-  // Shoulders reach about half a face past the cheek. Two people often choose a tighter picture.
   const margin = faces.length > 2 ? 0.5 : 0.15;
-  if (first.left < first.width * margin || 1 - last.left - last.width < last.width * margin) return "groupEdge";
-  if (faces.length < 3) return null;
+  return first.left < first.width * margin || 1 - last.left - last.width < last.width * margin;
+}
+
+function hasGroupGap(faces) {
   const centers = faces.map(({ left, width }) => left + width / 2);
   const gaps = centers.slice(1).map((center, index) => center - centers[index]);
   const outer = Math.max(gaps[0], gaps.at(-1));
   const others = [...gaps];
   others.splice(others.indexOf(outer), 1);
   const widest = Math.max(...faces.map(({ width }) => width));
-  return outer > Math.max(...others) * 2.2 && outer > widest * 3 ? "groupGap" : null;
+  return outer > Math.max(...others) * 2.2 && outer > widest * 3;
 }
 
-function eyeLineCue({ points: [rightEye, leftEye] }, previous) {
-  const distance = middleOf(rightEye, leftEye).y - eyeLine;
-  // Once asked to move, continue a little past the limit so the advice does not flicker.
-  const tolerance = ["eyesLow", "eyesHigh"].includes(previous) ? 0.05 : 0.08;
-  if (Math.abs(distance) <= tolerance) return "eyesSet";
-  return distance > 0 ? "eyesLow" : "eyesHigh";
+// The detected face starts near the hairline.
+function headTop(face) {
+  return face.top - face.height * 0.35;
 }
 
-// Refine the cue from the person's outline. Without a usable face, that cue stays as it is.
-function personCue(faces, { framing, subject, intent, previous, checkLight }) {
-  if (!faces.length) return framing;
-  const group = mainFaces(faces);
-  const dark = checkLight && group.every(isFaceDark);
-  if (group.length > 1) return groupCue(group) ?? (dark ? "faceDark" : framing);
+function isCloseUp(face) {
+  return face.height > 0.45;
+}
 
-  const [face] = group;
-  // The detected face starts near the hairline.
-  const headTop = face.top - face.height * 0.35;
-  const closeUp = face.height > 0.45;
-  if (framing === "fullEdge") return framing;
-  if (headTop < 0 && !closeUp) return "headTight";
-  if (dark) return "faceDark";
+// Large enough to be a portrait, which may leave the body cut off by the lower edge.
+function isPortrait(faces) {
+  return faces.length === 1 && faces[0].height >= 0.12;
+}
 
-  if (intent === "full") {
-    const below = subject ? 1 - subject.top - subject.height : 1;
-    return framing === "guide" && headTop > 0.32 && below < headTop / 2 ? "headWide" : framing;
-  }
-  if (intent) {
-    if (closeUp) return framing;
-    if (face.height < 0.08) return "closer";
-    return (intent === "gaze" && gazeCue(face, 1, 0.08)) || eyeLineCue(face, previous);
-  }
+// How far the eyes are below the upper line, for compositions that use it. Null when it does not apply.
+function eyeDistance({ genre, intent, faces }) {
+  if (genre !== "person" || intent === "full" || faces.length !== 1) return null;
+  const [face] = faces;
+  if (isCloseUp(face) || face.height < 0.08) return null;
+  const [rightEye, leftEye] = face.points;
+  return middleOf(rightEye, leftEye).y - eyeLine;
+}
 
-  // Without a chosen composition, a portrait may leave the body cut off by the lower edge.
-  const portrait = face.height >= 0.12;
-  if (portrait) {
-    const gaze = gazeCue(face, 0.15, 0.3);
-    if (gaze) return gaze;
-    if (headTop > 0.4) return "headWide";
-  }
-  return portrait && framing === "edge" ? "framed" : framing;
+function eyesOnLine(scene) {
+  const distance = eyeDistance(scene);
+  return distance !== null && Math.abs(distance) <= 0.08;
 }

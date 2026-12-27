@@ -131,3 +131,14 @@ def check_jpeg(source, size):
         assert photo.format == "JPEG" and photo.size == size, (photo.format, photo.size)
         assert not photo.getexif(), "Export contains EXIF"
         assert not ({"exif", "xmp", "comment"} & photo.info.keys()), photo.info.keys()
+
+
+def detected_face(left, top, height=0.2, turn=0, light=None):
+    """A detected face. `turn` moves the nose sideways, as a share of the face width."""
+    width = height * 0.8
+    points = [(0.3, 0.4), (0.7, 0.4), (0.5 + turn, 0.6), (0.35, 0.8), (0.65, 0.8)]
+    return {
+        "left": left, "top": top, "width": width, "height": height, "confidence": 0.9,
+        "points": [{"x": left + x * width, "y": top + y * height} for x, y in points],
+        "light": light or {"face": 140, "around": 120},
+    }

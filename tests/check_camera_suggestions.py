@@ -1,0 +1,413 @@
+"""Check when each camera suggestion appears, how one is chosen, and that it reaches the screen and the photo note."""
+from playwright.sync_api import expect
+
+from browser_support import (
+    PHONE, canvas_camera, detected_face as face, open_browser, open_camera, parse_arguments, record_errors, set_camera_option,
+)
+
+
+# A scene as checkFrame() describes it: an evenly lit room with a well-placed subject.
+HELPERS = """
+    window.testScene = (changes = {}) => {
+        const scene = {
+            genre: "auto", intent: undefined, preset: undefined,
+            subject: {left: 0.3, top: 0.25, width: 0.4, height: 0.5, kind: "person", confidence: 0.9},
+            light: {mean: 125, center: 125, surroundings: 125, brightShare: 0, clipped: null},
+            comparison: {highlights: 180, around: 120, colorGap: 60, spreadGap: 20, detail: 0.1},
+            faces: [], tilt: 0, shake: 0, exposureChanged: false, lightOnly: false,
+        };
+        const {subject, light, comparison, ...rest} = changes;
+        Object.assign(scene, rest);
+        for (const [name, change] of Object.entries({subject, light, comparison})) {
+            if (change === null) scene[name] = null;
+            else if (change) scene[name] = {...scene[name], ...change};
+        }
+        scene.preset = compositionPresets[scene.genre]?.[scene.intent];
+        return scene;
+    };
+    // Paint a small sample the way the camera would deliver it. `color` gets a position from 0 to 1.
+    window.testPixels = (color) => {
+        const pixels = new Uint8ClampedArray(48 * 64 * 4);
+        for (let y = 0; y < 64; y += 1) {
+            for (let x = 0; x < 48; x += 1) pixels.set([...color(x / 48, y / 64, x, y), 255], (y * 48 + x) * 4);
+        }
+        return pixels;
+    };
+    window.testCertainty = (name, scene) => suggestions[name].when(scene, false);
+    undefined;
+"""
+
+WINDOW = {"share": 0.15, "left": 0.5, "top": 0, "width": 0.5, "height": 0.3}
+FULL_BODY = {"genre": "person", "intent": "full"}
+UPPER = {"genre": "person", "intent": "upper"}
+GAZE = {"genre": "person", "intent": "gaze"}
+DARK_FACE = face(0.4, 0.25, light={"face": 45, "around": 180})
+ROW = [face(left, 0.3, height=0.12) for left in (0.3, 0.45, 0.6)]
+
+# For each suggestion: scenes that show it, scenes with nothing to improve, and scenes where the camera cannot tell.
+CASES = {
+    "edge": (
+        [{"subject": {"left": 0.01}}, {"subject": {"top": 0.02}},
+         {"subject": {"top": 0.55, "height": 0.44, "kind": "food"}}],
+        [{}, {"subject": {"top": 0.3, "height": 0.7}}],
+        [{"subject": None}, {"subject": {"left": 0.01}, **UPPER}, {"subject": {"left": 0.01}, "faces": [face(0.4, 0.25)]},
+         {"subject": {"left": 0.01, "kind": "food"}, "genre": "food", "intent": "detail"}],
+    ),
+    "fullEdge": (
+        [{**FULL_BODY, "subject": {"top": 0.02, "height": 0.8}}, {**FULL_BODY, "subject": {"top": 0.2, "height": 0.79}}],
+        [{**FULL_BODY, "subject": {"top": 0.1, "height": 0.8}}],
+        [{"subject": {"top": 0.02}}, {"genre": "person", "intent": "upper", "subject": {"top": 0.02}}],
+    ),
+    "headTight": (
+        [{"faces": [face(0.4, 0.03)]}, {**UPPER, "faces": [face(0.4, 0.03)]}],
+        [{"faces": [face(0.4, 0.2)]}],
+        [{}, {"faces": [face(0.1, 0.03, height=0.6)]}, {"faces": ROW}],
+    ),
+    "headWide": (
+        [{"faces": [face(0.4, 0.6)]}, {**FULL_BODY, "subject": {"top": 0.4, "height": 0.52}, "faces": [face(0.45, 0.42, height=0.1)]}],
+        [{"faces": [face(0.4, 0.25)]}, {**FULL_BODY, "faces": [face(0.45, 0.42, height=0.1)]}],
+        [{}, {"faces": [face(0.4, 0.6, height=0.08)]}, {**UPPER, "faces": [face(0.4, 0.6)]}],
+    ),
+    "eyesLow": (
+        [{**UPPER, "faces": [face(0.4, 0.45)]}, {**GAZE, "faces": [face(0.4, 0.45)]}],
+        [{**UPPER, "faces": [face(0.4, 0.25)]}],
+        [UPPER, {"faces": [face(0.4, 0.45)]}, {**FULL_BODY, "faces": [face(0.4, 0.45)]}, {**UPPER, "faces": [face(0.1, 0.4, height=0.5)]}],
+    ),
+    "eyesHigh": (
+        [{**UPPER, "faces": [face(0.4, 0.12)]}],
+        [{**UPPER, "faces": [face(0.4, 0.25)]}],
+        [UPPER, {"faces": [face(0.4, 0.12)]}],
+    ),
+    "gazeRight": (
+        [{**GAZE, "faces": [face(0.6, 0.25, turn=0.3)]}, {"faces": [face(0.8, 0.25, turn=0.3)]}],
+        [{**GAZE, "faces": [face(0.24, 0.25, turn=0.3)]}, {**GAZE, "faces": [face(0.24, 0.25, turn=-0.3)]},
+         {"faces": [face(0.6, 0.25, turn=0.3)]}],
+        [GAZE, {**GAZE, "faces": [face(0.6, 0.25)]}, {**UPPER, "faces": [face(0.8, 0.25, turn=0.3)]}],
+    ),
+    "gazeLeft": (
+        [{**GAZE, "faces": [face(0.24, 0.25, turn=-0.3)]}],
+        [{**GAZE, "faces": [face(0.6, 0.25, turn=-0.3)]}],
+        [GAZE, {**GAZE, "faces": [face(0.24, 0.25)]}],
+    ),
+    "groupEdge": (
+        [{"faces": [face(0.02, 0.3, height=0.12), *ROW]}],
+        [{"faces": ROW}, {"faces": [face(0.05, 0.3), face(0.6, 0.3)]}],
+        [{}, {"faces": [face(0.02, 0.3)]}],
+    ),
+    "groupGap": (
+        [{"faces": [face(left, 0.3, height=0.1) for left in (0.12, 0.24, 0.36, 0.78)]}],
+        [{"faces": ROW}],
+        [{}, {"faces": [face(0.1, 0.3), face(0.7, 0.3)]}],
+    ),
+    "right": (
+        [{"subject": {"left": 0.5}}, {"subject": {"left": 0.4}, "genre": "object", "intent": "left"},
+         {"subject": {"left": 0.55, "kind": "animal"}}],
+        # Animals and vehicles may leave room ahead of them.
+        [{}, {"subject": {"left": 0.47, "kind": "animal"}}, {"subject": {"left": 0.47, "kind": "vehicle"}}, {"subject": {"left": 0.1}}, {"subject": {"left": 0.47}, "genre": "object", "intent": "right"}],
+        [{"subject": None}, {"subject": {"left": 0.5}, **FULL_BODY}],
+    ),
+    "left": (
+        [{"subject": {"left": 0.1}}, {"genre": "object", "intent": "right"}],
+        [{}, {"subject": {"left": 0.5}}],
+        [{"subject": None}],
+    ),
+    "up": (
+        [{"subject": {"top": 0.05}}],
+        [{}, {"subject": {"top": 0.45}}],
+        [{"subject": None}, {"subject": {"top": 0.05}, "genre": "food", "intent": "plate"}],
+    ),
+    "down": (
+        [{"subject": {"top": 0.45}}],
+        [{}, {"subject": {"top": 0.05}}],
+        [{"subject": None}],
+    ),
+    "closer": (
+        [{"subject": {"width": 0.2, "height": 0.2}},
+         {"subject": {"width": 0.2, "height": 0.2, "kind": "food"}, "genre": "food", "intent": "detail"},
+         {**UPPER, "faces": [face(0.45, 0.3, height=0.07)]}],
+        [{}, {"subject": {"width": 0.2}}, {**UPPER, "faces": [face(0.4, 0.25)]}],
+        [{"subject": None}, {"subject": {"width": 0.2, "height": 0.2}, "genre": "object", "intent": "left"}],
+    ),
+    "dark": (
+        [{"light": {"mean": 40}}],
+        [{}, {"light": {"mean": 70}}],
+        [{"light": {"mean": 40}, "exposureChanged": True}],
+    ),
+    "faceDark": (
+        [{"faces": [DARK_FACE]}, {**UPPER, "faces": [DARK_FACE]}],
+        # A darker face in ordinary light, and a group where only one person is in the shade.
+        [{"faces": [face(0.4, 0.25, light={"face": 65, "around": 120})]}, {"faces": [DARK_FACE, face(0.6, 0.25)]}],
+        [{}, {"faces": [DARK_FACE], "exposureChanged": True}],
+    ),
+    "shade": (
+        [{"comparison": {"highlights": 70, "around": 170}},
+         {"comparison": {"highlights": 60, "around": 150}, "subject": {"kind": "food"}}],
+        # Dark clothes with a lit face, and a person who is as dark as an evening scene.
+        [{}, {"comparison": {"highlights": 130, "around": 200}}, {"comparison": {"highlights": 60, "around": 80}}],
+        [{"comparison": {"highlights": 40, "around": 200}, "subject": {"kind": "phone"}},
+         {"comparison": {"highlights": 40, "around": 200}, "subject": {"kind": None}},
+         {"comparison": {"highlights": 70, "around": 170}, "exposureChanged": True}, {"comparison": None},
+         {"comparison": {"highlights": 70, "around": 170}, "faces": [face(0.4, 0.25)]}],
+    ),
+    "backlit": (
+        [{"subject": None, "light": {"center": 60, "surroundings": 160}}],
+        [{"subject": None}, {"subject": None, "light": {"center": 115, "surroundings": 200}}],
+        [{"light": {"center": 60, "surroundings": 160}},
+         {"subject": None, "light": {"center": 60, "surroundings": 160}, "faces": ROW}],
+    ),
+    "bright": (
+        [{"light": {"brightShare": 0.5}}],
+        [{}, {"light": {"brightShare": 0.3}}],
+        [{"light": {"brightShare": 0.5}, "exposureChanged": True}],
+    ),
+    "blown": (
+        [{"light": {"clipped": WINDOW}}, {"light": {"clipped": {**WINDOW, "left": 0, "width": 1}}, "genre": "landscape", "subject": None}],
+        [{}, {"light": {"clipped": {**WINDOW, "share": 0.03}}}],
+        # Lamps at night, a white tabletop, a white backdrop, and a bright thing chosen as the subject.
+        [{"light": {"mean": 60, "clipped": WINDOW}}, {"light": {"clipped": {**WINDOW, "top": 0.6}}},
+         {"light": {"clipped": {**WINDOW, "share": 0.6}}},
+         {"light": {"clipped": {**WINDOW, "left": 0.35, "top": 0.3, "width": 0.3, "height": 0.4}}}],
+    ),
+    "tilt": (
+        [{"tilt": 4}, {"tilt": -4}],
+        [{}, {"tilt": 1.5}],
+        [{"tilt": None}, {"tilt": 25}],
+    ),
+    "shake": (
+        [{"shake": 1.5}, {"shake": 0.7, "light": {"mean": 70}}],
+        [{}, {"shake": 0.7}],
+        [{"shake": None}],
+    ),
+    "blend": (
+        [{"comparison": {"colorGap": 8, "spreadGap": 3}}],
+        [{}, {"comparison": {"colorGap": 8}}, {"comparison": {"spreadGap": 3}}],
+        [{"subject": None, "comparison": None}, {"comparison": {"colorGap": 8, "spreadGap": 3}, "light": {"mean": 60}}],
+    ),
+    "clutter": (
+        [{"comparison": {"detail": 0.6}}],
+        [{}, {"comparison": {"detail": 0.35}}],
+        [{"subject": None, "comparison": None}, {"comparison": {"detail": 0.6}, "genre": "landscape"}],
+    ),
+}
+
+
+def check_conditions(page):
+    names = page.evaluate("Object.keys(suggestions)")
+    assert sorted(names) == sorted(CASES), "Every suggestion needs scenes that show it and scenes that do not"
+    for name, (shown, settled, unknown) in CASES.items():
+        def certainty(changes):
+            return page.evaluate("([name, changes]) => testCertainty(name, testScene(changes))", [name, changes])
+
+        assert shown and settled and unknown, name
+        for changes in shown:
+            assert 0 < (certainty(changes) or 0) <= 1, (name, changes)
+        for changes in settled:
+            assert certainty(changes) == 0, (name, changes)
+        for changes in unknown:
+            assert certainty(changes) is None, (name, changes)
+    assert page.evaluate("Object.entries(suggestions).every(([name]) => !testCertainty(name, testScene()))")
+
+
+def check_measurements(page):
+    """Measure painted pictures, so the values in the scenes above match what the camera would see."""
+    measured = page.evaluate("""() => {
+        const subject = {left: 0.3, top: 0.25, width: 0.4, height: 0.5, kind: "person", confidence: 0.9};
+        const inside = (x, y) => x >= 0.3 && x < 0.7 && y >= 0.25 && y < 0.75;
+        const gray = (level) => [level, level, level];
+        const shown = (color) => {
+            const pixels = testPixels(color);
+            const scene = {...testScene(), light: measureLight(pixels, 48, 64), comparison: measureSubject(pixels, 48, 64, subject)};
+            return Object.keys(suggestions).filter((name) => testCertainty(name, scene));
+        };
+        return {
+            plain: shown((x, y) => inside(x, y) ? [190, 130, 90] : gray(110)),
+            shade: shown((x, y) => inside(x, y) ? gray(45) : gray(190)),
+            lit_face_dark_clothes: shown((x, y) => inside(x, y) ? gray(y < 0.38 ? 170 : 30) : gray(190)),
+            blend: shown((x, y) => inside(x, y) ? [130, 126, 120] : gray(126)),
+            clutter: shown((x, y, column, row) => inside(x, y) ? [190, 130, 90] : gray((column >> 1) + (row >> 1) & 1 ? 60 : 160)),
+            window: shown((x, y) => inside(x, y) ? [190, 130, 90] : x > 0.6 && y < 0.24 ? gray(255) : gray(110)),
+            tabletop: shown((x, y) => inside(x, y) ? [190, 130, 90] : y > 0.75 ? gray(255) : gray(110)),
+            night_lamp: shown((x, y) => x > 0.6 && y < 0.24 ? gray(255) : gray(56)),
+            too_close: measureSubject(testPixels(() => gray(100)), 48, 64, {left: 0, top: 0, width: 1, height: 1}),
+        };
+    }""")
+    assert measured == {
+        "plain": [], "shade": ["shade"], "lit_face_dark_clothes": [], "blend": ["blend"], "clutter": ["clutter"],
+        "window": ["blown"], "tabletop": [], "night_lamp": [], "too_close": None,
+    }, measured
+
+
+def check_shake(page):
+    levels = page.evaluate("""() => {
+        // Soft random blobs, like an out-of-focus room.
+        let seed = 7;
+        const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+        const blobs = Array.from({length: 90}, () =>
+            ({x: random() * 72 - 12, y: random() * 88 - 12, size: 2 + random() * 3, level: random() * 160 - 80}));
+        const room = (x, y) => blobs.reduce((sum, blob) =>
+            sum + blob.level * Math.exp(-((x - blob.x) ** 2 + (y - blob.y) ** 2) / (2 * blob.size ** 2)), 120);
+        const run = (paint, interval = 280) => {
+            const meter = createShakeMeter();
+            for (let step = 0; step < 8; step += 1) {
+                meter.add(testPixels((x, y, column, row) => Array(3).fill(paint(column, row, step))), 48, 64, 1000 + step * interval);
+            }
+            return meter.level();
+        };
+        const sway = [0, 1.4, -0.4, 1.1, -0.9, 0.8, -1.2, 0.5];
+        const jolt = [0, 3, 0.2, 3.1, -0.3, 2.9, 0.1, 3];
+        return {
+            tripod: run(room),
+            steady: run((x, y, step) => room(x + sway[step] / 8, y)),
+            shaky: run((x, y, step) => room(x + sway[step], y - sway[step] / 2)),
+            jolting: run((x, y, step) => room(x + jolt[step], y)),
+            panning: run((x, y, step) => room(x + step * 1.2, y)),
+            moving_subject: run((x, y, step) => Math.abs(x - 24) < 9 && Math.abs(y - 34) < 14
+                ? room(x + sway[step] * 2, y + 20) : room(x, y)),
+            blank_wall: run(() => 150),
+            paused: run((x, y, step) => room(x + sway[step], y), 2000),
+        };
+    }""")
+    limits = {name: page.evaluate("(shake) => testCertainty('shake', testScene({shake}))", level)
+              for name, level in levels.items()}
+    assert limits["shaky"] and limits["jolting"], (levels, limits)
+    assert not any(limits[name] for name in ("tripod", "steady", "panning", "moving_subject")), (levels, limits)
+    assert levels["blank_wall"] is None and levels["paused"] is None, levels
+
+
+def check_choice(page):
+    """Run the advisor on a clock: one line at a time, no flicker, a short confirmation, and patience."""
+    page.evaluate("""() => {
+        window.follow = (parts, advisor = createAdvisor(), start = 0) => {
+            const seen = [];
+            let now = start;
+            for (const [changes, seconds] of parts) {
+                for (const end = now + seconds * 1000; now < end; now += 280) {
+                    const shown = advisor.next(testScene(changes), "resting", now);
+                    const text = shown && shown.cue + (shown.fixed ? " fixed" : "");
+                    if (seen.at(-1) !== text) seen.push(text);
+                }
+            }
+            return seen;
+        };
+    }""")
+
+    def follow(*parts):
+        return page.evaluate("(parts) => follow(parts)", parts)
+
+    right, left = {"subject": {"left": 0.5}}, {"subject": {"left": 0.1}}
+    tilted = {"tilt": 5}
+    # Cut-off subjects come first, whatever else could be better.
+    everything = {"subject": {"left": 0.0}, "light": {"mean": 30}, "tilt": 6, "shake": 3}
+    assert follow([everything, 3]) == [None, "edge"]
+    # A fixed suggestion is confirmed briefly before the next one.
+    assert follow([{**right, **tilted}, 3], [tilted, 4], [{}, 4]) == [
+        None, "right", "right fixed", "tilt", "tilt fixed", "resting"]
+    # Nothing is confirmed when the subject left, or when it only moved to the other side.
+    assert follow([right, 3], [{"subject": None}, 3]) == [None, "right", "resting"]
+    assert follow([right, 3], [left, 3]) == [None, "right", "left"]
+    # Values around the limit and single odd frames change nothing.
+    around = [[{"subject": {"left": 0.3 + shift}}, 0.28] for shift in (0.13, 0.1, 0.125, 0.09, 0.13, 0.1) * 3]
+    assert follow([right, 1], *around) == [None, "right"]
+    assert follow([right, 1], [left, 0.28], [right, 1], [{"subject": None}, 0.28], [right, 1]) == [None, "right"]
+    # An ignored suggestion makes room, returns once, and then stays away.
+    assert follow([tilted, 60]) == [None, "tilt", "resting", "tilt", "resting"]
+    assert follow([{**right, **tilted}, 60])[:5] == [None, "right", "tilt", "resting", "right"]
+    # Following a suggestion clears what was ignored before.
+    again = follow([tilted, 12], [{}, 1], [tilted, 11], [{}, 3], [tilted, 12])
+    assert again.count("tilt") == 3 and "tilt fixed" in again, again
+    # Switching the frame keeps what was ignored. A new shoot starts over.
+    result = page.evaluate("""() => {
+        const advisor = createAdvisor();
+        follow([[{tilt: 5}, 60]], advisor);
+        advisor.clear();
+        const kept = follow([[{tilt: 5}, 3]], advisor, 70000);
+        advisor.restart();
+        return [kept, follow([[{tilt: 5}, 3]], advisor, 80000)];
+    }""")
+    assert result == [[None, "resting"], [None, "tilt"]], result
+    # A practice about light leaves out everything else.
+    assert follow([{**everything, "lightOnly": True}, 3]) == [None, "dark"]
+
+
+def check_text(browser, url):
+    """Every line fits on one line of a 390px phone screen, in both languages."""
+    for language in ("ja", "en"):
+        page = browser.new_page(**PHONE)
+        page.add_init_script(canvas_camera(300, 400, "drawing.fillStyle = '#777'; drawing.fillRect(0, 0, 300, 400);"))
+        page.goto(f"{url}?lang={language}#camera")
+        page.locator("#camera-start").click()
+        expect(page.locator("#shutter")).to_be_enabled()
+        wrapped = page.evaluate("""async () => {
+            clearInterval(lightTimer);
+            await document.fonts.ready;
+            const line = parseFloat(getComputedStyle(advice).lineHeight);
+            return Object.values(suggestions).flatMap(({live, fixed}) => [live, fixed]).filter((text) => {
+                setGuidance(text);
+                return advice.getBoundingClientRect().height > line * 1.5;
+            });
+        }""")
+        assert not wrapped, (language, wrapped)
+        page.close()
+
+
+def check_camera(browser, url):
+    """The level and the video reach the advice, and the note after the capture says the same."""
+    page = browser.new_page(**PHONE)
+    errors = record_errors(page)
+    page.add_init_script(canvas_camera(300, 400, """
+        const shift = window.shaking ? 28 * (Math.random() - 0.5) : 0;
+        drawing.fillStyle = "#777";
+        drawing.fillRect(0, 0, 300, 400);
+        for (let blob = 0; blob < 60; blob += 1) {
+            drawing.fillStyle = `hsl(${blob * 47} 40% ${30 + blob * 29 % 45}%)`;
+            drawing.beginPath();
+            drawing.arc(blob * 83 % 320 - 10 + shift, blob * 131 % 420 - 10 + shift / 2, 22, 0, 7);
+            drawing.fill();
+        }
+    """))
+    page.goto(url)
+    open_camera(page)
+    set_camera_option(page, "自動検出", False)
+    set_camera_option(page, "水準器", True)
+    page.get_by_role("button", name="カメラを開始").click()
+    advice = page.locator("#camera-advice")
+    expect(advice).to_contain_text("シャッターを押せます")
+
+    def hold(gamma):
+        page.evaluate("""(gamma) => window.dispatchEvent(
+            new DeviceOrientationEvent("deviceorientation", {beta: 80, gamma}))""", gamma)
+
+    hold(30)
+    expect(advice).to_contain_text("少し傾いています")
+    page.wait_for_timeout(1100)
+    hold(0)
+    expect(advice).to_have_text("水平になりました")
+    expect(advice).to_contain_text("シャッターを押せます")
+    page.evaluate("window.shaking = true")
+    expect(advice).to_contain_text("脇を締めましょう", timeout=8000)
+    page.get_by_role("button", name="撮影する").click()
+    expect(page.locator("#shot-note")).to_contain_text("カメラが揺れていました")
+    assert not errors, errors
+    page.close()
+
+
+def main():
+    args = parse_arguments(__doc__)
+    with open_browser() as browser:
+        page = browser.new_page()
+        errors = record_errors(page)
+        assert page.goto(args.url).ok
+        page.evaluate(HELPERS)
+        check_conditions(page)
+        check_measurements(page)
+        check_shake(page)
+        check_choice(page)
+        assert not errors, errors
+        page.close()
+        check_text(browser, args.url)
+        check_camera(browser, args.url)
+    print("Passed: conditions of every suggestion, choosing one, confirming, pausing ignored ones, and one-line text.")
+
+
+if __name__ == "__main__":
+    main()

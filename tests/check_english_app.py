@@ -52,6 +52,10 @@ def check_messages(browser, url):
     string = r'"(?:[^"\\]|\\.)*"'
     for script in SITE.glob("*.js"):
         used.update(json.loads(key) for key in re.findall(rf"\bt\(\s*({string})", script.read_text(encoding="utf-8")))
+    for script in SITE.glob("*.js"):
+        # Suggestions keep both languages side by side.
+        for _, text in re.findall(rf"\bbilingual\(\s*({string}),\s*({string})\s*\)", script.read_text(encoding="utf-8")):
+            assert not JAPANESE.search(json.loads(text)), text
     messages = (SITE / "messages-en.js").read_text(encoding="utf-8")
     english = {json.loads(key): json.loads(text)
                for key, text in re.findall(rf"^    ({string}): ({string}),$", messages, re.MULTILINE)}
