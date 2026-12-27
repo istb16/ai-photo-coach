@@ -40,9 +40,10 @@ function eyeShift(scene, direction, showing) {
   return distance === null ? null : certainty(distance * direction, showing ? 0.05 : 0.08, 0.25);
 }
 
-function gazeRoom({ genre, intent, faces }, side) {
+function gazeRoom(scene, side) {
+  const { genre, intent, faces } = scene;
   const chosen = genre === "person" && intent === "gaze";
-  if (faces.length !== 1 || !(chosen ? !isCloseUp(faces[0]) : !intent && isPortrait(faces))) return null;
+  if (!isAlone(scene) || !(chosen ? !isCloseUp(faces[0]) : !intent && isPortrait(faces))) return null;
   const space = gazeSpace(faces[0]);
   if (!space) return null;
   // Without the matching composition, only point out a face that nearly touches the edge ahead of it.
@@ -54,7 +55,8 @@ const suggestions = {
   edge: {
     aim: "frame", effect: 2, icon: "wider", help: "edge",
     when({ subject, faces, genre, intent, preset }, showing) {
-      if (!subject || (!preset && isPortrait(faces)) || intent === "detail" || (genre === "person" && intent !== "full")) return null;
+      // For several people, groupEdge looks at both ends.
+      if (!subject || subject.people > 1 || (!preset && isPortrait(faces)) || intent === "detail" || (genre === "person" && intent !== "full")) return null;
       const space = edgeSpace(subject);
       // A portrait from the waist up reaches the bottom on purpose.
       if (!preset && subject.kind === "person") delete space.bottom;
@@ -81,8 +83,8 @@ const suggestions = {
   headTight: {
     aim: "frame", effect: 2.05, icon: "up", help: "headroom",
     when({ faces }, showing) {
-      if (faces.length !== 1 || isCloseUp(faces[0])) return null;
-      return headTop(faces[0]) < (showing ? 0.02 : 0) ? 1 : 0;
+      if (!faces.length || faces.some(isCloseUp)) return null;
+      return Math.min(...faces.map(headTop)) < (showing ? 0.02 : 0) ? 1 : 0;
     },
     live: bilingual("頭上が狭めです。少し上へ向けましょう", "Tight above the head. Tilt up a little"),
     after: bilingual("頭上の余白が少なめです。撮り直すなら、カメラを少し上へ向けましょう。",
@@ -91,7 +93,16 @@ const suggestions = {
   },
   groupEdge: {
     aim: "frame", effect: 2, icon: "wider", help: "group",
-    when: ({ faces }) => faces.length < 2 ? null : Number(isGroupCutOff(faces)),
+    when({ subject, faces, preset, intent }, showing) {
+      if (faces.length > 1 && isGroupCutOff(faces)) return 1;
+      // Faces show best how much room there is. Without all of them, use the frame around everyone,
+      // unless the person chose a picture that cuts the body.
+      const people = subject?.people ?? 0;
+      if (people > faces.length && people > 1 && !isPortrait(faces) && (!preset || intent === "full")) {
+        return Number(isGroupAtSide(subject, showing ? 0.06 : 0.04));
+      }
+      return faces.length < 2 ? null : 0;
+    },
     live: bilingual("端の人が切れそうです。少し引きましょう", "Someone is near the edge. Step back"),
     after: bilingual("端の人が枠の端に近めです。撮り直すなら、少し引きましょう。",
       "Someone is close to the edge. To retake, step back a little."),
@@ -139,8 +150,9 @@ const suggestions = {
   },
   headWide: {
     aim: "frame", effect: 0.75, icon: "down", help: "headroom",
-    when({ faces, subject, genre, intent }, showing) {
-      if (faces.length !== 1) return null;
+    when(scene, showing) {
+      const { faces, subject, genre, intent } = scene;
+      if (!isAlone(scene)) return null;
       const above = headTop(faces[0]);
       const slack = showing ? 0.04 : 0;
       if (genre === "person" && intent === "full") {
@@ -189,8 +201,9 @@ const suggestions = {
   closer: {
     aim: "frame", effect: 0.6, icon: "closer", help: "size",
     // The share of the picture suggests a tighter view, without estimating a physical distance.
-    when({ subject, faces, genre, preset, intent }, showing) {
-      if (genre === "person" && intent !== "full" && faces.length === 1) {
+    when(scene, showing) {
+      const { subject, faces, genre, preset, intent } = scene;
+      if (genre === "person" && intent !== "full" && isAlone(scene)) {
         return faces[0].height < (showing ? 0.1 : 0.08) ? 0.9 : 0;
       }
       if (!subject || (preset && intent !== "detail")) return null;
@@ -301,7 +314,9 @@ const suggestions = {
   },
   blend: {
     aim: "background", effect: 0.55, icon: "move", help: "background",
-    when({ comparison, light }, showing) {
+    when({ subject, comparison, light }, showing) {
+      // The frame around several people also holds the background between them.
+      if (subject?.people > 1) return null;
       // Colors are hard to tell apart in the dark, and an average color says little in a busy scene.
       if (!comparison || light.mean < 70 || comparison.detail > 0.3) return null;
       const slack = showing ? 6 : 0;

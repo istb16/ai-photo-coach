@@ -4,7 +4,7 @@
 // Everything is read from the photo on this device, and the photo itself is never changed.
 
 // Things on a table are often photographed at an angle, so their lines say nothing about the horizon.
-const tabletopKinds = ["food", "dish", "drink", "phone", "goods", "plush"];
+const tabletopKinds = ["food", "dish", "drink", "phone", "goods", "plush", "main"];
 const wholePhoto = { left: 0, top: 0, width: 1, height: 1 };
 
 // Move a frame or a face from shares of the photo to shares of one area of it.
@@ -150,6 +150,8 @@ function isDeliberate(name, { subject, light }, { guided }) {
   if (["bright", "backlit"].includes(name)) return light.clipped?.share > 0.3;
   if (guided) return false;
   if (["left", "right", "up", "down", "closer", "headWide"].includes(name)) return true;
+  // The same goes for a group, unless exactly one end is cut.
+  if (name === "groupEdge") return Boolean(subject) && !isGroupAtSide(subject, 0.01);
   // A close picture is cut on several sides, and a near miss is no mistake once the photo is taken.
   return name === "edge" && Boolean(subject) && Object.values(edgeSpace(subject)).filter((space) => space < 0.01).length !== 1;
 }
@@ -173,10 +175,14 @@ const photoCheck = (() => {
   }
 
   // Look at the whole photo first, then once more around a small subject, which the detector sees larger there.
-  async function findSubjects(image, size, { genre, intent }, detector) {
+  async function findSubjects(image, size, { genre, intent, point }, detector) {
     const findsFaces = genre === "auto" || genre === "person";
     await detector.start();
-    let { subjects, faces } = await detector.find(image, [0, 0, size.width, size.height], findsFaces);
+    // An object may have no known kind. In automatic mode, what stands out may just be part of a view.
+    const wanted = genre === "object" ? outlineRequest(genre, point) : null;
+    const found = await detector.find(image, [0, 0, size.width, size.height], findsFaces, wanted);
+    let { subjects, faces } = found;
+    if (found.outline) return { subjects: [...subjects, { ...found.outline, kind: "main", confidence: 1 }], faces: [] };
     const main = mainSubject(subjects, genre, intent);
     const longest = main ? Math.max(main.width * size.width, main.height * size.height) : 0;
     if (main && longest < Math.max(size.width, size.height) * 0.4) {

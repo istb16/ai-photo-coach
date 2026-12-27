@@ -15,12 +15,15 @@ from browser_support import (
 # Only detector results are simulated.
 SIMULATED_DETECTOR = """
     window.testSubjects = [];
+    window.testOutline = undefined;
     window.detectorDelay = 0;
     window.openWorkers = 0;
     window.Worker = class extends EventTarget {
         constructor() { super(); window.openWorkers += 1; }
-        postMessage({type}) {
-            const data = type === "init" ? {type: "ready"} : {type: "result", subjects: window.testSubjects, faces: []};
+        postMessage({type, outline, waitsForModels}) {
+            if (waitsForModels) window.photoOutline = outline;
+            const data = type === "init" ? {type: "ready"}
+                : {type: "result", subjects: window.testSubjects, faces: [], outline: window.testOutline};
             const wait = type === "init" ? 0 : window.detectorDelay;
             setTimeout(() => {
                 if (!this.closed) this.dispatchEvent(new MessageEvent("message", {data}));
@@ -126,6 +129,11 @@ def check_conditions(page):
             assert page.evaluate(judge, [name, photo]) == 0, (name, photo)
         for photo in unknown:
             assert page.evaluate(judge, [name, photo]) is None, (name, photo)
+
+    # In a photo chosen later, a group is cut by mistake only when exactly one end is.
+    deliberate = page.evaluate("""() => [[0, 0.7], [0.03, 0.7], [0, 1]].map(([left, width]) =>
+        isDeliberate("groupEdge", {subject: {left, width, top: 0.2, height: 0.8, people: 3}, light: {}}, {guided: false}))""")
+    assert deliberate == [False, True, True], deliberate
 
 
 def check_measurements(page):
@@ -299,6 +307,23 @@ def check_retake(browser, url):
     page.evaluate("window.detectorDelay = 0")
     page.get_by_role("button", name="撮り直しをやめる").click()
     expect(progress).not_to_have_text("写真を詳しく調べています。")
+    assert page.evaluate("window.openWorkers") == 0
+
+    # An object without a known kind is found again in the photo, where the person tapped it.
+    page.evaluate("""() => {
+        window.testSubjects = [];
+        window.testOutline = {left: 0.3, top: 0.3, width: 0.4, height: 0.4, point: {x: 0.5, y: 0.5}};
+    }""")
+    shot.get_by_role("button", name="調整する").click()
+    open_camera(page)
+    page.locator("#subject-mode").get_by_text("モノ撮り", exact=True).click()
+    page.get_by_role("button", name="カメラを開始").click()
+    page.get_by_role("button", name="モノ撮りの目印を置く").press("Enter")
+    expect(page.locator("#subject-frame")).to_have_attribute("data-label", "主役")
+    shutter.click()
+    expect(shot).to_be_visible()
+    expect(progress).not_to_have_text("写真を詳しく調べています。")
+    assert page.evaluate("window.photoOutline") == {"point": {"x": 0.5, "y": 0.5}}
     assert page.evaluate("window.openWorkers") == 0
     assert not errors, errors
     page.close()

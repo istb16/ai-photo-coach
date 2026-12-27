@@ -49,6 +49,7 @@ const nightLongestSide = 1920;
 const subjectLabels = {
   person: t("人物"), food: t("料理"), dish: t("食器"), phone: t("スマホ"), animal: t("動物"), drink: t("飲み物"),
   plush: t("ぬい"), plant: t("植物"), vehicle: t("乗り物"), goods: t("小物"),
+  main: t("主役"),
 };
 
 let frameRatio = 3 / 4;
@@ -128,10 +129,11 @@ function resetGuidance() {
 }
 
 function updateDetection() {
-  const usesGuideWithoutDetection = genre === "plush" || cameraMission?.genre === "auto";
-  detectionStatus.hidden = usesGuideWithoutDetection;
-  if (usesGuideWithoutDetection) {
+  const startsWithGuide = genre === "plush" || cameraMission?.genre === "auto";
+  detectionStatus.hidden = startsWithGuide;
+  if (startsWithGuide) {
     subjectDetector.close();
+    outlinePlush();
   } else if (!cameraOptions.detection) {
     subjectDetector.close();
     showDetectionStatus(t("自動検出はオフです。枠を見ながら撮影できます。"), true);
@@ -141,6 +143,11 @@ function updateDetection() {
   } else {
     subjectDetector.start();
   }
+}
+
+// Plush toys are not detected on their own. Tapping one starts looking for its outline.
+function outlinePlush() {
+  if (genre === "plush" && objectPoint && cameraStream && cameraOptions.detection) subjectDetector.start(true);
 }
 
 function stopCamera(message = messages.idle) {
@@ -263,10 +270,11 @@ function frameCrop() {
 
 function syncDetectionOption() {
   const lightMission = cameraMission?.genre === "auto";
-  detectionOption.hidden = lightMission || genre === "plush";
+  detectionOption.hidden = lightMission;
   detectionDownload.textContent = lightMission ? t("光の向きは映像の明るさを使って案内します。")
-    : genre === "plush" ? t("ぬい撮りではガイド線と手動の目印を使います。")
-      : cameraOptions.detection ? objectModelNote : t("自動検出はオフです。詳細設定でオンにできます。");
+    : !cameraOptions.detection ? t("自動検出はオフです。詳細設定でオンにできます。")
+      : genre === "plush" ? t("ぬいをタップすると、形に合わせた枠を表示します。初回に配信元から約15 MBを取得し、映像は端末内で処理します。")
+        : objectModelNote;
 }
 
 function syncCompositionOptions() {
@@ -299,10 +307,17 @@ function syncCompositionTarget() {
   compositionTarget.style.setProperty("--target-y", `${(preset?.y ?? 0.5) * 100}%`);
 }
 
+// Choose the subject by hand, or go back to finding it. Earlier results are about something else.
 function setObjectPoint(point) {
-  objectPoint = point ? { x: clamp(point.x, 0, 1), y: clamp(point.y, 0, 1) } : null;
+  moveObjectPoint(point);
   objectMarker.hidden = !point;
   clearObjectMarker.hidden = !point;
+  subjectDetector.track();
+  outlinePlush();
+}
+
+function moveObjectPoint(point) {
+  objectPoint = point ? { x: clamp(point.x, 0, 1), y: clamp(point.y, 0, 1) } : null;
   if (!point) return;
   objectMarker.style.left = `${objectPoint.x * 100}%`;
   objectMarker.style.top = `${objectPoint.y * 100}%`;
@@ -321,7 +336,7 @@ function showLandscapeBoundary(candidate) {
 // What to say while there is nothing to suggest.
 function restingCue(scene) {
   if (cameraMission?.genre === "auto") return "ready";
-  if (objectPoint && genre === "object") return "marked";
+  if (objectPoint && genre === "object" && !scene.subject) return "marked";
   if (scene.preset) return eyesOnLine(scene) ? "eyesSet" : "guide";
   if (!cameraOptions.detection) return "ready";
   if (!scene.subject) return cameraOptions.grid ? "uncertain" : "ready";
@@ -339,6 +354,22 @@ function showCue({ cue, fixed }, resting, { preset, subject }) {
   if (fixed) setGuidance(suggestion.fixed);
   else if (suggestion) setGuidance(suggestion.live, suggestion.icon, shownHelp);
   else setGuidance(shownGuide || messages[cue], "tip", shownHelp);
+}
+
+function currentSubject(now, intent, pixels) {
+  const detected = objectPoint ? null : subjectDetector.select(now, genre, intent);
+  if (detected) return detected;
+  const outline = subjectDetector.currentOutline(now);
+  if (outline) {
+    // Follow the chosen subject, so the next frame is searched where it is now.
+    if (objectPoint) moveObjectPoint(outline.point);
+    const { left, top, width, height } = outline;
+    return { left, top, width, height, kind: genre === "plush" ? "plush" : "main" };
+  }
+  // Until the outline model is ready, or without it, compare colors with the background.
+  if (outline === null || genre !== "auto" || subjectDetector.hasSubjects()) return null;
+  const distinct = findSubject(pixels, sampleWidth, sampleHeight);
+  return distinct && { ...distinct, kind: "main" };
 }
 
 function checkFrame() {
@@ -362,7 +393,6 @@ function checkFrame() {
     const cropKey = [...crop.map(Math.round), cameraTools.zoomLevel()].join(",");
     if (currentCrop !== cropKey) {
       currentCrop = cropKey;
-      subjectDetector.track(cropKey);
       setObjectPoint(null);
       resetGuidance();
     }
@@ -371,7 +401,7 @@ function checkFrame() {
     const light = measureLight(pixels, sampleWidth, sampleHeight);
     const now = performance.now();
     const lightMission = cameraMission?.genre === "auto";
-    const canDetect = !lightMission && genre !== "plush" && cameraOptions.detection && light.mean >= 54 && !objectPoint;
+    const canDetect = !lightMission && (genre !== "plush" || objectPoint) && cameraOptions.detection && light.mean >= 54;
     const intent = selectedIntent();
     const preset = compositionPresets[genre]?.[intent];
     const findsFaces = genre === "person" || genre === "auto";
@@ -380,12 +410,9 @@ function checkFrame() {
     if (genre === "landscape") {
       showLandscapeBoundary(canDetect ? horizontalBoundary(pixels, sampleWidth, sampleHeight) : null);
     } else if (canDetect) {
-      subjectDetector.queue(now, crop, findsFaces);
-      subject = subjectDetector.select(now, genre, intent);
+      subjectDetector.queue(now, crop, { findsFaces, outline: outlineRequest(genre, objectPoint) });
+      subject = currentSubject(now, intent, pixels);
       if (findsFaces && (!subject || subject.kind === "person")) faces = mainFaces(subjectDetector.currentFaces(now));
-      if (!subject && genre === "auto" && !subjectDetector.hasSubjects()) {
-        subject = findSubject(pixels, sampleWidth, sampleHeight);
-      }
     }
     const nearby = subject?.kind === lastSubject?.kind && nearbySubject(subject, lastSubject);
     subjectChecks = nearby ? subjectChecks + 1 : 1;
@@ -413,12 +440,14 @@ function checkFrame() {
 
 function showSubject(subject) {
   subjectFrame.hidden = !subject || !cameraOptions.frame;
+  // The frame takes the place of the marker while it follows the chosen subject.
+  objectMarker.hidden = !objectPoint || !subjectFrame.hidden;
   if (!subject) return;
   subjectFrame.style.left = `${subject.left * 100}%`;
   subjectFrame.style.top = `${subject.top * 100}%`;
   subjectFrame.style.width = `${subject.width * 100}%`;
   subjectFrame.style.height = `${subject.height * 100}%`;
-  subjectFrame.dataset.label = subjectLabels[subject.kind] ?? "";
+  subjectFrame.dataset.label = subject.people > 1 ? t("グループ") : subjectLabels[subject.kind] ?? "";
 }
 
 function applyCameraOptions() {
@@ -563,7 +592,7 @@ function shotContext() {
   const usesDetection = cameraOptions.detection && cameraMission?.genre !== "auto" && !["plush", "landscape"].includes(genre);
   return {
     genre, intent: selectedIntent(), tilt: cameraLevel.tilt(), exposureChanged: cameraTools.exposureChanged(),
-    findsSubjects: usesDetection, guided: true,
+    findsSubjects: usesDetection, point: objectPoint, guided: true,
   };
 }
 
