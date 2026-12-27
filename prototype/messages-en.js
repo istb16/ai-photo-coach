@@ -411,6 +411,7 @@ if (appLanguage === "en") {
     "検出を利用できません。枠を見ながら撮影できます。": "Detection isn't available. You can shoot using the frame.",
     "検出モデルを準備中です。準備中も撮影できます。": "Getting the detection model ready. You can shoot while you wait.",
     "検出に時間がかかっています。枠を見ながら撮影できます。": "Detection is taking a while. You can shoot using the frame.",
+    "やり方を見る": "See how",
     "提案": "Tips",
     "この写真を調べる": "Check this photo",
     "枠をずらす": "Move the frame",

@@ -128,3 +128,37 @@
 }
 .guide-analytics p { color: var(--muted); font-size: var(--text-note); margin-block: 6px 12px; }
 .guide-analytics button { min-height: 44px; }
+
+/* How to follow the tips from the camera. A tip opens its own section, so mark the one that was asked for. */
+.advice-return {
+  position: sticky;
+  z-index: 1;
+  inset-block-start: 0;
+  margin: 0;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--selected);
+  font-size: var(--text-note);
+}
+.advice-return .shell { display: block; }
+.advice-index h2 { margin-block: 16px 4px; font-size: var(--text-body); }
+.advice-index ul { display: flex; flex-wrap: wrap; gap: 0 20px; margin: 0; padding: 0; list-style: none; }
+.advice-index a { display: inline-flex; align-items: center; min-height: 44px; }
+.advice-topic {
+  max-width: 68ch;
+  margin-block: 16px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  scroll-margin-block-start: 64px;
+}
+.advice-topic:target { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.advice-topic h2 { margin-block-end: 12px; font-size: var(--text-heading); }
+.advice-topic p, .advice-topic li { line-height: 1.7; }
+.advice-topic ol { margin: 8px 0 0; padding-inline-start: 1.5em; }
+.advice-topic li { margin-block-start: 4px; }
+.advice-pictures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px; margin-block-end: 12px; }
+.advice-pictures figure { margin: 0; }
+.advice-pictures img { display: block; width: 100%; max-width: 420px; height: auto; }
+.advice-pictures figcaption { margin-block-start: 4px; color: var(--muted); font-size: var(--text-note); }

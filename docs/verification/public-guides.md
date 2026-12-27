@@ -4,6 +4,8 @@
 
 ガイドの冒頭と末尾から撮影・編集を始められる。冒頭のリンクはChromiumで320×568と390×844の初期画面に収まることを確認する。ガイドから撮影画面へは固定の `/#camera`、編集へは `/` で移動する。英語版のリンクには、英語で表示するための `lang=en` だけを付ける（`/?lang=en#camera`、`/?lang=en`）。カメラへのアクセスは、アプリで本人が「カメラを開始」を押した時点で要求する。画像、EXIF、入力内容、識別子をリンクに付けない。ガイドは静的HTMLで広告を読み込まない。別オリジンと同意を条件とするアクセス計測の構成は [Google Analyticsの設定](guide-analytics.md) を参照。将来広告を載せる場合のオリジン分離と同意は [Issue #13](https://github.com/istb16/ai-photo-coach/issues/13) で扱う。
 
+撮影中の案内の直し方は、別のページ（[日本語版](../../prototype/guides/advice-ja.html)と[英語版](../../prototype/guides/advice-en.html)）にまとめる。図は `prototype/guides/advice/` のSVGで、文字を入れず日英で共用する。このページではアクセスを計測しない。
+
 ## 検索・SNSからの導線確認
 
 - 正式リリース後、日英の本番URLが200を返し、各ページの自己参照canonical、相互hreflang、サイトマップと一致することを確認する。Search Consoleを使う場合は `https://aipc.tk3.biz/sitemap.xml` を送信し、URL検査でクロールと登録の状況を見る。

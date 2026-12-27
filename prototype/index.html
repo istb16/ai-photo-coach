@@ -84,6 +84,7 @@
     <symbol id="icon-plush" viewBox="0 0 24 24"><path d="M13 16a3 3 0 0 1 2.24 5" /><path d="M18 12h.01" /><path d="M18 21h-8a4 4 0 0 1-4-4 7 7 0 0 1 7-7h.2L9.6 6.4a1 1 0 1 1 2.8-2.8L15.8 7h.2c3.3 0 6 2.7 6 6v1a2 2 0 0 1-2 2h-1a3 3 0 0 0-3 3" /><path d="M20 8.54V4a2 2 0 1 0-4 0v3" /><path d="M7.612 12.524a3 3 0 1 0-1.6 4.3" /></symbol>
     <symbol id="icon-landscape" viewBox="0 0 24 24"><path d="M9.895 2.553a1 1 0 0 0-1.777-.021l-.061.135-6 17A1 1 0 0 0 3 21h18a1 1 0 0 0 .942-1.336l-5-14a1 1 0 0 0-1.717-.296l-1.208 1.993a1 1 0 0 1-1.752-.067z" /></symbol>
     <symbol id="icon-tip" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" /><path d="M9 18h6" /><path d="M10 22h4" /></symbol>
+    <symbol id="icon-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><path d="M12 17h.01" /></symbol>
     <symbol id="icon-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></symbol>
     <symbol id="icon-right" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></symbol>
     <symbol id="icon-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7" /><path d="M12 19V5" /></symbol>
@@ -371,6 +372,7 @@
         <p class="shot-note">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M8.5 15a6 6 0 1 1 7 0v0H8.5z"/></svg>
           <span id="shot-note"></span>
+          <a id="shot-help" class="help-link" target="_blank" rel="noopener" hidden>やり方を見る</a>
           <button type="button" id="shot-fix" class="secondary" hidden></button>
         </p>
         <p id="shot-progress" class="shot-progress" role="status"></p>
@@ -501,7 +503,7 @@
               </fieldset>
             </div>
           </div>
-          <p id="camera-advice" class="camera-advice" role="status" aria-live="polite"><svg class="icon" aria-hidden="true"><use href="#icon-tip"/></svg><span></span></p>
+          <p id="camera-advice" class="camera-advice" role="status" aria-live="polite"><svg class="icon" aria-hidden="true"><use href="#icon-tip"/></svg><span></span><a id="camera-help" target="_blank" rel="noopener" aria-label="やり方を見る" hidden><svg class="icon" aria-hidden="true"><use href="#icon-help"/></svg></a></p>
           <p class="camera-note camera-explanation">ブラウザの映像から静止画を作ります。撮影した画像は、保存する前に確認できます。</p>
           <div class="camera-actions">
             <button type="button" id="camera-controls-toggle" class="secondary" aria-expanded="true" aria-controls="subject-mode"><svg class="icon" aria-hidden="true"><use href="#icon-auto"/></svg><span></span></button>

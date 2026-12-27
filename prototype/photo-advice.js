@@ -36,12 +36,12 @@ const photoAdvice = (() => {
       const heading = document.createElement("h3");
       heading.textContent = title;
       const rows = document.createElement("ul");
-      rows.append(...items.map(({ text, fix }) => {
+      rows.append(...items.map(({ text, fix, help }) => {
         const row = document.createElement("li");
         const description = document.createElement("span");
         description.textContent = text;
         row.append(description);
-        if (fix) row.append(button(fix.label, () => onFix(fix)));
+        row.append(fix ? button(fix.label, () => onFix(fix)) : helpLink(help));
         return row;
       }));
       return [heading, rows];

@@ -72,7 +72,7 @@ def check_ui_font(browser, origin):
     page.wait_for_load_state("networkidle")
     assert len(requests) == before, requests[before:]
     page.close()
-    for path in ("/guides/ja.html", "/guides/en.html"):
+    for path in ("/guides/ja.html", "/guides/en.html", "/guides/advice-ja.html", "/guides/advice-en.html"):
         check_page(browser, origin, path, (FONT + ".woff2",))[0].close()
 
 

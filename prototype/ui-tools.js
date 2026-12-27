@@ -18,6 +18,22 @@ function button(label, action, disabled = false, className = "secondary") {
   return element;
 }
 
+// Open the section of the advice guide that shows how to follow a suggestion, in a tab of its own.
+function pointToHelp(link, topic) {
+  link.hidden = !topic;
+  if (topic) link.href = `/guides/advice-${appLanguage}.html#tip-${topic}`;
+}
+
+function helpLink(topic) {
+  const link = document.createElement("a");
+  link.className = "help-link";
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.textContent = t("やり方を見る");
+  pointToHelp(link, topic);
+  return link;
+}
+
 function radioOption(name, value, text, checked) {
   const label = document.createElement("label");
   const option = document.createElement("input");

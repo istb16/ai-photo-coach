@@ -37,8 +37,10 @@ def check_controls_hide(page):
     before = shutter.bounding_box()
     expect_hidden()
     assert shutter.bounding_box() == before
-    # The middle of a hidden settings panel must act as part of the picture.
-    page.touchscreen.tap(195, 700)
+    # A hidden settings panel must act as part of the picture, except where the advice opens its guide.
+    row = subjects.bounding_box()
+    # A touch this close would snap to the link, so use an exact click.
+    page.mouse.click(195, row["y"] + 2)
     expect(subjects).to_be_visible()
     page.touchscreen.tap(195, 250)
     expect_hidden()
