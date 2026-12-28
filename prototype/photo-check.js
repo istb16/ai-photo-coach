@@ -368,7 +368,7 @@ const photoCheck = (() => {
       view.width * small.width, view.height * small.height, 0, 0, 48, 64);
     const pixels = drawing.getImageData(0, 0, 48, 64).data;
     const main = seen && mainSubject(seen.subjects, genre, intent);
-    const subject = main && withinArea(main, view);
+    const subject = main && withinArea(withCompany(main, seen.subjects), view);
     const people = !main || main.kind === "person";
     const faces = seen?.faces.length && people ? mainFaces(seen.faces).map((face) => withinArea(face, view)) : [];
     const subjects = (seen?.subjects ?? []).map((item) => item === main ? subject : withinArea(item, view))

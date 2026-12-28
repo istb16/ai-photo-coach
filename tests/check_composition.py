@@ -133,6 +133,11 @@ def check_live_advice(page):
     expect(overlay).to_have_attribute("data-label", "人物")
     expect(advice).to_contain_text("中央付近")
 
+    # Turning toward the subject must not push out someone else who is large enough to belong in the picture.
+    candidates({**right, "left": 0.65}, {**right, "left": 0.1, "width": 0.12, "height": 0.18, "confidence": 0.6})
+    expect(overlay).to_have_attribute("data-label", "人物")
+    expect(advice).to_contain_text("撮りたい位置で")
+
     candidates(left, {**right, "kind": "food"})
     expect(advice).to_contain_text("グリッドを目安に")
     expect(overlay).to_be_hidden()

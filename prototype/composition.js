@@ -211,6 +211,9 @@ function outlineRequest(genre, point) {
 // Someone at least this tall compared with the tallest person, or face, belongs to the group.
 const groupShare = 0.6;
 
+// Someone, or an animal, at least this tall compared with the main person may be meant to stay in the picture.
+const companyShare = 0.35;
+
 // Someone cut off by the side of the picture, with less than half the width of the largest person inside it,
 // only happens to be there.
 function isBystander(person, main) {
@@ -251,6 +254,25 @@ function groupPeople(detected) {
   if (group.length < 2) return subjects;
   const everyone = { ...frameAround(group), kind: "person", people: group.length };
   return [everyone, ...subjects.filter(({ kind }) => kind !== "person")];
+}
+
+// Note on which sides of the main person others are left. Turning away from them would push them out of the picture.
+function withCompany(main, detected) {
+  if (main?.kind !== "person") return main;
+  const right = main.left + main.width;
+  const bottom = main.top + main.height;
+  const others = withoutBystanders(detected)
+    .filter(({ kind, height }) => ["person", "animal"].includes(kind) && height >= main.height * companyShare)
+    .map(({ left, top, width, height }) => ({ x: left + width / 2, y: top + height / 2 }));
+  return {
+    ...main,
+    company: {
+      left: others.some(({ x }) => x < main.left),
+      right: others.some(({ x }) => x > right),
+      above: others.some(({ y }) => y < main.top),
+      below: others.some(({ y }) => y > bottom),
+    },
+  };
 }
 
 // Toys photographed together get one frame. A person counts only without a toy, and is then taken for one.

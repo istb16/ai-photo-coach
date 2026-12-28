@@ -73,7 +73,7 @@ def detect(page, folder, label):
         const elapsed = performance.now() - sentAt;
         if (answer.type !== "result") return answer;
         const {outline} = answer;
-        const main = mainSubject(answer.subjects, "auto") ?? (outline && {...outline, kind: "main"});
+        const main = withCompany(mainSubject(answer.subjects, "auto"), answer.subjects) ?? (outline && {...outline, kind: "main"});
         const labelled = box && {left: box[0], top: box[1], width: box[2] - box[0], height: box[3] - box[1], kind, people};
         // Only the frame's position counts here, so the photo's light, background and faces are left out.
         const positionCue = (subject) => {
