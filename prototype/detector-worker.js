@@ -1,7 +1,7 @@
 import * as ort from "./vendor/onnxruntime/1.26.0/ort.wasm.min.mjs";
 import { createFaceModel } from "./face-model.js";
 import { createOutlineModel } from "./outline-model.js";
-import { findPlush, strengthAt } from "./plush-finder.js";
+import { asSubject, confirmGuesses, pickGuesses, pickToys, rateToys, strengthAt } from "./plush-finder.js";
 
 const modelSize = 416;
 const strides = [8, 16, 32, 64];
@@ -158,7 +158,7 @@ function decode(output, content, share = 1) {
   return withWholeDish(picked, dish);
 }
 
-function decodePlush(output, content) {
+function decodeToys(output, content) {
   const data = readScores(output);
   const places = [];
   let row = 0;
@@ -172,7 +172,7 @@ function decodePlush(output, content) {
       if (box) places.push({ ...box, strength, offset });
     }
   }
-  return findPlush(data, places, sharedArea);
+  return rateToys(data, places);
 }
 
 let runtime;
@@ -260,6 +260,36 @@ function detect(pixels, content, findsGuesses) {
   });
 }
 
+// Copy the pixels around a box and leave the rest black, as beside a narrow photo.
+function withoutSurroundings(pixels, content, box) {
+  const longest = Math.max(content.width, content.height);
+  const side = Math.max(2.2 * Math.max(box.width * content.width, box.height * content.height), 0.3 * longest);
+  const range = (start, size, share, length) => {
+    const kept = Math.min(side, size);
+    const from = Math.max(0, Math.min(size - kept, (share + length / 2) * size - kept / 2));
+    return [Math.round(start + from), Math.round(start + from + kept)];
+  };
+  const [left, right] = range(content.x, content.width, box.left, box.width);
+  const [top, bottom] = range(content.y, content.height, box.top, box.height);
+  const result = new Uint8ClampedArray(pixels.length);
+  for (let y = top; y < bottom; y += 1) {
+    const row = y * modelSize;
+    result.set(pixels.subarray((row + left) * 4, (row + right) * 4), (row + left) * 4);
+  }
+  return result;
+}
+
+async function findToys(pixels, content) {
+  const rate = (picture) => runDetector(picture, (output) => decodeToys(output, content));
+  const candidates = await rate(pixels);
+  const toys = pickToys(candidates);
+  if (toys.length) return toys.map(asSubject);
+  const guesses = pickGuesses(candidates);
+  const looks = [];
+  for (const { box } of guesses) looks.push(await rate(withoutSurroundings(pixels, content, box)));
+  return confirmGuesses(guesses, looks).map(asSubject);
+}
+
 self.addEventListener("message", async (event) => {
   if (event.data.type === "init") {
     if (runtime) return;
@@ -282,7 +312,7 @@ self.addEventListener("message", async (event) => {
     let subjects = [];
     let guesses = [];
     if (runtime && !wanted?.point) {
-      if (findsPlush) subjects = await runDetector(pixels, (output) => decodePlush(output, content));
+      if (findsPlush) subjects = await findToys(pixels, content);
       else ({ subjects, guesses } = await detect(pixels, content, findsGuesses));
     }
     const faces = findsFaces && subjects.some(({ kind }) => kind === "person")

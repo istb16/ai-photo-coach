@@ -4,8 +4,13 @@ Run this again after replacing the detection model. The photos come from the tra
 dolls and teddy bears, and photos of people and other things without them. They are only read here, and stay outside
 the repository. Photos listed in the --skip file, one ID per line, are left out, to keep them for checking the result.
 
+Open Images has few of the dolls that people take to cafes, so add photos of those with --more, a CSV file without a
+header. Each row is one toy: the path of the photo from the folder of the file, then left, top, right and bottom as
+shares of the photo, and 1 for a box around toys too many to count, or 0. The weights in use were fitted with 253 such
+photos from public posts, which are not kept.
+
     python3 -m pip install numpy scipy pillow onnxruntime
-    python3 scripts/fit_plush_weights.py /tmp/plush-photos
+    python3 scripts/fit_plush_weights.py /tmp/plush-photos --more /tmp/own-photos/toys.csv
 """
 import argparse
 from collections import defaultdict
@@ -34,6 +39,10 @@ SURROUNDINGS = (13, 56, 57, 59, 60, 61, 62, 69, 71, 72)
 ANIMALS = range(14, 24)
 SMALLEST_SCORE = 0.1
 MOST_CANDIDATES = 14
+SHARED_PART = 0.7
+NOTHING = -6
+# One added photo counts as much as this many of Open Images.
+ADDED_WEIGHT = 20
 
 
 def read_boxes():
@@ -115,19 +124,28 @@ def candidates(scores, boxes):
 
 
 def examples(session, path, toys):
-    """Return class scores and whether they belong to a toy, without the places where that is unclear."""
+    """Return the logits and boxes of the candidates, and whether each is a toy, or None where that is unclear."""
     try:
         scores, boxes = detect(session, path)
     except OSError:
-        return []
-    found = []
-    for row in candidates(scores, boxes):
-        box = boxes[row]
+        return None
+    rows = candidates(scores, boxes)
+    if not rows:
+        return None
+    answers = []
+    for box in boxes[rows]:
         single = max((overlap(box, toy) for toy, uncountable in toys if not uncountable), default=0)
         in_group = any(shared_area(box, toy) > 0.4 * area(box) for toy, uncountable in toys if uncountable)
-        if single >= 0.5 or (single <= 0.35 and not in_group):
-            found.append((scores[row].copy(), single >= 0.5))
-    return found
+        answers.append(True if single >= 0.5 else False if single <= 0.35 and not in_group else None)
+    return logit(scores[rows]), boxes[rows], answers
+
+
+def with_inside(values, boxes):
+    """Add the highest value among the smaller boxes inside each box."""
+    inside = [max((value for value, other in zip(values, boxes)
+                   if area(other) < area(box) and shared_area(box, other) >= SHARED_PART * area(other)), default=NOTHING)
+              for box in boxes]
+    return np.column_stack([values, inside])
 
 
 def logit(scores):
@@ -135,26 +153,40 @@ def logit(scores):
     return np.log(scores / (1 - scores))
 
 
-def fit(inputs, targets):
+def fit(inputs, targets, importance):
     """Logistic regression with a small penalty on the weights of the standardized inputs."""
-    middle, spread = inputs.mean(axis=0), inputs.std(axis=0) + 1e-6
+    importance = importance / importance.sum()
+    middle = importance @ inputs
+    spread = np.sqrt(importance @ (inputs - middle) ** 2) + 1e-6
     inputs = (inputs - middle) / spread
 
     def loss(weights):
         values = inputs @ weights[:-1] + weights[-1]
-        error = 1 / (1 + np.exp(-values)) - targets
-        gradient = np.append(inputs.T @ error / len(targets) + 6e-4 * weights[:-1], error.mean())
-        return (np.logaddexp(0, values) - targets * values).mean() + 3e-4 * (weights[:-1] ** 2).sum(), gradient
+        error = importance * (1 / (1 + np.exp(-values)) - targets)
+        gradient = np.append(inputs.T @ error + 6e-4 * weights[:-1], error.sum())
+        cost = importance @ (np.logaddexp(0, values) - targets * values)
+        return cost + 3e-4 * (weights[:-1] ** 2).sum(), gradient
 
     weights = minimize(loss, np.zeros(inputs.shape[1] + 1), jac=True, method="L-BFGS-B", options={"maxiter": 300}).x
     return weights[:-1] / spread, weights[-1] - (weights[:-1] / spread * middle).sum()
+
+
+def read_added(path):
+    toys = defaultdict(list)
+    if path:
+        with path.open(newline="") as rows:
+            for photo, *box, uncountable in csv.reader(rows):
+                toys[path.parent / photo].append(([float(side) for side in box], uncountable == "1"))
+    return toys
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folder", type=Path, help="where to keep the photos, outside the repository")
     parser.add_argument("--skip", type=Path, help="a file with the IDs of photos to leave out")
+    parser.add_argument("--more", type=Path, help="a CSV file with the toys in photos of your own")
     args = parser.parse_args()
+    added = read_added(args.more)
     skipped = set(args.skip.read_text().split()) if args.skip else set()
     toys, people, others = read_boxes()
     pick = random.Random(1)
@@ -174,14 +206,25 @@ def main():
     options = onnxruntime.SessionOptions()
     options.intra_op_num_threads = 1
     session = onnxruntime.InferenceSession(MODEL, options)
+    photos = [(args.folder / f"{image}.jpg", toys.get(image, []), 1) for image in chosen]
+    photos += [(path, boxes, ADDED_WEIGHT) for path, boxes in added.items()]
     with ThreadPoolExecutor() as pool:
-        found = pool.map(lambda image: examples(session, args.folder / f"{image}.jpg", toys.get(image, [])), chosen)
-        scores, targets = zip(*(example for photo in found for example in photo))
-    weights, bias = fit(logit(np.array(scores)), np.array(targets, float))
-    print(f"{len(chosen)} photos, {len(targets)} candidates, {sum(targets)} toys")
-    print(f"const bias = {bias:.2f};\nconst weights = [")
+        found = list(pool.map(lambda photo: examples(session, photo[0], photo[1]), photos))
+    found = [(*example, photo[2]) for example, photo in zip(found, photos) if example]
+    clear = np.array([answer is not None for _, _, answers, _ in found for answer in answers])
+    targets = np.array([answer is True for _, _, answers, _ in found for answer in answers], float)[clear]
+    importance = np.array([weight for _, _, answers, weight in found for _ in answers], float)[clear]
+    weights, bias = fit(np.concatenate([values for values, *_ in found])[clear], targets, importance)
+    pairs = np.concatenate([with_inside(values @ weights + bias, boxes) for values, boxes, *_ in found])
+    (own, inside), rest = fit(pairs[clear], targets, importance)
+    print(f"{len(photos)} photos, {len(targets)} candidates, {targets.sum():.0f} toys")
+    # Scale the weights, so that the certainty is the weighted sum plus a share of the highest sum inside. That share
+    # counts `rest` a second time, which is too little to matter.
+    print(f"const bias = {bias * own + rest:.2f};")
+    print(f"const insideShare = {inside / own:.3f};\nconst nothingInside = {NOTHING * own + rest:.2f};")
+    print("const weights = [")
     for start in range(0, 80, 10):
-        print("  " + " ".join(f"{weight:.2f}," for weight in weights[start:start + 10]))
+        print("  " + " ".join(f"{weight:.2f}," for weight in weights[start:start + 10] * own))
     print("];")
 
 
