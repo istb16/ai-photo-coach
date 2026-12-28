@@ -188,7 +188,7 @@ def verify_outlines(browser, url):
     left, top, right, bottom = labels[first]
     answer = compare(page, EVALUATION / first, {"left": left, "top": top, "width": right - left, "height": bottom - top})
     assert answer["type"] == "compared" and answer["sides"]["unclear"] < 0.5, answer
-    assert all(answer["sides"][part] is not None for part in ("lightest", "around", "edgeGap", "shared")), answer
+    assert all(answer["sides"][part] is not None for part in ("lightest", "around", "edgeGap", "alikeInside", "alikeAround", "unevenInside", "unevenAround")), answer
 
     # A chosen subject needs only its outline, and no known kinds.
     start_worker(page)

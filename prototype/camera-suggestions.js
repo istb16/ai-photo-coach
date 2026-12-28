@@ -95,6 +95,14 @@ function alikeFrame({ colorGap, colorsAround, colorsInside }, showing) {
   return colorGap < (showing ? 24 : 18) && colorsAround >= 0.8 - slack && colorsInside >= 0.75 - slack;
 }
 
+// A person or an animal in the colors of what is around it. Similar colors alone are not enough: one with a clear
+// outline or with both bright and dark parts is easy to see, and an uneven background has the colors of nearly anything.
+function hidesInBackground({ edgeGap, alikeInside, alikeAround, unclear, unevenInside, unevenAround }, showing) {
+  const slack = showing ? 0.1 : 0;
+  return edgeGap < (showing ? 24 : 21) && alikeInside > 0.65 - slack && alikeAround > 0.5 - slack
+    && unclear > (showing ? 0.15 : 0.2) && unevenInside < (showing ? 19 : 16) && unevenAround < (showing ? 20 : 17);
+}
+
 const suggestions = {
   edge: {
     aim: "frame", effect: 2, icon: "wider", help: "edge",
@@ -376,9 +384,9 @@ const suggestions = {
       const byFrame = alikeFrame(comparison, showing);
       if (!sides) return byFrame ? 0.8 : 0;
       if (sides.edgeGap === null) return 0;
-      const slack = showing ? 4 : 0;
-      const byOutline = canHide.includes(subject.kind) && sides.edgeGap < 20 + slack && sides.shared >= (showing ? 0.35 : 0.45);
-      return byOutline || (byFrame && sides.edgeGap < 28 + slack) ? 0.8 : 0;
+      const hidden = canHide.includes(subject.kind) ? hidesInBackground(sides, showing)
+        : byFrame && sides.edgeGap < (showing ? 32 : 28);
+      return hidden ? 0.8 : 0;
     },
     live: bilingual("背景に紛れています。背景を変えましょう", "It blends in. Try another background"),
     after: bilingual("主役と背景の色が近めです。撮り直すなら、背景を変えるか、背景から離れましょう。",

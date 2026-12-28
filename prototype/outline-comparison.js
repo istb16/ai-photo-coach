@@ -51,18 +51,27 @@ function gapsAlongOutline(colors, subject, background, size) {
   return gaps;
 }
 
-// How much of the subject has a color that the background has as well.
-function sharedColors(colors, own, others) {
-  const shares = [own, others].map((cells) => {
-    const counts = new Map();
-    for (const cell of cells) {
-      const [light, first, second] = colors[cell];
-      const name = [light / 12, first / 10, second / 10].map(Math.floor).join();
-      counts.set(name, (counts.get(name) ?? 0) + 1 / cells.length);
+// The colors of about 400 cells, spread evenly. They give nearly the same shares as all cells do, in a fraction of the time.
+function sampleColors(colors, cells) {
+  const step = Math.ceil(cells.length / 400);
+  return cells.filter((_, index) => index % step === 0).map((cell) => colors[cell]);
+}
+
+// How much of one side has a color that people can hardly tell from those of at least 2% of the other side.
+function alikeShare(colors, others) {
+  const isAlike = ([light, first, second]) => {
+    let count = 0;
+    for (const other of others) {
+      if ((light - other[0]) ** 2 + (first - other[1]) ** 2 + (second - other[2]) ** 2 < 64) count += 1;
     }
-    return counts;
-  });
-  return [...shares[0]].reduce((sum, [name, share]) => sum + Math.min(share, shares[1].get(name) ?? 0), 0);
+    return count > others.length * 0.02;
+  };
+  return colors.filter(isAlike).length / colors.length;
+}
+
+function deviation(values) {
+  const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+  return Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length);
 }
 
 // `grid` says how much each cell of an area belongs to a subject, `red`, `green` and `blue` are its average colors,
@@ -87,16 +96,24 @@ export function compareSides(grid, [red, green, blue], frame, size) {
   const own = cellsOf(subject);
   const others = cellsOf(background);
   // Too little is left of one side to compare it.
-  if (own.length < 40 || others.length < 150) return { unclear, lightest: null, around: null, edgeGap: null, shared: null };
+  if (own.length < 40 || others.length < 150) {
+    return { unclear, lightest: null, around: null, edgeGap: null, alikeInside: null, alikeAround: null, unevenInside: null, unevenAround: null };
+  }
 
   const luma = (cell) => 0.2126 * red[cell] + 0.7152 * green[cell] + 0.0722 * blue[cell];
   const colors = Array.from(grid, (_, cell) => perceived(red[cell], green[cell], blue[cell]));
   const gaps = gapsAlongOutline(colors, subject, background, size);
+  const [ownColors, otherColors] = [sampleColors(colors, own), sampleColors(colors, others)];
   return {
     unclear,
     lightest: atShare(own.map(luma), 0.9),
     around: atShare(others.map(luma), 0.5),
     edgeGap: gaps.length < 20 ? null : atShare(gaps, 0.75),
-    shared: sharedColors(colors, own, others),
+    // How much of the subject has colors of the background, and the other way round.
+    alikeInside: alikeShare(ownColors, otherColors),
+    alikeAround: alikeShare(otherColors, ownColors),
+    // How much the brightness varies on each side.
+    unevenInside: deviation(own.map((cell) => colors[cell][0])),
+    unevenAround: deviation(others.map((cell) => colors[cell][0])),
   };
 }
