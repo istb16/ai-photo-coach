@@ -6,7 +6,7 @@ import re
 from playwright.sync_api import expect
 
 from browser_support import (
-    PHONE, open_browser, open_camera, parse_arguments, record_requests, select_format, set_camera_option,
+    PHONE, open_browser, open_camera, parse_arguments, record_requests, select_format, set_camera_option, start_camera,
 )
 
 
@@ -119,8 +119,7 @@ def check_mobile(browser, url, width, height):
         expect(page.locator("#shutter")).to_be_hidden()
         assert page.evaluate("window.mediaStarts") == 0
         set_camera_option(page, "自動検出", False)
-        page.locator("#camera-start").click()
-        expect(page.locator("#shutter")).to_be_enabled()
+        start_camera(page)
         assert page.evaluate("window.mediaStarts") == 1
         expect(page.locator("#camera-view")).to_be_visible()
         page.locator("#shutter").click()

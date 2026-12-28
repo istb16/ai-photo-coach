@@ -3,7 +3,8 @@ from PIL import Image, ImageStat
 from playwright.sync_api import expect
 
 from browser_support import (
-    PHONE, open_browser, open_camera, open_exposure, parse_arguments, record_errors, save_shot, select_format, set_camera_option,
+    PHONE, open_browser, open_camera, open_exposure, parse_arguments, record_errors, save_shot, select_format,
+    set_camera_option, start_camera,
 )
 
 
@@ -131,7 +132,7 @@ def main():
         select_format(page, "original")
         open_camera(page)
         set_camera_option(page, "自動検出", False)
-        page.get_by_role("button", name="カメラを開始").click()
+        start_camera(page)
         single = take(page)
         assert page.evaluate("window.mergeWorkers ?? 0") == 0, "Night mode must start off"
 
@@ -161,7 +162,7 @@ def main():
 
         # Large camera frames are reduced to the night limit, and the label says so.
         page.evaluate("window.cameraSize = [2560, 1440]")
-        page.get_by_role("button", name="カメラを開始").click()
+        start_camera(page)
         expect(page.locator("#camera-capture-size")).to_have_text("1920 × 1080 px")
         assert take(page).size == (1920, 1080)
         set_camera_option(page, "ナイトモード", False)

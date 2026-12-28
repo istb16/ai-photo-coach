@@ -5,8 +5,9 @@ from PIL import Image
 from playwright.sync_api import expect
 
 from browser_support import (
-    FIXTURES, PHONE, canvas_camera, check_jpeg, choose_composition, detected_face as face, download, load_photo, open_browser, open_camera,
-    open_tool, parse_arguments, save_shot, select_format, set_camera_option, simulated_detector,
+    FIXTURES, PHONE, canvas_camera, check_jpeg, choose_composition, detected_face as face, download, load_photo,
+    open_browser, open_camera, open_tool, parse_arguments, save_shot, select_format, set_camera_option,
+    simulated_detector, start_camera,
 )
 
 
@@ -18,7 +19,7 @@ def keep_controls(page):
 def check_controls_hide(page):
     select_format(page, "feed")
     open_camera(page)
-    page.get_by_role("button", name="カメラを開始").click()
+    start_camera(page)
     subjects = page.locator("#subject-mode")
     toggle = page.locator("#camera-controls-toggle")
     advice = page.locator("#camera-advice")
@@ -91,7 +92,7 @@ def check_live_advice(page):
     left = {**right, "left": 0.12}
     candidates(right)
     open_camera(page)
-    page.get_by_role("button", name="カメラを開始").click()
+    start_camera(page)
     expect(advice).to_contain_text("カメラを少し右に")
     expect(overlay).to_have_attribute("data-label", "人物")
     expect(overlay).to_be_visible()
@@ -168,7 +169,7 @@ def check_deliberate_crop(page):
         ];
     }""")
     open_camera(page)
-    page.get_by_role("button", name="カメラを開始").click()
+    start_camera(page)
     expect(page.locator("#camera-advice")).to_contain_text("枠の端にあります")
     expect(page.locator("#editor-view")).to_be_hidden()
     page.get_by_role("button", name="撮影する").click()
@@ -229,7 +230,7 @@ def check_story_capture(page):
     select_format(page, "story")
     page.evaluate("window.darkFrame = false")
     open_camera(page)
-    page.get_by_role("button", name="カメラを開始").click()
+    start_camera(page)
     expect(page.locator("#camera-grid")).to_be_visible()
     expect(page.locator("#subject-frame")).to_be_visible()
     frame_width = page.locator(".camera-frame").bounding_box()["width"]
@@ -261,7 +262,7 @@ def check_genre_advice(page):
     candidates(person, phone)
     select_format(page, "story")
     open_camera(page)
-    page.get_by_role("button", name="カメラを開始").click()
+    start_camera(page)
     keep_controls(page)
     page.locator("#subject-mode").get_by_text("人物", exact=True).click()
     expect(guides).to_have_attribute("data-guide", "full")
@@ -326,8 +327,7 @@ def check_genre_advice(page):
     for mode, ratio in [("story", 9 / 16), ("feed", 3 / 4), ("original", 4 / 3)]:
         select_format(page, mode)
         open_camera(page)
-        page.get_by_role("button", name="カメラを開始").click()
-        expect(shutter).to_be_enabled()
+        start_camera(page)
         _, _, width, height = page.evaluate("frameCrop()")
         assert abs(width / height - ratio) < 0.005, (mode, width, height)
         outer = page.locator("#camera-crop").bounding_box()
@@ -353,7 +353,7 @@ def check_face_advice(page):
     select_format(page, "feed")
     open_camera(page)
     set_camera_option(page, "自動検出", True)
-    page.get_by_role("button", name="カメラを開始").click()
+    start_camera(page)
     keep_controls(page)
     page.locator("#subject-mode").get_by_text("人物", exact=True).click()
     choose_composition(page, "上半身")
@@ -425,7 +425,7 @@ def check_detected_kinds(page):
     select_format(page, "feed")
     open_camera(page)
     set_camera_option(page, "自動検出", True)
-    page.get_by_role("button", name="カメラを開始").click()
+    start_camera(page)
     choose_subject("自動")
     for kind, label, tip in (
         ("animal", "動物", "目の高さに下げ"),
@@ -506,7 +506,7 @@ def check_outlines(page):
     open_camera(page)
     keep_controls(page)
     subjects.get_by_text("自動", exact=True).click()
-    page.get_by_role("button", name="カメラを開始").click()
+    start_camera(page)
     expect(overlay).to_have_attribute("data-label", "主役")
     expect(advice).to_contain_text("カメラを少し右に")
     assert requested() == {"clear": True}, requested()
@@ -582,7 +582,7 @@ def check_plush_guides(page):
     keep_controls(page)
     plush.click()
     assert not detection.evaluate("(option) => option.hidden")
-    page.get_by_role("button", name="カメラを開始").click()
+    start_camera(page)
     advice = page.locator("#camera-advice")
     target = page.locator("#composition-target")
     overlay = page.locator("#subject-frame")
@@ -662,7 +662,7 @@ def check_landscape_capture(browser, url, mobile=True):
     worker_requests = []
     page.on("request", lambda request: worker_requests.append(request.url)
             if request.url.endswith("/detector-worker.js") else None)
-    page.get_by_role("button", name="カメラを開始").click()
+    start_camera(page)
     expect(page.locator("#camera-capture-size")).to_have_text("2560 × 1440 px")
     if not mobile:
         open_camera(page)

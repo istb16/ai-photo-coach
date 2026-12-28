@@ -7,7 +7,7 @@ from playwright.sync_api import expect
 
 from browser_support import (
     PHONE, canvas_camera, choose_composition, open_browser, open_camera, open_tool, parse_arguments, record_errors,
-    record_requests, set_camera_option,
+    record_requests, set_camera_option, start_camera,
 )
 
 
@@ -148,8 +148,7 @@ def check_missions(page, url):
             expect(page.get_by_role("switch", name="グリッド")).to_be_visible()
             expect(page.locator("#detection-option")).to_be_hidden()
             page.get_by_role("button", name="完了").click()
-            page.get_by_role("button", name="カメラを開始").click()
-            expect(shutter).to_be_enabled()
+            start_camera(page)
             expect(page.locator("#detection-status")).to_be_hidden()
             page.get_by_role("button", name="カメラを停止").click()
             expect(camera_mission).to_be_visible()
@@ -163,8 +162,7 @@ def check_missions(page, url):
         drawing.fillRect(0, 0, 480, 360);
     """))
     set_camera_option(page, "自動検出", False)
-    page.get_by_role("button", name="カメラを開始").click()
-    expect(shutter).to_be_enabled()
+    start_camera(page)
     expect(shutter).to_be_in_viewport()
     expect(camera_mission).to_be_visible()
     expect(page.locator("#camera-view")).to_be_visible()
@@ -299,8 +297,7 @@ def check_detection_after_light_mission(browser, url):
     page.get_by_role("button", name="撮影の傾向").click()
     page.locator("#practice-mission").select_option("light")
     page.locator("#open-mission").click()
-    page.get_by_role("button", name="カメラを開始").click()
-    expect(page.get_by_role("button", name="撮影する")).to_be_enabled()
+    start_camera(page)
     expect(page.locator("#detection-status")).to_be_hidden()
     with page.expect_worker():
         page.get_by_role("button", name="カメラで撮る", exact=True).click()

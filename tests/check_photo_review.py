@@ -9,7 +9,7 @@ from playwright.sync_api import expect
 
 from browser_support import (
     PHONE, canvas_camera, download, open_browser, open_camera, open_tool, parse_arguments, record_errors, select_format,
-    simulated_detector,
+    simulated_detector, start_camera,
 )
 
 
@@ -350,7 +350,7 @@ def check_retake(browser, url):
     open_camera(page)
     page.evaluate("window.blurred = true")
     page.evaluate("subjects => { window.testSubjects = subjects; }", [PERSON])
-    page.get_by_role("button", name="カメラを開始").click()
+    start_camera(page)
     shutter = page.get_by_role("button", name="撮影する")
     expect(page.locator("#subject-frame")).to_be_visible()
     page.evaluate("window.detectorDelay = 1500")
@@ -445,7 +445,7 @@ def check_retake(browser, url):
     shot.get_by_role("button", name="調整する").click()
     open_camera(page)
     page.locator("#subject-mode").get_by_text("モノ撮り", exact=True).click()
-    page.get_by_role("button", name="カメラを開始").click()
+    start_camera(page)
     page.get_by_role("button", name="モノ撮りの目印を置く").press("Enter")
     expect(page.locator("#subject-frame")).to_have_attribute("data-label", "主役")
     shutter.click()

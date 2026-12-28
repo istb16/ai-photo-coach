@@ -110,7 +110,7 @@ def simulated_detector(answers="{}"):
 
 
 def start_camera(page):
-    page.get_by_role("button", name="カメラを開始").click()
+    page.locator("#camera-start").click()
     expect(page.locator("#shutter")).to_be_enabled()
 
 

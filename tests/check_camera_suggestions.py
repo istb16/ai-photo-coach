@@ -2,8 +2,8 @@
 from playwright.sync_api import expect
 
 from browser_support import (
-    PHONE, canvas_camera, detected_face as face, open_browser, open_camera, parse_arguments, record_errors, set_camera_option,
-    simulated_detector, start_camera,
+    PHONE, canvas_camera, detected_face as face, open_browser, open_camera, parse_arguments, record_errors,
+    set_camera_option, simulated_detector, start_camera,
 )
 
 
@@ -413,8 +413,7 @@ def check_text(browser, url):
         page = browser.new_page(**PHONE)
         page.add_init_script(canvas_camera(300, 400, "drawing.fillStyle = '#777'; drawing.fillRect(0, 0, 300, 400);"))
         page.goto(f"{url}?lang={language}#camera")
-        page.locator("#camera-start").click()
-        expect(page.locator("#shutter")).to_be_enabled()
+        start_camera(page)
         wrapped = page.evaluate("""async () => {
             clearInterval(lightTimer);
             await document.fonts.ready;
@@ -447,7 +446,7 @@ def check_camera(browser, url):
     open_camera(page)
     set_camera_option(page, "自動検出", False)
     set_camera_option(page, "水準器", True)
-    page.get_by_role("button", name="カメラを開始").click()
+    start_camera(page)
     advice = page.locator("#camera-advice")
     expect(advice).to_contain_text("シャッターを押せます")
 
@@ -497,7 +496,7 @@ def check_comparison(browser, url):
     }"""))
     page.goto(url)
     open_camera(page)
-    page.get_by_role("button", name="カメラを開始").click()
+    start_camera(page)
     advice = page.locator("#camera-advice")
     page.wait_for_timeout(2500)
     assert page.evaluate("compared.length") == 0, "A lit subject that stands out needs no closer look"

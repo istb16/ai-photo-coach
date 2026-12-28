@@ -76,7 +76,7 @@ const photoAdjustments = (() => {
 
   function refreshObservation() {
     if (!image || panel.hidden) return;
-    const range = photoCoach.selectedRange();
+    const range = framingArea.selectedRange();
     if (range === lastRange) return;
     lastRange = range;
     try {

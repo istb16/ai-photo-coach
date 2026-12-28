@@ -4,7 +4,7 @@ import re
 from playwright.sync_api import expect
 
 from browser_support import (
-    PHONE, canvas_camera, open_browser, open_camera, parse_arguments, record_errors, set_camera_option,
+    PHONE, canvas_camera, open_browser, open_camera, parse_arguments, record_errors, set_camera_option, start_camera,
 )
 
 
@@ -141,8 +141,7 @@ def check_line(browser, origin):
         page = context.new_page()
         page.add_init_script(ROOM)
         page.goto(f"{origin}/{query}#camera")
-        page.locator("#camera-start").click()
-        expect(page.locator("#shutter")).to_be_enabled()
+        start_camera(page)
         wrapped = page.evaluate("""() => {
             clearInterval(lightTimer);
             hideCameraControls();
