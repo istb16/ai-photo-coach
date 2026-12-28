@@ -448,7 +448,14 @@ def check_detected_kinds(page):
     candidates({**on_thirds, "kind": "drink"})
     expect(advice).to_contain_text("カメラを少し右に")
 
-    # Two equally likely subjects hold the guidance, whatever their kinds.
+    # Things of one kind side by side get one frame, but the guidance waits when their kinds differ.
+    candidates({**centered, "left": 0.05, "width": 0.4, "kind": "food"}, {**centered, "left": 0.55, "width": 0.4, "kind": "food"})
+    expect(overlay).to_have_attribute("data-label", "料理")
+    assert page.evaluate("""() => {
+        const cherry = {left: 0.1, top: 0.3, width: 0.2, height: 0.2, kind: "food", confidence: 0.6};
+        const {kind, left, width} = mainSubject([cherry, {...cherry, left: 0.7}, {...cherry, left: 0.4, width: 0.05}], "auto");
+        return kind === "food" && left === 0.1 && Math.abs(width - 0.8) < 0.001;
+    }""")
     candidates({**centered, "left": 0.05, "kind": "animal"}, {**centered, "left": 0.55, "kind": "vehicle"})
     expect(advice).to_contain_text("グリッドを目安に")
     expect(overlay).to_be_hidden()

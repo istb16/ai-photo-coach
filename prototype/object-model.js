@@ -1,8 +1,9 @@
 import { overlap, sharedArea } from "./boxes.js";
-import { loadModel, onlyOutput } from "./model-session.js";
+import { loadModel } from "./model-session.js";
 import { asSubject, confirmGuesses, pickGuesses, pickToys, rateToys, strengthAt } from "./plush-finder.js";
 
 // Find the kinds of subjects that the camera guides understand, with NanoDet-Plus trained on COCO.
+// scripts/train_subject_head.py added an output for the kinds that COCO lacks: flowers, small things, and more food.
 export const modelSize = 416;
 const strides = [8, 16, 32, 64];
 const foodClasses = [46, 47, 48, 49, 50, 51, 52, 53, 54, 55];
@@ -38,6 +39,13 @@ const lookalikes = {
   food: { like: [45, 48], unlike: [58, 25, 77], minimum: 2.3 },
   animal: { like: [], unlike: [58, 25], minimum: 5.6 },
 };
+// The added output has a score for fruit and vegetables, flowers, small things and other food, in this order.
+const addedKinds = ["food", "plant", "goods", "food"];
+const addedMinimum = 0.5;
+// How large the best score of another kind may be, as a share. Many flowers and shoes also look a little like food.
+const largestRival = { food: 0.3, plant: 1, goods: 1 };
+// COCO classes that flowers are taken for.
+const flowerGuises = ["food", "animal", "goods", "drink", "dish"];
 const sampleCount = modelSize * modelSize;
 const channels = new Float32Array(sampleCount * 3);
 
@@ -106,16 +114,18 @@ const rowSize = 112;
 const grids = strides.map((stride) => Math.ceil(modelSize / stride));
 const rowCount = grids.reduce((sum, grid) => sum + grid * grid, 0);
 
-function readScores(output) {
-  if (output.dims.at(-1) !== rowSize || output.dims.at(-2) !== rowCount) throw new Error("Unexpected NanoDet output");
+// Rows of the added output hold its scores, then the same bins.
+const addedRowSize = addedKinds.length + 32;
+
+function readRows(output, size) {
+  if (output.dims.at(-1) !== size || output.dims.at(-2) !== rowCount) throw new Error("Unexpected NanoDet output");
   return output.data;
 }
 
 const clip = (value) => Math.max(0, Math.min(1, value));
 
-// The box of one row as shares of the photo, or null when it is too small.
-function readBox(data, offset, x, y, stride, content) {
-  const box = offset + 80;
+// The box whose bins start at `box`, as shares of the photo, or null when it is too small.
+function readBox(data, box, x, y, stride, content) {
   const left = clip((x - distance(data, box, stride) - content.x) / content.width);
   const top = clip((y - distance(data, box + 8, stride) - content.y) / content.height);
   const width = clip((x + distance(data, box + 16, stride) - content.x) / content.width) - left;
@@ -127,7 +137,7 @@ function readBox(data, offset, x, y, stride, content) {
 // With food chosen, whatever looks like food is taken for it.
 // `servings` are places with food on them that may each be a whole dish, for the outline model to decide.
 function decode(output, content, { findsFood = false, share = 1 } = {}) {
-  const data = readScores(output);
+  const data = readRows(output, rowSize);
   const hits = [];
   const servings = [];
   let dish = null;
@@ -155,7 +165,7 @@ function decode(output, content, { findsFood = false, share = 1 } = {}) {
       const mayBeServing = bowl + table >= outlinedDish.bowlAndTable;
       if (!isHit && !mayBeDish && !mayBeServing) continue;
 
-      const box = readBox(data, offset, (point % grid) * stride, Math.floor(point / grid) * stride, stride, content);
+      const box = readBox(data, offset + 80, (point % grid) * stride, Math.floor(point / grid) * stride, stride, content);
       if (!box) continue;
       if (isHit) hits.push({ ...box, offset, confidence, kind: target.kind });
       if (mayBeDish && box.width * box.height >= wholeDish.area) {
@@ -185,8 +195,46 @@ function decode(output, content, { findsFood = false, share = 1 } = {}) {
   };
 }
 
+const isSamePlace = (first, second) => overlap(first, second) > 0.5;
+
+// What the added output finds, at most one kind in each place.
+function decodeAdded(output, content) {
+  const data = readRows(output, addedRowSize);
+  const hits = [];
+  let row = 0;
+  for (const [level, grid] of grids.entries()) {
+    const stride = strides[level];
+    for (let point = 0; point < grid * grid; point += 1, row += 1) {
+      const offset = row * addedRowSize;
+      const scores = addedKinds.map((_, index) => data[offset + index]);
+      const confidence = Math.max(...scores);
+      if (confidence < addedMinimum) continue;
+      const kind = addedKinds[scores.indexOf(confidence)];
+      const rival = Math.max(...scores.filter((_, index) => addedKinds[index] !== kind));
+      if (rival > confidence * largestRival[kind]) continue;
+      const box = readBox(data, offset + addedKinds.length, (point % grid) * stride, Math.floor(point / grid) * stride, stride, content);
+      if (box) hits.push({ ...box, confidence, kind });
+    }
+  }
+  const picked = [];
+  for (const hit of hits.sort((first, second) => second.confidence - first.confidence)) {
+    if (!picked.some((other) => isSamePlace(other, hit))) picked.push(hit);
+    if (picked.length === 12) break;
+  }
+  return picked;
+}
+
+// COCO knows its own kinds better, except that it takes flowers for other things. With food chosen, food stays food.
+function withAdded(subjects, added, findsFood) {
+  const isFlower = (subject) => !findsFood && flowerGuises.includes(subject.kind)
+    && added.some((hit) => hit.kind === "plant" && hit.confidence >= subject.confidence && isSamePlace(hit, subject));
+  const kept = subjects.filter((subject) => !isFlower(subject));
+  const isKnown = (hit) => kept.some((subject) => isSamePlace(subject, hit) && (hit.kind !== "food" || subject.kind === "food"));
+  return [...kept, ...added.filter((hit) => !isKnown(hit))];
+}
+
 function decodeToys(output, content) {
-  const data = readScores(output);
+  const data = readRows(output, rowSize);
   const places = [];
   let row = 0;
   for (const [level, grid] of grids.entries()) {
@@ -195,7 +243,7 @@ function decodeToys(output, content) {
       const offset = row * rowSize;
       const strength = strengthAt(data, offset);
       if (!strength) continue;
-      const box = readBox(data, offset, (point % grid) * stride, Math.floor(point / grid) * stride, stride, content);
+      const box = readBox(data, offset + 80, (point % grid) * stride, Math.floor(point / grid) * stride, stride, content);
       if (box) places.push({ ...box, strength, offset });
     }
   }
@@ -222,20 +270,21 @@ function withoutSurroundings(pixels, content, box) {
 }
 
 export async function createObjectModel(ort) {
-  const run = await loadModel(ort, "nanodet-plus-416.56eaa98f.onnx");
-  const look = (pixels, read) => run(normalize(ort, pixels), (outputs) => read(onlyOutput(outputs)));
+  const run = await loadModel(ort, "nanodet-plus-416.32998c7c.onnx");
+  const look = (pixels, read) => run(normalize(ort, pixels), read);
 
   // `guesses` are less certain, and include the subjects.
   function find(pixels, content, { findsFood, findsGuesses }) {
-    return look(pixels, (output) => {
-      const { subjects, servings } = decode(output, content, { findsFood });
+    return look(pixels, ({ output, added }) => {
+      const { subjects: known, servings } = decode(output, content, { findsFood });
+      const subjects = withAdded(known, decodeAdded(added, content), findsFood);
       const guesses = findsGuesses ? decode(output, content, { share: 0.5 }).subjects : [];
       return { subjects, servings, guesses };
     });
   }
 
   async function findToys(pixels, content) {
-    const rate = (picture) => look(picture, (output) => decodeToys(output, content));
+    const rate = (picture) => look(picture, ({ output }) => decodeToys(output, content));
     const candidates = await rate(pixels);
     const toys = pickToys(candidates);
     if (toys.length) return toys.map(asSubject);
