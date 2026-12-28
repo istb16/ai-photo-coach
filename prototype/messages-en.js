@@ -221,7 +221,7 @@ if (appLanguage === "en") {
     "映像全体を撮影する範囲": "Capture area for the whole camera view",
     "{ratio}で撮影する範囲": "Capture area at {ratio}",
     "光の向きは映像の明るさを使って案内します。": "Tips on light direction use the brightness of the video.",
-    "ぬいをタップすると、形に合わせた枠を表示します。初回に配信元から約15 MBを取得し、映像は端末内で処理します。": "Tap your plush toy to frame it. The first use downloads about 15 MB. Video is processed on your device.",
+    "ぬいを探して枠で示します。違うものに枠が付いたら、ぬいをタップしてください。初回に配信元から約18 MBを取得し、映像は端末内で処理します。": "Looks for your plush toy and frames it. If something else is framed, tap your toy. The first use downloads about 18 MB. Video is processed on your device.",
     "自動検出はオフです。詳細設定でオンにできます。": "Auto detection is off. You can turn it on in Settings.",
     "{subject}：撮影モードと構図の設定": "{subject}: subject and composition options",
     "ぬいの目印を置く": "Place a marker on the plush toy",

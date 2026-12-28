@@ -21,6 +21,8 @@ const targetClasses = new Map([
   [[25, 63], "goods", 0.56], // umbrella, laptop
   [[75], "goods", 0.62], // vase, which glasses and bags also resemble
 ].flatMap(([ids, kind, minimum]) => ids.map((id) => [id, { kind, minimum }])));
+// With plush toys chosen, a less certain teddy bear counts too. Toys shaped like people score lower.
+const chosenPlushMinimum = 0.35;
 const sampleCount = modelSize * modelSize;
 const channels = new Float32Array(sampleCount * 3);
 const slowestOutline = 1500;
@@ -63,7 +65,7 @@ function overlap(a, b) {
 // Each row holds 80 class scores, then 8 distance bins for each side of the box.
 // Rows cover the grid of every stride in turn, from the finest to the coarsest.
 // `share` lowers the confidence each kind needs, to collect guesses for a closer look.
-function decode(output, content, share = 1) {
+function decode(output, content, { findsPlush = false, share = 1 } = {}) {
   const rowSize = 112;
   const grids = strides.map((stride) => Math.ceil(modelSize / stride));
   const rowCount = grids.reduce((sum, grid) => sum + grid * grid, 0);
@@ -86,7 +88,8 @@ function decode(output, content, share = 1) {
         }
       }
       const target = targetClasses.get(id);
-      if (!target || confidence < target.minimum * share) continue;
+      const minimum = findsPlush && target?.kind === "plush" ? chosenPlushMinimum : target?.minimum;
+      if (!target || confidence < minimum * share) continue;
 
       const x = (point % grid) * stride;
       const y = Math.floor(point / grid) * stride;
@@ -147,6 +150,15 @@ function isNeeded({ point, besides }, subjects) {
   return Boolean(point) || !subjects.some(({ kind }) => !besides || besides.includes(kind));
 }
 
+// An outline around a cup or a plate on the table is about the table, not about a toy on it.
+function holdsAnother(outline, subjects) {
+  return subjects.some((subject) => {
+    const width = Math.min(outline.left + outline.width, subject.left + subject.width) - Math.max(outline.left, subject.left);
+    const height = Math.min(outline.top + outline.height, subject.top + subject.height) - Math.max(outline.top, subject.top);
+    return Math.max(0, width) * Math.max(0, height) >= subject.width * subject.height * 0.5;
+  });
+}
+
 // Undefined means that the model could not look, and null that nothing stands out.
 async function findOutline(pixels, content, wanted, subjects, waits) {
   const request = requestOutlineModel();
@@ -158,6 +170,7 @@ async function findOutline(pixels, content, wanted, subjects, waits) {
     // On a phone that needs too long for this, go on with the detector and the manual marker.
     slowOutlines = performance.now() - startedAt > slowestOutline ? slowOutlines + 1 : 0;
     if (slowOutlines === 3) outlineModel = null;
+    if (outline && wanted.alone && holdsAnother(outline, subjects)) return null;
     const isPerson = !wanted.point && outline
       && subjects.some((subject) => subject.kind === "person" && overlap(subject, outline) > 0.5);
     return isPerson ? null : outline;
@@ -167,14 +180,14 @@ async function findOutline(pixels, content, wanted, subjects, waits) {
   }
 }
 
-async function detect(pixels, content, findsGuesses) {
+async function detect(pixels, content, { findsPlush, findsGuesses }) {
   const input = normalize(pixels);
   let outputs;
   try {
     outputs = await runtime.run({ [runtime.inputNames[0]]: input });
     const output = outputs[runtime.outputNames[0]];
-    const subjects = decode(output, content);
-    return { subjects, guesses: findsGuesses && !subjects.length ? decode(output, content, 0.5) : [] };
+    const subjects = decode(output, content, { findsPlush });
+    return { subjects, guesses: findsGuesses && !subjects.length ? decode(output, content, { share: 0.5 }) : [] };
   } finally {
     input.dispose();
     if (outputs) {
@@ -186,11 +199,6 @@ async function detect(pixels, content, findsGuesses) {
 self.addEventListener("message", async (event) => {
   if (event.data.type === "init") {
     if (runtime) return;
-    // A subject chosen by hand needs only its outline.
-    if (event.data.outlineOnly) {
-      self.postMessage({ type: "ready" });
-      return;
-    }
     try {
       const url = new URL("./models/nanodet-plus-416.onnx", import.meta.url).href;
       runtime = await ort.InferenceSession.create(url, { executionProviders: ["wasm"] });
@@ -204,9 +212,10 @@ self.addEventListener("message", async (event) => {
   if (event.data.type !== "frame" || processing) return;
   processing = true;
   try {
-    const { buffer, content, findsFaces, findsGuesses, outline: wanted, waitsForModels } = event.data;
+    const { buffer, content, findsFaces, findsPlush, findsGuesses, outline: wanted, waitsForModels } = event.data;
     const pixels = new Uint8ClampedArray(buffer);
-    const { subjects, guesses } = runtime && !wanted?.point ? await detect(pixels, content, findsGuesses) : { subjects: [], guesses: [] };
+    const { subjects, guesses } = runtime && !wanted?.point
+      ? await detect(pixels, content, { findsPlush, findsGuesses }) : { subjects: [], guesses: [] };
     const faces = findsFaces && subjects.some(({ kind }) => kind === "person")
       ? await findFaces(pixels, content, waitsForModels) : [];
     const outline = wanted && isNeeded(wanted, subjects)
