@@ -19,7 +19,7 @@ import onnx.utils
 import onnxruntime
 
 SOURCE_SHA256 = "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8"
-OUTPUT = Path(__file__).resolve().parents[1] / "prototype/models/u2netp-160.onnx"
+OUTPUT = Path(__file__).resolve().parents[1] / "prototype/models/u2netp-160.919dd292.onnx"
 SIZE = 160
 
 

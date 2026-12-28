@@ -1,4 +1,4 @@
-"""Rebuild prototype/models/nanodet-plus-416.onnx from the official NanoDet-Plus release.
+"""Rebuild prototype/models/nanodet-plus-416.56eaa98f.onnx from the official NanoDet-Plus release.
 
 The weights are stored as 16-bit floats and cast back to 32 bits when the model loads,
 which halves the download. Needs `pip install onnx numpy`.
@@ -14,7 +14,7 @@ from onnx import TensorProto, helper, numpy_helper
 
 SOURCE = "https://github.com/RangiLyu/nanodet/releases/download/v1.0.0-alpha-1/nanodet-plus-m_416.onnx"
 SOURCE_SHA256 = "59d2f166088889c902f523bf08079391993491324f0d84847e3c4016a8f7cc3d"
-OUTPUT = Path(__file__).resolve().parents[1] / "prototype/models/nanodet-plus-416.onnx"
+OUTPUT = Path(__file__).resolve().parents[1] / "prototype/models/nanodet-plus-416.56eaa98f.onnx"
 SMALLEST = 64  # Shorter constants stay as they are; storing them in 16 bits saves nothing.
 
 

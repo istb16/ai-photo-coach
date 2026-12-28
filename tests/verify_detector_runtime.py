@@ -9,8 +9,8 @@ from PIL import Image
 from browser_support import open_browser, parse_arguments, record_requests
 
 
-FACE_MODEL = "/models/yunet-2026may.onnx"
-OUTLINE_MODEL = "/models/u2netp-160.onnx"
+FACE_MODEL = "/models/yunet-2026may.ebafce4e.onnx"
+OUTLINE_MODEL = "/models/u2netp-160.919dd292.onnx"
 EVALUATION = Path(__file__).with_name("fixtures") / "evaluation"
 # Photos in which the detector finds no known kind, but one thing stands out.
 OUTLINED_PHOTOS = ("flower-01.jpg", "object-09.jpg")

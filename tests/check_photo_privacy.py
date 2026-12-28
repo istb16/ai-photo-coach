@@ -26,15 +26,15 @@ PAGE_ASSETS = {
     "/photo-practice.js", "/receipt-design.js", "/memory-receipt.js",
 }
 DETECTOR_ASSETS = {
-    "/detector-worker.js", "/face-model.js", "/outline-model.js", "/models/nanodet-plus-416.onnx",
-    "/models/u2netp-160.onnx",
-    "/vendor/onnxruntime/ort.wasm.min.mjs",
-    "/vendor/onnxruntime/ort-wasm-simd-threaded.mjs",
-    "/vendor/onnxruntime/ort-wasm-simd-threaded.wasm",
+    "/detector-worker.js", "/face-model.js", "/outline-model.js", "/models/nanodet-plus-416.56eaa98f.onnx",
+    "/models/u2netp-160.919dd292.onnx",
+    "/vendor/onnxruntime/1.26.0/ort.wasm.min.mjs",
+    "/vendor/onnxruntime/1.26.0/ort-wasm-simd-threaded.mjs",
+    "/vendor/onnxruntime/1.26.0/ort-wasm-simd-threaded.wasm",
 }
 
 # The face model loads only when a person is in the picture, which the browser's test camera never shows.
-PERSON_ASSETS = {"/models/yunet-2026may.onnx"}
+PERSON_ASSETS = {"/models/yunet-2026may.ebafce4e.onnx"}
 
 
 def check_privacy(browser, url):
