@@ -39,6 +39,30 @@
         "headers": [
           {"key": "Content-Security-Policy", "value": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; base-uri 'none'"}
         ]
+      },
+      {
+        "source": "/models/nanodet-plus-416.56eaa98f.onnx",
+        "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
+      },
+      {
+        "source": "/models/u2netp-160.919dd292.onnx",
+        "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
+      },
+      {
+        "source": "/models/yunet-2026may.ebafce4e.onnx",
+        "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
+      },
+      {
+        "source": "/vendor/onnxruntime/1.26.0/ort.wasm.min.mjs",
+        "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
+      },
+      {
+        "source": "/vendor/onnxruntime/1.26.0/ort-wasm-simd-threaded.mjs",
+        "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
+      },
+      {
+        "source": "/vendor/onnxruntime/1.26.0/ort-wasm-simd-threaded.wasm",
+        "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
       }
     ]
   }

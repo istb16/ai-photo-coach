@@ -1,14 +1,15 @@
-import * as ort from "./vendor/onnxruntime/ort.wasm.min.mjs";
+import * as ort from "./vendor/onnxruntime/1.26.0/ort.wasm.min.mjs";
 import { createFaceModel } from "./face-model.js";
 import { createOutlineModel } from "./outline-model.js";
 
 const modelSize = 416;
 const strides = [8, 16, 32, 64];
+const foodClasses = [46, 47, 48, 49, 50, 51, 52, 53, 54, 55];
 // COCO classes the camera guides understand, with the confidence each one needs.
 // docs/verification/detection-accuracy.md has the measurements.
 const targetClasses = new Map([
   [[0], "person", 0.4],
-  [[46, 47, 48, 49, 50, 51, 52, 53, 54, 55], "food", 0.4],
+  [foodClasses, "food", 0.4],
   [[45], "dish", 0.58],
   [[67], "phone", 0.52],
   [[14, 15, 16, 17, 18, 19, 20, 21, 22, 23], "animal", 0.48],
@@ -21,6 +22,11 @@ const targetClasses = new Map([
   [[25, 63], "goods", 0.56], // umbrella, laptop
   [[75], "goods", 0.62], // vase, which glasses and bags also resemble
 ].flatMap(([ids, kind, minimum]) => ids.map((id) => [id, { kind, minimum }])));
+// A full bowl or platter has no class of its own. The model finds its toppings one by one, and takes the whole for
+// a bowl and a dining table at once, with a trace of food.
+const bowlClass = 45;
+const tableClass = 60;
+const wholeDish = { bowlAndTable: 0.45, food: 0.04, area: 0.2, clearFood: 0.6 };
 // With plush toys chosen, a less certain teddy bear counts too. Toys shaped like people score lower.
 const chosenPlushMinimum = 0.35;
 const sampleCount = modelSize * modelSize;
@@ -30,7 +36,7 @@ const slowestOutline = 1500;
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.proxy = false;
 ort.env.logLevel = "error";
-ort.env.wasm.wasmPaths = new URL("./vendor/onnxruntime/", import.meta.url).href;
+ort.env.wasm.wasmPaths = new URL("./vendor/onnxruntime/1.26.0/", import.meta.url).href;
 
 function normalize(pixels) {
   // NanoDet was trained on images read by OpenCV, so the channels go in as blue, green, red.
@@ -55,11 +61,29 @@ function distance(boxes, offset, stride) {
   return stride * weighted / mass;
 }
 
-function overlap(a, b) {
+function sharedArea(a, b) {
   const width = Math.max(0, Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left));
   const height = Math.max(0, Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top));
-  const intersection = width * height;
+  return width * height;
+}
+
+function overlap(a, b) {
+  const intersection = sharedArea(a, b);
   return intersection / (a.width * a.height + b.width * b.height - intersection);
+}
+
+// Show a whole dish as one subject, in place of the food and tableware found on it.
+function withWholeDish(subjects, dish) {
+  if (!dish) return subjects;
+  const onDish = subjects.filter((subject) => sharedArea(subject, dish) >= subject.width * subject.height * 0.6);
+  const parts = onDish.filter(({ kind }) => ["food", "dish"].includes(kind));
+  // A cup on its saucer, or a bag on a table, looks like a dish too.
+  if (!parts.length && onDish.some(({ kind }) => kind !== "person")) return subjects;
+  // One food found clearly, such as a cake, is the subject itself.
+  const foods = parts.filter(({ kind }) => kind === "food");
+  if (foods.length === 1 && foods[0].confidence >= wholeDish.clearFood) return subjects;
+  const confidence = Math.max(dish.confidence, ...parts.map((part) => part.confidence));
+  return [{ ...dish, confidence }, ...subjects.filter((subject) => !parts.includes(subject))];
 }
 
 // Each row holds 80 class scores, then 8 distance bins for each side of the box.
@@ -72,6 +96,8 @@ function decode(output, content, { findsPlush = false, share = 1 } = {}) {
   if (output.dims.at(-1) !== rowSize || output.dims.at(-2) !== rowCount) throw new Error("Unexpected NanoDet output");
   const { data } = output;
   const hits = [];
+  let dish = null;
+  let dishScore = wholeDish.bowlAndTable;
   const clip = (value) => Math.max(0, Math.min(1, value));
 
   let row = 0;
@@ -89,7 +115,11 @@ function decode(output, content, { findsPlush = false, share = 1 } = {}) {
       }
       const target = targetClasses.get(id);
       const minimum = findsPlush && target?.kind === "plush" ? chosenPlushMinimum : target?.minimum;
-      if (!target || confidence < minimum * share) continue;
+      const isHit = target && confidence >= minimum * share;
+      const bowl = data[offset + bowlClass];
+      const table = data[offset + tableClass];
+      const mayBeDish = bowl + table >= dishScore && foodClasses.some((label) => data[offset + label] >= wholeDish.food);
+      if (!isHit && !mayBeDish) continue;
 
       const x = (point % grid) * stride;
       const y = Math.floor(point / grid) * stride;
@@ -101,7 +131,11 @@ function decode(output, content, { findsPlush = false, share = 1 } = {}) {
       const width = right - left;
       const height = bottom - top;
       if (width < 0.045 || height < 0.045 || width * height < 0.006) continue;
-      hits.push({ left, top, width, height, confidence, kind: target.kind });
+      if (isHit) hits.push({ left, top, width, height, confidence, kind: target.kind });
+      if (mayBeDish && width * height >= wholeDish.area) {
+        dish = { left, top, width, height, confidence: Math.max(bowl, table), kind: "food" };
+        dishScore = bowl + table;
+      }
     }
   }
 
@@ -112,7 +146,7 @@ function decode(output, content, { findsPlush = false, share = 1 } = {}) {
     picked.push(hit);
     if (picked.length === 12) break;
   }
-  return picked;
+  return withWholeDish(picked, dish);
 }
 
 let runtime;
@@ -200,7 +234,7 @@ self.addEventListener("message", async (event) => {
   if (event.data.type === "init") {
     if (runtime) return;
     try {
-      const url = new URL("./models/nanodet-plus-416.onnx", import.meta.url).href;
+      const url = new URL("./models/nanodet-plus-416.56eaa98f.onnx", import.meta.url).href;
       runtime = await ort.InferenceSession.create(url, { executionProviders: ["wasm"] });
       self.postMessage({ type: "ready" });
     } catch {

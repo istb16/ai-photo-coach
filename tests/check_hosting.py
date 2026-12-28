@@ -1,8 +1,35 @@
 """Check static hosting headers and detector assets on a release URL."""
 import argparse
+import hashlib
+import json
+from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
+
+
+ROOT = Path(__file__).resolve().parents[1]
+LONG_CACHE = "public, max-age=31536000, immutable"
+CACHED_FILES = [
+    rule["source"] for rule in json.loads((ROOT / "firebase.json").read_text(encoding="utf-8"))["hosting"]["headers"]
+    if {"key": "Cache-Control", "value": LONG_CACHE} in rule["headers"]
+]
+
+
+def check_cached_names():
+    """Browsers keep these files for a year, so new contents need a new name."""
+    site = ROOT / "prototype"
+    models = {f"/models/{path.name}" for path in (site / "models").glob("*.onnx")}
+    runtime = {f"/{path.relative_to(site)}" for path in (site / "vendor/onnxruntime").glob("*/*")}
+    assert set(CACHED_FILES) == models | runtime, set(CACHED_FILES) ^ (models | runtime)
+    for path in models:
+        digest = hashlib.sha256((site / path[1:]).read_bytes()).hexdigest()
+        assert path.endswith(f".{digest[:8]}.onnx"), f"{path} must carry {digest[:8]}, the start of its SHA-256"
+    versions = {path.split("/")[3] for path in runtime}
+    assert len(versions) == 1, versions
+    version = versions.pop()
+    script = (site / f"vendor/onnxruntime/{version}/ort.wasm.min.mjs").read_text(encoding="utf-8")
+    assert f"ONNX Runtime Web v{version}\n" in script, f"The runtime is not version {version}"
 
 
 def head(origin, path):
@@ -11,6 +38,13 @@ def head(origin, path):
         assert response.status == 200, (path, response.status)
         assert response.url == request.full_url, (path, response.url)
         return response.headers
+
+
+def cache_control(origin, path):
+    try:
+        return head(origin, path)["Cache-Control"]
+    except HTTPError as error:
+        return error.headers["Cache-Control"]
 
 
 def check_not_served(origin, path):
@@ -40,11 +74,13 @@ def check_hosting(origin):
     policy = {directive.strip() for directive in worker["Content-Security-Policy"].split(";")}
     assert {"default-src 'none'", "connect-src 'self'", "script-src 'self' 'wasm-unsafe-eval'"} <= policy
     assert "default-src 'none'" in head(origin, "/night-worker.js")["Content-Security-Policy"]
-    wasm = head(origin, "/vendor/onnxruntime/ort-wasm-simd-threaded.wasm")
+    for path in CACHED_FILES:
+        assert head(origin, path)["Cache-Control"] == LONG_CACHE, path
+    wasm = head(origin, "/vendor/onnxruntime/1.26.0/ort-wasm-simd-threaded.wasm")
     assert wasm.get_content_type() == "application/wasm"
-    head(origin, "/models/nanodet-plus-416.onnx")
-    head(origin, "/models/yunet-2026may.onnx")
-    head(origin, "/models/u2netp-160.onnx")
+    # These keep their names when they change, so browsers must ask again.
+    for path in ("/detector-worker.js", "/face-model.js", "/outline-model.js", "/models/missing-model.onnx"):
+        assert cache_control(origin, path) == "no-cache", path
 
     head(origin, "/models/LICENSE.txt")
     head(origin, "/models/LICENSE-yunet.txt")
@@ -65,5 +101,6 @@ if __name__ == "__main__":
     url = urlsplit(origin)
     if url.scheme not in {"http", "https"} or not url.netloc or url.path or url.query or url.fragment:
         parser.error("Use the site origin, without a path or query.")
+    check_cached_names()
     check_hosting(origin)
     print(f"Passed: hosting headers, detector assets, licenses and unpublished paths at {origin}.")
