@@ -70,6 +70,7 @@ def check_privacy(browser, url):
     """)
     assert page.goto(url, wait_until="networkidle").ok
     initial_requests = len(requests)
+    expect(page.locator(".start-privacy")).to_contain_text("約18 MB")
 
     disclosure = page.locator(".privacy-note summary")
     explanation = page.locator(".privacy-copy")
