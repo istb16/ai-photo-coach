@@ -19,14 +19,14 @@ PAGE_ASSETS = {
     "/splash.css", "/splash.webp", "/vendor/shippori-mincho/shippori-mincho-splash.woff2",
     "/vendor/noto-sans-jp/noto-sans-jp-ui.css", "/vendor/noto-sans-jp/noto-sans-jp-ui.woff2",
     "/photo-coach.js", "/photo-adjustments.js", "/comparison-card.js", "/carousel-design.js",
-    "/photo-measure.js", "/photo-check.js", "/photo-advice.js", "/shot-review.js",
-    "/carousel.js", "/editor.js", "/composition.js", "/person-advice.js", "/subject-detector.js", "/night-photo.js",
+    "/picture-measure.js", "/photo-measure.js", "/photo-suggestions.js", "/photo-subjects.js", "/photo-check.js", "/photo-advice.js", "/shot-review.js",
+    "/carousel.js", "/editor.js", "/composition.js", "/subject-choice.js", "/person-advice.js", "/subject-detector.js", "/night-photo.js",
     "/camera-messages.js", "/camera-suggestions.js", "/camera-advisor.js", "/camera-motion.js",
     "/camera-tools.js", "/camera-level.js", "/camera.js",
     "/photo-practice.js", "/receipt-design.js", "/memory-receipt.js",
 }
 DETECTOR_ASSETS = {
-    "/detector-worker.js", "/face-model.js", "/outline-model.js", "/outline-comparison.js", "/plush-finder.js",
+    "/detector-worker.js", "/boxes.js", "/model-session.js", "/object-model.js", "/face-model.js", "/outline-model.js", "/outline-comparison.js", "/plush-finder.js",
     "/models/nanodet-plus-416.56eaa98f.onnx",
     "/models/u2netp-160.919dd292.onnx",
     "/vendor/onnxruntime/1.26.0/ort.wasm.min.mjs",

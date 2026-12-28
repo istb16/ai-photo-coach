@@ -1,3 +1,5 @@
+import { overlap, sharedArea } from "./boxes.js";
+
 // Find plush toys in the scores of the object detector, which has no class for toys shaped like people.
 // It spreads such a toy over several classes, for example a person, a teddy bear, a cat and a cake, so weigh all of them.
 // scripts/fit_plush_weights.py calculates the weights, and docs/verification/live-composition.md has the measurements.
@@ -61,17 +63,6 @@ function isPersonAt(data, offset) {
 }
 
 const area = ({ width, height }) => width * height;
-
-function sharedArea(a, b) {
-  const width = Math.max(0, Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left));
-  const height = Math.max(0, Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top));
-  return width * height;
-}
-
-function overlap(a, b) {
-  const shared = sharedArea(a, b);
-  return shared / (area(a) + area(b) - shared);
-}
 
 // The places that stand out most, each with how certainly it is a toy, on the scale of the weighted sum.
 // `places` are boxes with their strength and the offset of their scores in `data`.

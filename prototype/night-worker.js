@@ -121,6 +121,8 @@ function align(refLevels, frameLevels) {
     const step = Math.max(1, Math.round(Math.sqrt(w * h / 30000)));
     for (let round = 0; round < (level === last ? 12 : 5); round += 1) {
       const a = Array.from({ length: 8 }, () => new Float64Array(8));
+      // The same sums in one array, which is much faster to add to.
+      const sums = new Float64Array(64);
       const b = new Float64Array(8);
       const j = new Float64Array(8);
       for (let y = 2; y < h - 2; y += step) {
@@ -146,12 +148,13 @@ function align(refLevels, frameLevels) {
           j[3] = gy; j[4] = gy * u; j[5] = gy * v;
           j[6] = value; j[7] = 1;
           for (let r = 0; r < 8; r += 1) {
-            b[r] += weight * j[r] * error;
-            for (let c = r; c < 8; c += 1) a[r][c] += weight * j[r] * j[c];
+            const weighted = weight * j[r];
+            b[r] += weighted * error;
+            for (let c = r; c < 8; c += 1) sums[r * 8 + c] += weighted * j[c];
           }
         }
       }
-      for (let r = 0; r < 8; r += 1) for (let c = 0; c < r; c += 1) a[r][c] = a[c][r];
+      for (let r = 0; r < 8; r += 1) for (let c = 0; c < 8; c += 1) a[r][c] = sums[Math.min(r, c) * 8 + Math.max(r, c)];
       // Small priors keep flat pictures from drifting into shear or zoom.
       for (const r of [1, 2, 4, 5]) a[r][r] += 1 + a[r][r] * 0.001;
       a[0][0] += 1; a[3][3] += 1; a[7][7] += 1;
@@ -198,13 +201,17 @@ function warpHalf({ w, h, luma, chroma }, { p, gain, bias }) {
 
 // Typical difference per brightness step. The median ignores a moving subject in part of the step.
 function noiseLevels(difference, brightness, previous) {
-  const bins = Array.from({ length: noiseSteps }, () => []);
+  const stepAt = (i) => Math.min(noiseSteps - 1, brightness[i] * noiseSteps >> 8);
+  const counts = new Uint32Array(noiseSteps);
+  for (let i = 0; i < difference.length; i += 5) if (!Number.isNaN(difference[i])) counts[stepAt(i)] += 1;
+  // Typed arrays sort numbers several times faster than plain ones.
+  const bins = Array.from(counts, (count) => new Float32Array(count));
   for (let i = 0; i < difference.length; i += 5) {
-    if (difference[i] === difference[i]) bins[Math.min(noiseSteps - 1, brightness[i] * noiseSteps >> 8)].push(Math.abs(difference[i]));
+    if (!Number.isNaN(difference[i])) bins[stepAt(i)][counts[stepAt(i)] -= 1] = Math.abs(difference[i]);
   }
   const found = bins.map((values) => {
     if (values.length < 200) return NaN;
-    values.sort((a, b) => a - b);
+    values.sort();
     return Math.max(0.35, values[values.length >> 1] * 1.4826);
   });
   // Fill the empty steps from the nearest measured one, then keep the quietest frame's value.
@@ -216,6 +223,25 @@ function noiseLevels(difference, brightness, previous) {
     if (Number.isNaN(level)) level = 1;
     return previous ? Math.min(previous[i] * 1.15, level) : level;
   });
+}
+
+// The lowest value in every 3x3 area.
+function lowest(source, w, h) {
+  const across = new Float32Array(w * h);
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y += 1) {
+    const o = y * w;
+    for (let x = 0; x < w; x += 1) {
+      across[o + x] = Math.min(source[o + (x ? x - 1 : 0)], source[o + x], source[o + (x < w - 1 ? x + 1 : x)]);
+    }
+  }
+  for (let y = 0; y < h; y += 1) {
+    const a = (y ? y - 1 : 0) * w;
+    const b = y * w;
+    const c = (y < h - 1 ? y + 1 : y) * w;
+    for (let x = 0; x < w; x += 1) out[b + x] = Math.min(across[a + x], across[b + x], across[c + x]);
+  }
+  return out;
 }
 
 function start(frame) {
@@ -259,20 +285,11 @@ function add(state, frame) {
     raw[i] = d === d ? Math.min(1, Math.max(0, (4 - d) / 1.8)) : 0;
   }
   // A pixel near a clear change is not trusted either, which removes thin ghost outlines.
-  const eroded = new Float32Array(w * h);
-  for (let y = 0; y < h; y += 1) {
-    for (let x = 0; x < w; x += 1) {
-      let low = 1;
-      for (let j = Math.max(0, y - 1); j <= Math.min(h - 1, y + 1); j += 1) {
-        for (let i = Math.max(0, x - 1); i <= Math.min(w - 1, x + 1); i += 1) if (raw[j * w + i] < low) low = raw[j * w + i];
-      }
-      eroded[y * w + x] = low;
-    }
-  }
-  const trust = blur(eroded, w, h);
+  const trust = blur(lowest(raw, w, h), w, h);
 
   const { p, gain, bias } = motion;
   const { data } = frame;
+  const { sum, total } = state;
   const s = width / 2;
   const row = width * 4;
   for (let y = 0; y < height; y += 1) {
@@ -295,22 +312,22 @@ function add(state, frame) {
       const wc = (1 - tx) * ty * weight * gain;
       const wd = tx * ty * weight * gain;
       const o = y * width + x;
+      const k = o * 3;
       const offset = bias * weight;
-      state.sum[o * 3] += data[i] * wa + data[i + 4] * wb + data[i + row] * wc + data[i + row + 4] * wd + offset;
-      state.sum[o * 3 + 1] += data[i + 1] * wa + data[i + 5] * wb + data[i + row + 1] * wc + data[i + row + 5] * wd + offset;
-      state.sum[o * 3 + 2] += data[i + 2] * wa + data[i + 6] * wb + data[i + row + 2] * wc + data[i + row + 6] * wd + offset;
-      state.total[o] += weight;
+      sum[k] += data[i] * wa + data[i + 4] * wb + data[i + row] * wc + data[i + row + 4] * wd + offset;
+      sum[k + 1] += data[i + 1] * wa + data[i + 5] * wb + data[i + row + 1] * wc + data[i + row + 5] * wd + offset;
+      sum[k + 2] += data[i + 2] * wa + data[i + 6] * wb + data[i + row + 2] * wc + data[i + row + 6] * wd + offset;
+      total[o] += weight;
     }
   }
 }
 
-function finish(state) {
-  const data = new Uint8ClampedArray(state.width * state.height * 4);
-  for (let o = 0; o < state.total.length; o += 1) {
-    const t = state.total[o];
-    data[o * 4] = state.sum[o * 3] / t;
-    data[o * 4 + 1] = state.sum[o * 3 + 1] / t;
-    data[o * 4 + 2] = state.sum[o * 3 + 2] / t;
+function finish({ width, height, sum, total }) {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let o = 0; o < total.length; o += 1) {
+    data[o * 4] = sum[o * 3] / total[o];
+    data[o * 4 + 1] = sum[o * 3 + 1] / total[o];
+    data[o * 4 + 2] = sum[o * 3 + 2] / total[o];
     data[o * 4 + 3] = 255;
   }
   return data;

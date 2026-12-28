@@ -55,8 +55,6 @@ const subjectLabels = {
 };
 
 let frameRatio = 3 / 4;
-const sampleWidth = 48;
-const sampleHeight = 64;
 const lightSample = document.createElement("canvas");
 lightSample.width = sampleWidth;
 lightSample.height = sampleHeight;
