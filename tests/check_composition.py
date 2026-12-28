@@ -6,7 +6,7 @@ from playwright.sync_api import expect
 
 from browser_support import (
     FIXTURES, PHONE, canvas_camera, check_jpeg, choose_composition, detected_face as face, download, load_photo, open_browser, open_camera,
-    open_tool, parse_arguments, save_shot, select_format, set_camera_option,
+    open_tool, parse_arguments, save_shot, select_format, set_camera_option, simulated_detector,
 )
 
 
@@ -737,17 +737,12 @@ def main():
             window.testSubjects = [];
             window.testFaces = [];
             window.testOutline = undefined;
-            // The app still runs the real guidance logic. Only detector results are simulated.
-            window.Worker = class extends EventTarget {
-                postMessage({type, outline}) {
-                    if (type === "frame") window.sentOutline = outline;
-                    const data = type === "init" ? {type: "ready"} : type === "compare" ? {type: "compared", sides: null}
-                        : {type: "result", subjects: window.testSubjects, faces: window.testFaces, outline: outline ? window.testOutline : undefined};
-                    queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", {data})));
-                }
-                terminate() {}
-            };
-        """)
+        """ + simulated_detector("""{
+            frame: ({outline}) => {
+                window.sentOutline = outline;
+                return {subjects: window.testSubjects, faces: window.testFaces, outline: outline ? window.testOutline : undefined};
+            },
+        }"""))
         assert page.goto(args.url).ok
         page.evaluate("window.paintSubjects = true")
         check_live_advice(page)

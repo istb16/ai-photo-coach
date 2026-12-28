@@ -3,6 +3,7 @@ from playwright.sync_api import expect
 
 from browser_support import (
     PHONE, canvas_camera, detected_face as face, open_browser, open_camera, parse_arguments, record_errors, set_camera_option,
+    simulated_detector, start_camera,
 )
 
 
@@ -487,17 +488,13 @@ def check_comparison(browser, url):
     """) + """
         window.compared = [];
         window.testSides = undefined;
-        window.Worker = class extends EventTarget {
-            postMessage({type, subject}) {
-                const person = {left: 0.35, top: 0.25, width: 0.3, height: 0.5, kind: "person", confidence: 0.9};
-                if (type === "compare") window.compared.push({at: performance.now(), kind: subject.kind});
-                const data = type === "init" ? {type: "ready"} : type === "compare" ? {type: "compared", sides: window.testSides}
-                    : {type: "result", subjects: [person], faces: []};
-                queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", {data})));
-            }
-            terminate() {}
-        };
-    """)
+    """ + simulated_detector("""{
+        frame: () => ({subjects: [{left: 0.35, top: 0.25, width: 0.3, height: 0.5, kind: "person", confidence: 0.9}]}),
+        compare: ({subject}) => {
+            window.compared.push({at: performance.now(), kind: subject.kind});
+            return window.testSides;
+        },
+    }"""))
     page.goto(url)
     open_camera(page)
     page.get_by_role("button", name="カメラを開始").click()
@@ -512,6 +509,22 @@ def check_comparison(browser, url):
     expect(advice).to_contain_text("主役が影の中です", timeout=8000)
     times = page.evaluate("compared.map(({at}) => at)")
     assert all(later - earlier >= 1500 for earlier, later in zip(times, times[1:])), times
+
+    # On a slow phone, where one look for subjects ends as the next is due, comparisons still get their turn,
+    # and the subject keeps its frame meanwhile.
+    page.evaluate("""() => {
+        window.detectorDelay = 850;
+        window.compared = [];
+        window.lostFrame = 0;
+    }""")
+    page.wait_for_timeout(2500)
+    page.evaluate("""() => {
+        const frame = document.querySelector("#subject-frame");
+        new MutationObserver(() => { window.lostFrame += Number(frame.hidden); }).observe(frame, {attributeFilter: ["hidden"]});
+    }""")
+    page.wait_for_timeout(6000)
+    assert page.evaluate("compared.length") >= 2, "Looking for subjects must not hold up every comparison"
+    assert page.evaluate("lostFrame") == 0, "Comparing must not hide the subject's frame"
     assert not errors, errors
     page.close()
 
