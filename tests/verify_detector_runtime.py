@@ -13,11 +13,13 @@ FACE_MODEL = "/models/yunet-2026may.ebafce4e.onnx"
 OUTLINE_MODEL = "/models/u2netp-160.919dd292.onnx"
 EVALUATION = Path(__file__).with_name("fixtures") / "evaluation"
 # Photos in which the detector finds no known kind, but one thing stands out.
-OUTLINED_PHOTOS = ("flower-01.jpg", "object-09.jpg")
+OUTLINED_PHOTOS = ("flower-01.jpg", "phone-02.jpg")
 # Full dishes, framed as one subject instead of by their toppings.
 WHOLE_DISHES = ("food-03.jpg", "food-12.jpg")
-# Flowers that the model takes for food or an animal.
-LOOKALIKES = ("flower-03.jpg", "flower-06.jpg")
+# Flowers that COCO takes for food or an animal, and whether the added part of the model finds them.
+LOOKALIKES = {"flower-03.jpg": True, "flower-06.jpg": False}
+# Small things that COCO has no class for.
+ADDED_GOODS = ("object-07.jpg", "object-10.jpg")
 # Dishes that also need their outline, with the place of the whole plate. The labels only mark the food on it.
 OUTLINED_DISHES = {"food-06.jpg": (0.02, 0.18, 0.98, 0.88), "food-10.jpg": (0.09, 0, 1, 1)}
 
@@ -70,12 +72,21 @@ def verify_whole_dishes(page, boxes):
 
 
 def verify_lookalikes(page):
-    for name in LOOKALIKES:
+    for name, is_found in LOOKALIKES.items():
         result = detect(page, EVALUATION / name)
-        assert result["type"] == "result" and not result["subjects"], (name, result)
+        assert result["type"] == "result", (name, result)
+        assert [subject["kind"] for subject in result["subjects"]] == ["plant"] * is_found, (name, result)
     # With food chosen, whatever looks like food counts.
-    subjects = detect(page, EVALUATION / LOOKALIKES[0], finds_food=True)["subjects"]
+    subjects = detect(page, EVALUATION / "flower-03.jpg", finds_food=True)["subjects"]
     assert subjects and all(subject["kind"] == "food" for subject in subjects), subjects
+
+
+def verify_added_goods(page, boxes):
+    for name in ADDED_GOODS:
+        [subject] = detect(page, EVALUATION / name)["subjects"]
+        found = (subject["left"], subject["top"], subject["left"] + subject["width"], subject["top"] + subject["height"])
+        assert subject["kind"] == "goods", (name, subject)
+        assert all(abs(first - second) < 0.12 for first, second in zip(found, boxes[name])), (name, found)
 
 
 def start_worker(page):
@@ -263,6 +274,7 @@ def verify_runtime(browser, url, check_photos):
         labels = {label["file"]: label["box"] for label in json.loads((EVALUATION / "labels.json").read_text())}
         verify_whole_dishes(page, {name: labels[name] for name in WHOLE_DISHES})
         verify_lookalikes(page)
+        verify_added_goods(page, labels)
         verify_plush_toys(page)
     assert len(requests) == requests_before_offline, requests[requests_before_offline:]
     assert all(urlsplit(request).netloc == urlsplit(url).netloc for request in requests), requests

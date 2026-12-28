@@ -135,11 +135,27 @@ function rankSubjects(subjects, genre, intent) {
     .sort((first, second) => second.rank - first.rank);
 }
 
-// Pick one detected candidate, or one group of people, for the chosen genre. None when two are equally likely.
+function findTied(ranked) {
+  return ranked.filter(({ rank }) => ranked[0].rank - rank < clearLead).map(({ candidate }) => candidate);
+}
+
+// Things of one kind side by side, such as fruit on a table, get one frame when none of them leads.
+// People have their own rule above.
+function groupAlike(tied, candidates) {
+  const [{ kind, width, height }] = tied;
+  if (kind === "person" || tied.some((other) => other.kind !== kind)) return null;
+  const size = Math.sqrt(width * height);
+  const alike = candidates.filter((other) => other.kind === kind && Math.sqrt(other.width * other.height) >= size * groupShare);
+  return { ...frameAround(alike), kind };
+}
+
+// Pick one detected candidate, or one group, for the chosen genre. None when two of different kinds are equally likely.
 function mainSubject(subjects, genre, intent) {
   if (genre === "plush") return plushSubject(subjects);
-  const [first, second] = rankSubjects(subjects, genre, intent);
-  return first && (!second || first.rank - second.rank >= clearLead) ? first.candidate : null;
+  const ranked = rankSubjects(subjects, genre, intent);
+  if (!ranked.length) return null;
+  const tied = findTied(ranked);
+  return tied.length === 1 ? tied[0] : groupAlike(tied, ranked.map(({ candidate }) => candidate));
 }
 
 // Whether a person sits on, or in, a vehicle or an animal. Beside something huge, they are only passing by.
@@ -154,7 +170,7 @@ function isRiding(person, ride) {
 // are one subject, and among things of one kind, the one twice as large as the others is meant.
 function settleTie(subjects) {
   const ranked = rankSubjects(subjects, "auto");
-  const tied = ranked.filter(({ rank }) => ranked[0].rank - rank < clearLead).map(({ candidate }) => candidate);
+  const tied = findTied(ranked);
   if (tied.length < 2 || tied.some(({ people }) => people > 1)) return subjects;
   const [largest, next] = tied.sort((first, second) => second.width * second.height - first.width * first.height);
   const others = subjects.filter((subject) => !tied.includes(subject));
