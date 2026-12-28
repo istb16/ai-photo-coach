@@ -128,6 +128,11 @@ def check_live_advice(page):
     expect(overlay).to_have_attribute("data-label", "人物")
     expect(advice).to_contain_text("中央付近")
 
+    # Nor does someone as tall as the subject who is mostly outside the picture.
+    candidates(centered, {**right, "left": 0.92, "width": 0.08})
+    expect(overlay).to_have_attribute("data-label", "人物")
+    expect(advice).to_contain_text("中央付近")
+
     candidates(left, {**right, "kind": "food"})
     expect(advice).to_contain_text("グリッドを目安に")
     expect(overlay).to_be_hidden()

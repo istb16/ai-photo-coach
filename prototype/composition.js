@@ -207,9 +207,28 @@ function outlineRequest(genre, point) {
 // Someone at least this tall compared with the tallest person, or face, belongs to the group.
 const groupShare = 0.6;
 
+// Someone cut off by the side of the picture, with less than half the width of the largest person inside it,
+// only happens to be there.
+function isBystander(person, main) {
+  const { left, right } = edgeSpace(person);
+  return Math.min(left, right) < 0.02 && person.width < main.width / 2;
+}
+
+function withoutBystanders(subjects) {
+  const inside = subjects.filter((subject) => {
+    const { left, right } = edgeSpace(subject);
+    return subject.kind === "person" && Math.min(left, right) >= 0.02;
+  });
+  if (!inside.length) return subjects;
+  const main = inside.reduce((largest, person) =>
+    person.width * person.height > largest.width * largest.height ? person : largest);
+  return subjects.filter((subject) => subject.kind !== "person" || !isBystander(subject, main));
+}
+
 // People of about the same size are photographed together, so one frame around all of them is the subject.
 // Much smaller people are passers-by.
-function groupPeople(subjects) {
+function groupPeople(detected) {
+  const subjects = withoutBystanders(detected);
   const people = subjects.filter(({ kind }) => kind === "person");
   const tallest = Math.max(...people.map(({ height }) => height));
   const group = people.filter(({ height }) => height >= tallest * groupShare);
@@ -309,6 +328,43 @@ function measureLight(pixels, width, height) {
   };
 }
 
+// How much of an area still changes once its fine texture is averaged away. Grass, gravel and water turn even,
+// while separate things such as shelves, cars and other people stay apart.
+function measureVariety(pixels, width, height, points) {
+  const reach = 2;
+  const apart = 2 * reach + 1;
+  const included = new Uint8Array(width * height);
+  for (const point of points) included[point] = 1;
+  const averages = new Float32Array(width * height * 4);
+  for (const point of points) {
+    const x = point % width;
+    const y = Math.floor(point / width);
+    const total = [0, 0, 0];
+    let count = 0;
+    for (let row = Math.max(0, y - reach); row <= Math.min(height - 1, y + reach); row += 1) {
+      for (let column = Math.max(0, x - reach); column <= Math.min(width - 1, x + reach); column += 1) {
+        const near = row * width + column;
+        if (!included[near]) continue;
+        for (let channel = 0; channel < 3; channel += 1) total[channel] += pixels[4 * near + channel];
+        count += 1;
+      }
+    }
+    for (let channel = 0; channel < 3; channel += 1) averages[4 * point + channel] = total[channel] / count;
+  }
+  let pairs = 0;
+  let different = 0;
+  const compare = (first, second) => {
+    if (!included[second]) return;
+    pairs += 1;
+    if (colorGap(averages, 4 * first, 4 * second) > 40) different += 1;
+  };
+  for (const point of points) {
+    if (point % width + apart < width) compare(point, point + apart);
+    if (point + apart * width < included.length) compare(point, point + apart * width);
+  }
+  return pairs ? different / pairs : 0;
+}
+
 // Compare the subject's frame with the area right around it.
 function measureSubject(pixels, width, height, subject) {
   const luma = lumaValues(pixels);
@@ -354,5 +410,6 @@ function measureSubject(pixels, width, height, subject) {
       Math.abs(channelMean(core, channel) - channelMean(around, channel)))),
     spreadGap: Math.abs(coreLight.spread - aroundLight.spread),
     detail: edges / around.length,
+    variety: measureVariety(pixels, width, height, around),
   };
 }
