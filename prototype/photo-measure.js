@@ -47,17 +47,29 @@ const edgeDirections = Array.from({ length: 8 }, (_, index) => {
   return { x, y, distance: 2 * Math.hypot(x, y) };
 });
 
-// A camera that moves in one direction softens only the edges across its path, and all of them alike.
-// Compare edges facing each direction with those at a right angle. 1 is no difference, below 0.8 is a streaked photo, and null cannot tell.
-function measureStreaks(luma, width, height) {
-  const columns = Math.floor(width / sharpnessBlock);
-  const rows = Math.floor(height / sharpnessBlock);
+// Half the size in each direction, with every pixel the average of four.
+function halved(luma, width, height) {
+  const small = { width: Math.floor(width / 2), height: Math.floor(height / 2) };
+  small.luma = new Float32Array(small.width * small.height);
+  for (let y = 0; y < small.height; y += 1) {
+    for (let x = 0; x < small.width; x += 1) {
+      const point = 2 * (y * width + x);
+      small.luma[y * small.width + x] = (luma[point] + luma[point + 1] + luma[point + width] + luma[point + width + 1]) / 4;
+    }
+  }
+  return small;
+}
+
+// How sharp the typical and the sharpest blocks are in each direction, and how many blocks have edges facing it.
+function measureDirections(luma, width, height, blockSize) {
+  const columns = Math.floor(width / blockSize);
+  const rows = Math.floor(height / blockSize);
   const reach = 5;
   // For each block and direction: the contrast between neighbors, what averaging nine pixels keeps, and the edge points.
   const edges = new Float32Array(columns * rows * 24);
   const offsets = edgeDirections.map(({ x, y }) => y * width + x);
-  for (let y = reach; y < Math.min(rows * sharpnessBlock, height - reach); y += 1) {
-    for (let x = reach; x < Math.min(columns * sharpnessBlock, width - reach); x += 1) {
+  for (let y = reach; y < Math.min(rows * blockSize, height - reach); y += 1) {
+    for (let x = reach; x < Math.min(columns * blockSize, width - reach); x += 1) {
       const point = y * width + x;
       const falling = luma[point + width + 1] - luma[point - width - 1];
       const rising = luma[point - width + 1] - luma[point + width - 1];
@@ -68,31 +80,44 @@ function measureStreaks(luma, width, height) {
       const direction = (Math.round(Math.atan2(down, across) / (Math.PI / 8)) + 8) % 8;
       const contrast = Math.abs(luma[point + offsets[direction]] - luma[point - offsets[direction]]);
       if (contrast < 16) continue;
-      const block = Math.floor(y / sharpnessBlock) * columns + Math.floor(x / sharpnessBlock);
+      const block = Math.floor(y / blockSize) * columns + Math.floor(x / blockSize);
       const at = 3 * (8 * block + direction);
       edges[at] += change;
       edges[at + 1] += Math.min(change, contrast / edgeDirections[direction].distance);
       edges[at + 2] += 1;
     }
   }
-  // How sharp the typical and the sharpest blocks are in each direction, with the directions next to it.
-  const directions = edgeDirections.map((_, direction) => {
+  // Count edges in the directions next to it too.
+  return edgeDirections.map((_, direction) => {
     const values = [];
     for (let block = 0; block < columns * rows; block += 1) {
       const [fine, kept, count] = [0, 1, 2].map((part) => [7, 0, 0, 1]
         .reduce((sum, turn) => sum + edges[3 * (8 * block + (direction + turn) % 8) + part], 0));
-      if (count >= 64) values.push(1 - kept / fine);
+      if (count >= blockSize * blockSize / 16) values.push(1 - kept / fine);
     }
     values.sort((a, b) => a - b);
-    const ranked = (share) => values[Math.floor((values.length - 1) * share)];
-    return values.length < 80 ? null : { typical: ranked(0.5), sharpest: ranked(0.98) };
+    const ranked = (share) => values[Math.floor((values.length - 1) * share)] ?? 0;
+    return { count: values.length, typical: ranked(0.5), sharpest: ranked(0.98) };
   });
-  const streaks = directions.flatMap((along, direction) => {
+}
+
+// A camera that moves in one direction softens only the edges across its path, and all of them alike.
+// Compare edges facing each direction with those at a right angle. Below 1 is a streaked photo, and null cannot tell.
+function measureStreaks(luma, width, height) {
+  const small = halved(luma, width, height);
+  const full = measureDirections(luma, width, height, sharpnessBlock);
+  const half = measureDirections(small.luma, small.width, small.height, sharpnessBlock / 2);
+  const compare = (directions, fewest, limit) => directions.flatMap((along, direction) => {
     const beside = directions[(direction + 4) % 8];
-    if (!along || !beside) return [];
+    // Stripes, a horizon or one simple shape have few edges in the other direction, which says nothing about the camera.
+    if (Math.min(along.count, beside.count) < fewest || along.count < beside.count * 0.35) return [];
     // One sharp edge across the path means that the camera was still, and only something in the picture moved.
-    return [along.sharpest >= 0.5 ? 1 : Math.max(along.typical / beside.typical, along.sharpest / beside.sharpest)];
+    const still = along.sharpest >= 0.6 || (directions === half && full[direction].count >= 4 && full[direction].sharpest >= 0.5);
+    const share = Math.max(along.typical / beside.typical, along.sharpest / beside.sharpest) / limit;
+    return [still ? Math.max(1, share) : share];
   });
+  // A long movement leaves edges too soft to count at full size. At half size, the same nine pixels reach twice as far.
+  const streaks = [...compare(full, 80, 0.72), ...compare(half, 30, 0.8)];
   return streaks.length ? Math.min(...streaks) : null;
 }
 
