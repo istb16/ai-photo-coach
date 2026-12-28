@@ -546,18 +546,20 @@ def check_outlines(page):
     wait_for_search(None)
     expect(marker).to_be_hidden()
 
-    # Plush toys are looked for only after a tap, without the object detector.
-    starts = page.evaluate("window.detectorStarts")
+    # A plush toy without a known kind is framed by its outline, until another one is tapped.
     outline(0.35)
     keep_controls(page)
     subjects.get_by_text("ぬい撮り", exact=True).click()
-    page.wait_for_timeout(1000)
-    assert page.evaluate("window.detectorStarts") == starts
+    expect(overlay).to_have_attribute("data-label", "ぬい")
+    expect(overlay).to_be_visible()
+    assert requested() == {"besides": ["plush", "person"], "clear": True, "alone": True}, requested()
+    page.evaluate("window.testOutline = null")
     expect(overlay).to_be_hidden()
+    outline(0.35)
     page.get_by_role("button", name="ぬいの目印を置く").tap(position={"x": 180, "y": 240})
     expect(overlay).to_have_attribute("data-label", "ぬい")
     expect(overlay).to_be_visible()
-    assert page.evaluate("[window.detectorStarts, window.outlineOnly]") == [starts + 1, True]
+    assert set(requested()) == {"point"}, requested()
 
     page.evaluate("window.testOutline = undefined")
     page.get_by_role("button", name="カメラを停止").click()
@@ -575,7 +577,6 @@ def check_plush_guides(page):
             {left: 0.1, top: 0.2, width: 0.2, height: 0.3, kind: "person", confidence: 0.95},
         ];
     }""")
-    starts = page.evaluate("window.detectorStarts")
     plush = page.locator("#subject-mode").get_by_text("ぬい撮り", exact=True)
     keep_controls(page)
     plush.click()
@@ -586,7 +587,15 @@ def check_plush_guides(page):
     overlay = page.locator("#subject-frame")
     expect(advice).to_contain_text("ぬいの目の高さ")
     expect(target).to_be_visible()
-    assert page.evaluate("window.detectorStarts") == starts
+    # Toys shaped like people are often taken for people, and toys side by side get one frame.
+    expect(overlay).to_have_attribute("data-label", "ぬい")
+    toy = {"left": 0.2, "top": 0.5, "width": 0.2, "height": 0.2, "kind": "plush", "confidence": 0.4}
+    page.evaluate("(toys) => { window.testSubjects.push(...toys); }", [toy, {**toy, "left": 0.5}])
+    page.wait_for_function("""() => {
+        const {left, width} = document.querySelector("#subject-frame").style;
+        return Math.abs(parseFloat(left) - 20) < 1 && Math.abs(parseFloat(width) - 50) < 1;
+    }""")
+    page.evaluate("window.testSubjects = []")
     expect(overlay).to_be_hidden()
 
     keep_controls(page)
@@ -602,10 +611,8 @@ def check_plush_guides(page):
     keep_controls(page)
     page.locator("#subject-mode").get_by_text("自動", exact=True).click()
     expect(page.locator("#detection-enabled")).to_be_checked()
-    expect(overlay).to_be_visible()
     keep_controls(page)
     plush.click()
-    expect(overlay).to_be_hidden()
     expect(page.locator("#object-marker")).to_be_hidden()
     expect(page.locator("#composition-intents :checked")).to_have_value("place")
     expect(page.locator("#editor-view")).to_be_hidden()
@@ -728,16 +735,10 @@ def main():
             window.testSubjects = [];
             window.testFaces = [];
             window.testOutline = undefined;
-            window.detectorStarts = 0;
             // The app still runs the real guidance logic. Only detector results are simulated.
             window.Worker = class extends EventTarget {
-                postMessage({type, outline, outlineOnly}) {
-                    if (type === "init") {
-                        window.detectorStarts += 1;
-                        window.outlineOnly = outlineOnly;
-                    } else {
-                        window.sentOutline = outline;
-                    }
+                postMessage({type, outline}) {
+                    if (type !== "init") window.sentOutline = outline;
                     const data = type === "init" ? {type: "ready"}
                         : {type: "result", subjects: window.testSubjects, faces: window.testFaces, outline: window.testOutline};
                     queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", {data})));
