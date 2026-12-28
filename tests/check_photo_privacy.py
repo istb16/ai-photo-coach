@@ -31,11 +31,11 @@ DETECTOR_ASSETS = {
     "/detector-worker.js", "/boxes.js", "/model-session.js", "/object-model.js", "/face-model.js", "/outline-model.js", "/outline-comparison.js", "/plush-finder.js",
     "/models/nanodet-plus-416.56eaa98f.onnx",
     "/models/u2netp-160.919dd292.onnx",
-    "/vendor/onnxruntime/1.26.0/ort.wasm.min.mjs",
-    "/vendor/onnxruntime/1.26.0/ort-wasm-simd-threaded.mjs",
-    "/vendor/onnxruntime/1.26.0/ort-wasm-simd-threaded.1.bin",
-    "/vendor/onnxruntime/1.26.0/ort-wasm-simd-threaded.2.bin",
-    "/vendor/onnxruntime/1.26.0/ort-wasm-simd-threaded.3.bin",
+    "/vendor/onnxruntime/1.31.1/ort.wasm.min.mjs",
+    "/vendor/onnxruntime/1.31.1/ort-wasm-simd-threaded.mjs",
+    "/vendor/onnxruntime/1.31.1/ort-wasm-simd-threaded.1.bin",
+    "/vendor/onnxruntime/1.31.1/ort-wasm-simd-threaded.2.bin",
+    "/vendor/onnxruntime/1.31.1/ort-wasm-simd-threaded.3.bin",
 }
 
 # The face model loads only when a person is in the picture, which the browser's test camera never shows.
