@@ -9,11 +9,13 @@ from PIL import Image
 from browser_support import open_browser, parse_arguments, record_requests
 
 
-FACE_MODEL = "/models/yunet-2026may.onnx"
-OUTLINE_MODEL = "/models/u2netp-160.onnx"
+FACE_MODEL = "/models/yunet-2026may.ebafce4e.onnx"
+OUTLINE_MODEL = "/models/u2netp-160.919dd292.onnx"
 EVALUATION = Path(__file__).with_name("fixtures") / "evaluation"
 # Photos in which the detector finds no known kind, but one thing stands out.
 OUTLINED_PHOTOS = ("flower-01.jpg", "object-09.jpg")
+# Full dishes, framed as one subject instead of by their toppings.
+WHOLE_DISHES = ("food-03.jpg", "food-12.jpg")
 
 
 def verify_photo_detection(page):
@@ -44,8 +46,18 @@ def verify_photo_detection(page):
             assert face["top"] < 0.3 and 0 < face["light"]["face"] < 255, face
 
 
-def start_worker(page, outline_only=False):
-    ready = page.evaluate("""async (outlineOnly) => {
+def verify_whole_dishes(page):
+    labels = {label["file"]: label["box"] for label in json.loads((EVALUATION / "labels.json").read_text())}
+    for name in WHOLE_DISHES:
+        foods = [subject for subject in detect(page, EVALUATION / name)["subjects"] if subject["kind"] == "food"]
+        assert len(foods) == 1, (name, foods)
+        [dish] = foods
+        found = (dish["left"], dish["top"], dish["left"] + dish["width"], dish["top"] + dish["height"])
+        assert all(abs(first - second) < 0.12 for first, second in zip(found, labels[name])), (name, found)
+
+
+def start_worker(page):
+    ready = page.evaluate("""async () => {
         const worker = new Worker("detector-worker.js", {type: "module"});
         window.detectorFixture = worker;
         window.sendDetectorFixture = (message, transfer = []) => new Promise((resolve, reject) => {
@@ -60,26 +72,27 @@ def start_worker(page, outline_only=False):
             };
             worker.postMessage(message, transfer);
         });
-        return window.sendDetectorFixture({type: "init", outlineOnly});
-    }""", outline_only)
+        return window.sendDetectorFixture({type: "init"});
+    }""")
     assert ready == {"type": "ready"}, ready
 
 
-def detect(page, path, finds_faces=True, outline=None):
+def detect(page, path, finds_faces=True, outline=None, finds_plush=False):
     with Image.open(path) as source:
         photo = source.convert("RGBA")
     photo.thumbnail((416, 416))
     x, y = (416 - photo.width) // 2, (416 - photo.height) // 2
     frame = Image.new("RGBA", (416, 416), (0, 0, 0, 255))
     frame.paste(photo, (x, y))
-    return page.evaluate("""async ({data, content, findsFaces, outline}) => {
+    return page.evaluate("""async ({data, content, findsFaces, findsPlush, outline}) => {
         const {buffer} = Uint8ClampedArray.from(atob(data), ch => ch.charCodeAt(0));
-        const answer = await window.sendDetectorFixture({type: "frame", buffer, content, findsFaces, outline}, [buffer]);
+        const answer = await window.sendDetectorFixture({type: "frame", buffer, content, findsFaces, findsPlush, outline}, [buffer]);
         return {...answer, outlineChecked: answer.outline !== undefined};
     }""", {
         "data": base64.b64encode(frame.tobytes()).decode("ascii"),
         "content": {"x": x, "y": y, "width": photo.width, "height": photo.height},
         "findsFaces": finds_faces,
+        "findsPlush": finds_plush,
         "outline": outline,
     })
 
@@ -136,8 +149,8 @@ def verify_outlines(browser, url):
     result = detect(page, person, outline={"besides": ["goods"]})
     assert result["outlineChecked"] and result["outline"] is None, result
 
-    # A chosen subject needs only the outline model, and no known kinds.
-    start_worker(page, outline_only=True)
+    # A chosen subject needs only its outline, and no known kinds.
+    start_worker(page)
     left, top, right, bottom = labels[first]
     point = {"x": (left + right) / 2, "y": (top + bottom) / 2}
     for _ in range(40):
@@ -201,6 +214,7 @@ def verify_runtime(browser, url, check_photos):
 
     if check_photos:
         verify_photo_detection(page)
+        verify_whole_dishes(page)
     assert len(requests) == requests_before_offline, requests[requests_before_offline:]
     assert all(urlsplit(request).netloc == urlsplit(url).netloc for request in requests), requests
     page.evaluate("window.detectorFixture.terminate()")

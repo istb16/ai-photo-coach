@@ -14,10 +14,13 @@ SITE = ROOT / HOSTING["public"]
 class SiteHandler(SimpleHTTPRequestHandler):
     def end_headers(self):
         path = urlsplit(self.path).path
+        # As on Firebase Hosting, a later rule replaces an earlier value of the same header.
+        headers = {}
         for rule in HOSTING["headers"]:
             if rule["source"] in ("**", path):
-                for header in rule["headers"]:
-                    self.send_header(header["key"], header["value"])
+                headers.update({header["key"]: header["value"] for header in rule["headers"]})
+        for key, value in headers.items():
+            self.send_header(key, value)
         super().end_headers()
 
 

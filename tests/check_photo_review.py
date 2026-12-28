@@ -178,6 +178,9 @@ def check_conditions(page):
     deliberate = page.evaluate("""() => [[0, 0.7], [0.03, 0.7], [0, 1]].map(([left, width]) =>
         isDeliberate("groupEdge", {subject: {left, width, top: 0.2, height: 0.8, people: 3}, light: {}}, {guided: false}))""")
     assert deliberate == [False, True, True], deliberate
+    # A silhouette is kept as it is, unless the camera was guiding that photo.
+    assert page.evaluate("""[false, true].map((guided) =>
+        isDeliberate("shade", {subject: {left: 0.3, width: 0.3, top: 0.2, height: 0.8}, light: {}}, {guided}))""") == [True, False]
 
 
 def check_measurements(page):
