@@ -329,8 +329,13 @@ const suggestions = {
   },
   clutter: {
     aim: "background", effect: 0.45, icon: "move", help: "background",
-    when: ({ comparison, genre }, showing) => !comparison || genre === "landscape" ? null
-      : certainty(comparison.detail, showing ? 0.38 : 0.47, 0.65),
+    when({ subject, comparison, genre }, showing) {
+      if (!comparison || genre === "landscape") return null;
+      // The rest of the meal surrounds a detected dish, and leaves surround most things without a known kind, such as flowers.
+      if (["food", "dish"].includes(subject?.kind) || (genre === "auto" && subject?.kind === "main")) return null;
+      if (comparison.variety < (showing ? 0.15 : 0.2)) return 0;
+      return certainty(comparison.detail, showing ? 0.38 : 0.47, 0.65);
+    },
     live: bilingual("背景がにぎやかです。角度を変えましょう", "Busy background. Try another angle"),
     after: bilingual("主役の周りがにぎやかです。撮り直すなら、背景がすっきりする角度を試しましょう。",
       "The area around your subject is busy. To retake, try an angle with a simpler background."),

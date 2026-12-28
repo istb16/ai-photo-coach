@@ -13,7 +13,7 @@ HELPERS = """
             genre: "auto", intent: undefined, preset: undefined,
             subject: {left: 0.3, top: 0.25, width: 0.4, height: 0.5, kind: "person", confidence: 0.9},
             light: {mean: 125, center: 125, surroundings: 125, brightShare: 0, clipped: null},
-            comparison: {highlights: 180, around: 120, colorGap: 60, spreadGap: 20, detail: 0.1},
+            comparison: {highlights: 180, around: 120, colorGap: 60, spreadGap: 20, detail: 0.1, variety: 0.1},
             faces: [], tilt: 0, shake: 0, exposureChanged: false, lightOnly: false,
         };
         const {subject, light, comparison, ...rest} = changes;
@@ -42,6 +42,7 @@ FULL_BODY = {"genre": "person", "intent": "full"}
 UPPER = {"genre": "person", "intent": "upper"}
 GAZE = {"genre": "person", "intent": "gaze"}
 DARK_FACE = face(0.4, 0.25, light={"face": 45, "around": 180})
+BUSY = {"detail": 0.6, "variety": 0.3}
 ROW = [face(left, 0.3, height=0.12) for left in (0.3, 0.45, 0.6)]
 
 # For each suggestion: scenes that show it, scenes with nothing to improve, and scenes where the camera cannot tell.
@@ -192,9 +193,11 @@ CASES = {
          {"subject": {"people": 2}, "comparison": {"colorGap": 8, "spreadGap": 3}}],
     ),
     "clutter": (
-        [{"comparison": {"detail": 0.6}}],
-        [{}, {"comparison": {"detail": 0.35}}],
-        [{"subject": None, "comparison": None}, {"comparison": {"detail": 0.6}, "genre": "landscape"}],
+        [{"comparison": BUSY}, {"comparison": BUSY, "subject": {"kind": "main"}, "genre": "object"}],
+        [{}, {"comparison": {**BUSY, "detail": 0.35}}, {"comparison": {**BUSY, "variety": 0.1}}],
+        [{"subject": None, "comparison": None}, {"comparison": BUSY, "genre": "landscape"},
+         {"comparison": BUSY, "subject": {"kind": "food"}}, {"comparison": BUSY, "subject": {"kind": "dish"}},
+         {"comparison": BUSY, "subject": {"kind": "main"}}],
     ),
 }
 
@@ -232,7 +235,10 @@ def check_measurements(page):
             shade: shown((x, y) => inside(x, y) ? gray(45) : gray(190)),
             lit_face_dark_clothes: shown((x, y) => inside(x, y) ? gray(y < 0.38 ? 170 : 30) : gray(190)),
             blend: shown((x, y) => inside(x, y) ? [130, 126, 120] : gray(126)),
-            clutter: shown((x, y, column, row) => inside(x, y) ? [190, 130, 90] : gray((column >> 1) + (row >> 1) & 1 ? 60 : 160)),
+            // Shelves of different things, and gravel or grass: both are finely detailed.
+            clutter: shown((x, y, column, row) => inside(x, y) ? [190, 130, 90]
+                : gray(((column >> 3) + (row >> 3) & 1 ? 40 : 140) + ((column >> 1) + (row >> 1) & 1 ? 60 : 0))),
+            texture: shown((x, y, column, row) => inside(x, y) ? [190, 130, 90] : gray((column >> 1) + (row >> 1) & 1 ? 60 : 160)),
             window: shown((x, y) => inside(x, y) ? [190, 130, 90] : x > 0.6 && y < 0.24 ? gray(255) : gray(110)),
             tabletop: shown((x, y) => inside(x, y) ? [190, 130, 90] : y > 0.75 ? gray(255) : gray(110)),
             night_lamp: shown((x, y) => x > 0.6 && y < 0.24 ? gray(255) : gray(56)),
@@ -240,7 +246,7 @@ def check_measurements(page):
         };
     }""")
     assert measured == {
-        "plain": [], "shade": ["shade"], "lit_face_dark_clothes": [], "blend": ["blend"], "clutter": ["clutter"],
+        "plain": [], "shade": ["shade"], "lit_face_dark_clothes": [], "blend": ["blend"], "clutter": ["clutter"], "texture": [],
         "window": ["blown"], "tabletop": [], "night_lamp": [], "too_close": None,
     }, measured
 
