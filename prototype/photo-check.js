@@ -408,7 +408,7 @@ const photoCheck = (() => {
     }
     const findings = Object.entries(judged).filter(([, sure]) => sure).map(([name, sure]) => {
       const own = photoSuggestions[name];
-      const { aim, effect, after, help } = own ?? suggestions[name];
+      const { aim, effect, after, help } = own ?? suggestionFor(name, context.mirrored);
       return { name, aim, score: sure * effect, text: own ? own.text(photo) : after, fix: own?.fix?.(photo) ?? null, help };
     });
     // One suggestion for each aim is enough: following it changes the others.

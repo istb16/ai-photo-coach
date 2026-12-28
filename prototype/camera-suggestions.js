@@ -352,6 +352,22 @@ const suggestions = {
   },
 };
 
+// The front camera faces the person holding it, so turning it to its right means turning it to their left.
+// The saved photo is not mirrored, so the note after the capture avoids naming a side.
+const centerAgain = bilingual("主役の位置が少しずれています。撮り直すなら、画面を見ながら位置を合わせましょう。",
+  "Your subject is a little out of place. To retake, use the preview to line it up.");
+const frontSuggestions = {
+  gazeRight: suggestions.gazeLeft,
+  gazeLeft: suggestions.gazeRight,
+  right: { ...suggestions.left, after: centerAgain },
+  left: { ...suggestions.right, after: centerAgain },
+};
+
+// What to say for a suggestion, for a picture from the back or the front camera.
+function suggestionFor(name, front) {
+  return (front && frontSuggestions[name]) || suggestions[name];
+}
+
 // Even when company keeps a suggestion back, the subject is not in its place yet.
 function needsFraming(scene) {
   const alone = { ...scene, subject: scene.subject && { ...scene.subject, company: null } };

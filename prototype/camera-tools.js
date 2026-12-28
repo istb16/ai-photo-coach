@@ -271,7 +271,7 @@ const cameraTools = (() => {
   });
 
   return {
-    sync, hold, zoomLevel: () => zoom,
+    sync, hold, zoomLevel: () => zoom, resetZoom: () => { zoom = 1; },
     timerSeconds, startCountdown, cancelCountdown, isCounting: () => countdownTimer !== null,
     exposureChanged, exposureFactor, applyExposure, closeExposure: () => showExposure(false),
   };
