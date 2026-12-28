@@ -309,6 +309,10 @@ def check_color_lock(page):
     expect(page.locator("#editor-view .camera-held")).to_contain_text(running)
     page.get_by_role("button", name="トップに戻る").click()
     expect(page.locator("#photo-start .camera-held")).to_contain_text(running)
+    # Looking at the photo again is not another feature.
+    page.get_by_role("button", name="編集に戻る").click()
+    expect(page.locator("#editor-view .controls .camera-held")).to_contain_text(running)
+    page.get_by_role("button", name="トップに戻る").click()
     page.locator("#start-camera").click()
     expect(page.locator("#shutter")).to_be_enabled()
     assert page.evaluate("cameraStream === window.lockedStream")

@@ -57,7 +57,8 @@ function showView(view, { mission = null, retaking = false, holdCamera = false }
 
 for (const [name, { button }] of Object.entries(views)) {
   button.addEventListener("click", () => {
-    showView(name);
+    // Going back to the photo from the start page stays in the same view, so a locked color stays too.
+    showView(name, { holdCamera: name === "editor" && !editorView.hidden });
     // A camera that kept running for its locked color continues right away.
     if (name === "camera" && heldStream) startCamera();
   });

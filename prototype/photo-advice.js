@@ -2,6 +2,7 @@
 
 // Show what the closer look at a photo found, and hand a suggested value to the matching tool.
 const photoAdvice = (() => {
+  const panel = document.querySelector("#tool-advice");
   const status = document.querySelector("#advice-status");
   const list = document.querySelector("#advice-list");
   const start = document.querySelector("#check-photo");
@@ -13,7 +14,7 @@ const photoAdvice = (() => {
   // The findings for a photo as it is framed and adjusted now, or null until it has been checked.
   function review(source) {
     if (!source) return null;
-    const { fit, position } = settings();
+    const { fit, position } = settings(source);
     const framing = mode === "original" ? { fit: "contain" } : { fit, position };
     return photoCheck.review(source, { ...framing, ratio: selectedOutputRatio() }, photoAdjustments.get(source));
   }
@@ -59,6 +60,7 @@ const photoAdvice = (() => {
   }
 
   function refresh() {
+    if (panel.hidden) return;
     const source = activeSource();
     const ready = Boolean(source && photo?.image.naturalWidth);
     const state = ready ? photoCheck.state(source) : "none";
