@@ -28,4 +28,11 @@ jobs:
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           curl -fsS --retry 5 --retry-delay 1 --retry-connrefused http://127.0.0.1:3000/ -o /dev/null
-          python3 tests/run_checks.py
+          git fetch -q --depth 1 origin 420e3160fb565437af85abefeb8ca94ec7caa2de || true
+          python3 tests/debug_comparison.py new-alone http://127.0.0.1:3000/
+          for i in 1 2 3; do python3 tests/debug_comparison.py new-busy$i http://127.0.0.1:3000/ & jobs="$jobs $!"; done; wait $jobs
+          mkdir "$RUNNER_TEMP/old"; git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/old"
+          (cd "$RUNNER_TEMP/old" && python3 serve.py --port 3200 >/dev/null 2>&1) & sleep 2
+          python3 tests/debug_comparison.py old-alone http://127.0.0.1:3200/
+          jobs=""; for i in 1 2 3; do python3 tests/debug_comparison.py old-busy$i http://127.0.0.1:3200/ & jobs="$jobs $!"; done; wait $jobs
+          exit 1
