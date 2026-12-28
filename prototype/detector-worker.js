@@ -91,7 +91,8 @@ function withWholeDish(subjects, dish) {
 
 // Each row holds 80 class scores, then 8 distance bins for each side of the box.
 // Rows cover the grid of every stride in turn, from the finest to the coarsest.
-function decode(output, content, findsPlush) {
+// `share` lowers the confidence each kind needs, to collect guesses for a closer look.
+function decode(output, content, { findsPlush = false, share = 1 } = {}) {
   const rowSize = 112;
   const grids = strides.map((stride) => Math.ceil(modelSize / stride));
   const rowCount = grids.reduce((sum, grid) => sum + grid * grid, 0);
@@ -117,7 +118,7 @@ function decode(output, content, findsPlush) {
       }
       const target = targetClasses.get(id);
       const minimum = findsPlush && target?.kind === "plush" ? chosenPlushMinimum : target?.minimum;
-      const isHit = target && confidence >= minimum;
+      const isHit = target && confidence >= minimum * share;
       const bowl = data[offset + bowlClass];
       const table = data[offset + tableClass];
       const mayBeDish = bowl + table >= dishScore && foodClasses.some((label) => data[offset + label] >= wholeDish.food);
@@ -225,12 +226,14 @@ async function findOutline(pixels, content, wanted, subjects, waits) {
   }
 }
 
-async function detect(pixels, content, findsPlush) {
+async function detect(pixels, content, { findsPlush, findsGuesses }) {
   const input = normalize(pixels);
   let outputs;
   try {
     outputs = await runtime.run({ [runtime.inputNames[0]]: input });
-    return decode(outputs[runtime.outputNames[0]], content, findsPlush);
+    const output = outputs[runtime.outputNames[0]];
+    const subjects = decode(output, content, { findsPlush });
+    return { subjects, guesses: findsGuesses && !subjects.length ? decode(output, content, { share: 0.5 }) : [] };
   } finally {
     input.dispose();
     if (outputs) {
@@ -256,14 +259,15 @@ self.addEventListener("message", async (event) => {
   if (event.data.type !== "frame" || processing) return;
   processing = true;
   try {
-    const { buffer, content, findsFaces, findsPlush, outline: wanted, waitsForModels } = event.data;
+    const { buffer, content, findsFaces, findsPlush, findsGuesses, outline: wanted, waitsForModels } = event.data;
     const pixels = new Uint8ClampedArray(buffer);
-    const subjects = runtime && !wanted?.point ? await detect(pixels, content, findsPlush) : [];
+    const { subjects, guesses } = runtime && !wanted?.point
+      ? await detect(pixels, content, { findsPlush, findsGuesses }) : { subjects: [], guesses: [] };
     const faces = findsFaces && subjects.some(({ kind }) => kind === "person")
       ? await findFaces(pixels, content, waitsForModels) : [];
     const outline = wanted && isNeeded(wanted, subjects)
       ? await findOutline(pixels, content, wanted, subjects, waitsForModels) : undefined;
-    self.postMessage({ type: "result", subjects, faces, outline });
+    self.postMessage({ type: "result", subjects, guesses, faces, outline });
   } catch {
     self.postMessage({ type: "unavailable" });
   } finally {

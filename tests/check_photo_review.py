@@ -16,15 +16,23 @@ from browser_support import (
 SIMULATED_DETECTOR = """
     window.testSubjects = [];
     window.testOutline = undefined;
+    window.testGuesses = [];
+    window.testCloser = [];
+    window.closerLooks = 0;
     window.detectorDelay = 0;
     window.openWorkers = 0;
     window.createdWorkers = 0;
     window.Worker = class extends EventTarget {
         constructor() { super(); window.openWorkers += 1; window.createdWorkers += 1; }
-        postMessage({type, outline, waitsForModels}) {
+        postMessage({type, outline, waitsForModels, findsGuesses}) {
             if (waitsForModels) window.photoOutline = outline;
-            const data = type === "init" ? {type: "ready"}
-                : {type: "result", subjects: window.testSubjects, faces: [], outline: window.testOutline};
+            // Only a look at the whole photo asks for guesses.
+            const closer = waitsForModels && !findsGuesses && window.testGuesses.length > 0;
+            if (closer) window.closerLooks += 1;
+            const data = type === "init" ? {type: "ready"} : {
+                type: "result", subjects: closer ? window.testCloser : window.testSubjects,
+                guesses: window.testGuesses, faces: [], outline: window.testOutline,
+            };
             const wait = type === "init" ? 0 : window.detectorDelay;
             setTimeout(() => {
                 if (!this.closed) this.dispatchEvent(new MessageEvent("message", {data}));
@@ -272,6 +280,24 @@ def check_chosen_photo(browser, url):
         expect(status).to_have_text("気になる点は見つかりませんでした。")
     choose(street(), [{**PERSON, "left": 0.45, "top": 0, "width": 0.15, "kind": "vehicle"}])
     expect(findings).to_contain_text("枠の端にあります")
+
+    # A small subject the first look was unsure of counts only once a closer look confirms it.
+    guess = {**PERSON, "left": 0.12, "top": 0.4, "width": 0.12, "height": 0.2, "confidence": 0.3}
+    closer = {**PERSON, "left": 0.32, "top": 0.3, "width": 0.32, "height": 0.4}
+    speck = {**guess, "width": 0.03, "height": 0.05}
+    for guesses, confirmed, looks, found in (
+        ([guess], [closer], 1, True), ([guess], [], 1, False), ([guess], [{**closer, "kind": "animal"}], 1, False),
+        ([guess, {**guess, "left": 0.13}], [closer], 1, True),
+        ([speck], [closer], 0, False), ([{**guess, "left": 0}], [closer], 0, False), ([{**guess, "kind": "food"}], [closer], 0, False),
+    ):
+        page.evaluate("([guesses, closer]) => Object.assign(window, {testGuesses: guesses, testCloser: closer, closerLooks: 0})", [guesses, confirmed])
+        choose(street())
+        if found:
+            expect(findings).to_contain_text("枠をずらすと入ります")
+        else:
+            expect(status).to_have_text("気になる点は見つかりませんでした。")
+        assert page.evaluate("window.closerLooks") == looks, guesses
+    page.evaluate("window.testGuesses = []")
 
     choose(street().filter(ImageFilter.GaussianBlur(4)))
     expect(findings).to_contain_text("撮り直すと良くなること")
