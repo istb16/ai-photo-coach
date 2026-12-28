@@ -157,7 +157,8 @@ function isDeliberate(name, { subject, light }, { guided }) {
   // Products and small things are often shown on plain white.
   if (["bright", "backlit"].includes(name)) return light.clipped?.share > 0.3;
   if (guided) return false;
-  if (["left", "right", "up", "down", "closer", "headWide"].includes(name)) return true;
+  // A dark figure against the light is often a silhouette on purpose.
+  if (["left", "right", "up", "down", "closer", "headWide", "shade"].includes(name)) return true;
   // The same goes for a group, unless exactly one end is cut.
   if (name === "groupEdge") return Boolean(subject) && !isGroupAtSide(subject, 0.01);
   // A close picture is cut on several sides, and a near miss is no mistake once the photo is taken.
