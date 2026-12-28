@@ -1,6 +1,7 @@
 import * as ort from "./vendor/onnxruntime/1.26.0/ort.wasm.min.mjs";
 import { createFaceModel } from "./face-model.js";
 import { createOutlineModel } from "./outline-model.js";
+import { asSubject, confirmGuesses, pickGuesses, pickToys, rateToys, strengthAt } from "./plush-finder.js";
 
 const modelSize = 416;
 const strides = [8, 16, 32, 64];
@@ -30,8 +31,6 @@ const wholeDish = { bowlAndTable: 0.45, food: 0.04, area: 0.2, clearFood: 0.6 };
 // A lunch box or a long plate of sushi often lacks that trace. Food found on it, and an outline of the same place,
 // tell it from a table.
 const outlinedDish = { bowlAndTable: 0.4, area: 0.1, overlap: 0.6 };
-// With plush toys chosen, a less certain teddy bear counts too. Toys shaped like people score lower.
-const chosenPlushMinimum = 0.35;
 // The model has no class for flowers and many small things, and takes them for food or an animal. The other scores
 // at the same place tell them apart: real food also looks a little like a bowl or a sandwich, and a flower like a
 // potted plant or an umbrella.
@@ -114,21 +113,37 @@ function withWholeDish(subjects, dish) {
 
 // Each row holds 80 class scores, then 8 distance bins for each side of the box.
 // Rows cover the grid of every stride in turn, from the finest to the coarsest.
+const rowSize = 112;
+const grids = strides.map((stride) => Math.ceil(modelSize / stride));
+const rowCount = grids.reduce((sum, grid) => sum + grid * grid, 0);
+
+function readScores(output) {
+  if (output.dims.at(-1) !== rowSize || output.dims.at(-2) !== rowCount) throw new Error("Unexpected NanoDet output");
+  return output.data;
+}
+
+const clip = (value) => Math.max(0, Math.min(1, value));
+
+// The box of one row as shares of the photo, or null when it is too small.
+function readBox(data, offset, x, y, stride, content) {
+  const box = offset + 80;
+  const left = clip((x - distance(data, box, stride) - content.x) / content.width);
+  const top = clip((y - distance(data, box + 8, stride) - content.y) / content.height);
+  const width = clip((x + distance(data, box + 16, stride) - content.x) / content.width) - left;
+  const height = clip((y + distance(data, box + 24, stride) - content.y) / content.height) - top;
+  return width < 0.045 || height < 0.045 || width * height < 0.006 ? null : { left, top, width, height };
+}
+
 // `share` lowers the confidence each kind needs, to collect guesses for a closer look.
 // With food chosen, whatever looks like food is taken for it.
 // `servings` are places with food on them that may each be a whole dish, for the outline model to decide.
-function decode(output, content, { findsFood = false, findsPlush = false, share = 1 } = {}) {
-  const rowSize = 112;
-  const grids = strides.map((stride) => Math.ceil(modelSize / stride));
-  const rowCount = grids.reduce((sum, grid) => sum + grid * grid, 0);
-  if (output.dims.at(-1) !== rowSize || output.dims.at(-2) !== rowCount) throw new Error("Unexpected NanoDet output");
-  const { data } = output;
+function decode(output, content, { findsFood = false, share = 1 } = {}) {
+  const data = readScores(output);
   const hits = [];
   const servings = [];
   let dish = null;
   let dishScore = wholeDish.bowlAndTable;
   const isTrusted = (hit) => share < 1 || (findsFood && hit.kind === "food") || isConvincing(data, hit);
-  const clip = (value) => Math.max(0, Math.min(1, value));
 
   let row = 0;
   for (const [level, grid] of grids.entries()) {
@@ -144,31 +159,22 @@ function decode(output, content, { findsFood = false, findsPlush = false, share 
         }
       }
       const target = targetClasses.get(id);
-      const minimum = findsPlush && target?.kind === "plush" ? chosenPlushMinimum : target?.minimum;
-      const isHit = target && confidence >= minimum * share;
+      const isHit = target && confidence >= target.minimum * share;
       const bowl = data[offset + bowlClass];
       const table = data[offset + tableClass];
       const mayBeDish = bowl + table >= dishScore && foodClasses.some((label) => data[offset + label] >= wholeDish.food);
       const mayBeServing = bowl + table >= outlinedDish.bowlAndTable;
       if (!isHit && !mayBeDish && !mayBeServing) continue;
 
-      const x = (point % grid) * stride;
-      const y = Math.floor(point / grid) * stride;
-      const box = offset + 80;
-      const left = clip((x - distance(data, box, stride) - content.x) / content.width);
-      const top = clip((y - distance(data, box + 8, stride) - content.y) / content.height);
-      const right = clip((x + distance(data, box + 16, stride) - content.x) / content.width);
-      const bottom = clip((y + distance(data, box + 24, stride) - content.y) / content.height);
-      const width = right - left;
-      const height = bottom - top;
-      if (width < 0.045 || height < 0.045 || width * height < 0.006) continue;
-      if (isHit) hits.push({ offset, left, top, width, height, confidence, kind: target.kind });
-      if (mayBeDish && width * height >= wholeDish.area) {
-        dish = { offset, left, top, width, height, confidence: Math.max(bowl, table), kind: "food" };
+      const box = readBox(data, offset, (point % grid) * stride, Math.floor(point / grid) * stride, stride, content);
+      if (!box) continue;
+      if (isHit) hits.push({ ...box, offset, confidence, kind: target.kind });
+      if (mayBeDish && box.width * box.height >= wholeDish.area) {
+        dish = { ...box, offset, confidence: Math.max(bowl, table), kind: "food" };
         dishScore = bowl + table;
       }
-      if (mayBeServing && width * height >= outlinedDish.area) {
-        servings.push({ left, top, width, height, confidence: Math.max(bowl, table), score: bowl + table });
+      if (mayBeServing && box.width * box.height >= outlinedDish.area) {
+        servings.push({ ...box, confidence: Math.max(bowl, table), score: bowl + table });
       }
     }
   }
@@ -188,6 +194,23 @@ function decode(output, content, { findsFood = false, findsPlush = false, share 
     subjects: withWholeDish(trusted, dish).map(({ offset, ...subject }) => subject),
     servings: dish ? [] : servings.filter((serving) => foods.some((food) => isMostlyOn(food, serving))),
   };
+}
+
+function decodeToys(output, content) {
+  const data = readScores(output);
+  const places = [];
+  let row = 0;
+  for (const [level, grid] of grids.entries()) {
+    const stride = strides[level];
+    for (let point = 0; point < grid * grid; point += 1, row += 1) {
+      const offset = row * rowSize;
+      const strength = strengthAt(data, offset);
+      if (!strength) continue;
+      const box = readBox(data, offset, (point % grid) * stride, Math.floor(point / grid) * stride, stride, content);
+      if (box) places.push({ ...box, strength, offset });
+    }
+  }
+  return rateToys(data, places);
 }
 
 let runtime;
@@ -236,15 +259,6 @@ function isNeeded({ point, besides }, subjects) {
   return Boolean(point) || !subjects.some(({ kind }) => !besides || besides.includes(kind));
 }
 
-// An outline around a cup or a plate on the table is about the table, not about a toy on it.
-function holdsAnother(outline, subjects) {
-  return subjects.some((subject) => {
-    const width = Math.min(outline.left + outline.width, subject.left + subject.width) - Math.max(outline.left, subject.left);
-    const height = Math.min(outline.top + outline.height, subject.top + subject.height) - Math.max(outline.top, subject.top);
-    return Math.max(0, width) * Math.max(0, height) >= subject.width * subject.height * 0.5;
-  });
-}
-
 // On a phone that needs too long for this, go on with the detector and the manual marker.
 async function timeOutline(look) {
   const startedAt = performance.now();
@@ -283,7 +297,6 @@ async function compareSubject({ buffer, content, subject, waitsForModels }) {
 async function findOutline(pixels, content, wanted, subjects, waits) {
   const outline = await runOutline(pixels, content, wanted, waits);
   if (!outline) return outline;
-  if (wanted.alone && holdsAnother(outline, subjects)) return null;
   const isPerson = !wanted.point && subjects.some((subject) => subject.kind === "person" && overlap(subject, outline) > 0.5);
   return isPerson ? null : outline;
 }
@@ -300,21 +313,56 @@ async function outlineDish(pixels, content, subjects, servings, waits) {
     ? withWholeDish(subjects, { left, top, width, height, confidence: serving.confidence, kind: "food" }) : subjects;
 }
 
-async function detect(pixels, content, { findsFood, findsPlush, findsGuesses }) {
+async function runDetector(pixels, read) {
   const input = normalize(pixels);
   let outputs;
   try {
     outputs = await runtime.run({ [runtime.inputNames[0]]: input });
-    const output = outputs[runtime.outputNames[0]];
-    const { subjects, servings } = decode(output, content, { findsFood, findsPlush });
-    const guesses = findsGuesses && !subjects.length ? decode(output, content, { share: 0.5 }).subjects : [];
-    return { subjects, servings, guesses };
+    return read(outputs[runtime.outputNames[0]]);
   } finally {
     input.dispose();
     if (outputs) {
       for (const tensor of Object.values(outputs)) tensor.dispose();
     }
   }
+}
+
+function detect(pixels, content, { findsFood, findsGuesses }) {
+  return runDetector(pixels, (output) => {
+    const { subjects, servings } = decode(output, content, { findsFood });
+    const guesses = findsGuesses && !subjects.length ? decode(output, content, { share: 0.5 }).subjects : [];
+    return { subjects, servings, guesses };
+  });
+}
+
+// Copy the pixels around a box and leave the rest black, as beside a narrow photo.
+function withoutSurroundings(pixels, content, box) {
+  const longest = Math.max(content.width, content.height);
+  const side = Math.max(2.2 * Math.max(box.width * content.width, box.height * content.height), 0.3 * longest);
+  const range = (start, size, share, length) => {
+    const kept = Math.min(side, size);
+    const from = Math.max(0, Math.min(size - kept, (share + length / 2) * size - kept / 2));
+    return [Math.round(start + from), Math.round(start + from + kept)];
+  };
+  const [left, right] = range(content.x, content.width, box.left, box.width);
+  const [top, bottom] = range(content.y, content.height, box.top, box.height);
+  const result = new Uint8ClampedArray(pixels.length);
+  for (let y = top; y < bottom; y += 1) {
+    const row = y * modelSize;
+    result.set(pixels.subarray((row + left) * 4, (row + right) * 4), (row + left) * 4);
+  }
+  return result;
+}
+
+async function findToys(pixels, content) {
+  const rate = (picture) => runDetector(picture, (output) => decodeToys(output, content));
+  const candidates = await rate(pixels);
+  const toys = pickToys(candidates);
+  if (toys.length) return toys.map(asSubject);
+  const guesses = pickGuesses(candidates);
+  const looks = [];
+  for (const { box } of guesses) looks.push(await rate(withoutSurroundings(pixels, content, box)));
+  return confirmGuesses(guesses, looks).map(asSubject);
 }
 
 self.addEventListener("message", async (event) => {
@@ -340,11 +388,20 @@ self.addEventListener("message", async (event) => {
     }
     const { buffer, content, findsFaces, findsFood, findsPlush, findsGuesses, outline: wanted, waitsForModels } = event.data;
     const pixels = new Uint8ClampedArray(buffer);
-    const { subjects: found, servings, guesses } = runtime && !wanted?.point
-      ? await detect(pixels, content, { findsFood, findsPlush, findsGuesses }) : { subjects: [], servings: [], guesses: [] };
-    // With objects or toys chosen, food is not the subject.
-    const subjects = servings.length && !wanted?.besides
-      ? await outlineDish(pixels, content, found, servings, waitsForModels) : found;
+    let subjects = [];
+    let guesses = [];
+    if (runtime && !wanted?.point) {
+      if (findsPlush) {
+        subjects = await findToys(pixels, content);
+      } else {
+        let servings;
+        ({ subjects, servings, guesses } = await detect(pixels, content, { findsFood, findsGuesses }));
+        // With objects chosen, food is not the subject.
+        if (servings.length && !wanted?.besides) {
+          subjects = await outlineDish(pixels, content, subjects, servings, waitsForModels);
+        }
+      }
+    }
     const faces = findsFaces && subjects.some(({ kind }) => kind === "person")
       ? await findFaces(pixels, content, waitsForModels) : [];
     const outline = wanted && isNeeded(wanted, subjects)

@@ -50,6 +50,16 @@ def verify_photo_detection(page):
             assert face["top"] < 0.3 and 0 < face["light"]["face"] < 255, face
 
 
+def verify_plush_toys(page):
+    """Plush mode finds a toy, and frames neither the people nor the food around it."""
+    fixtures = Path(__file__).with_name("fixtures") / "composition"
+    for path in (fixtures / "teddy-bear.jpg", EVALUATION / "plush-01.jpg"):
+        toys = detect(page, path, finds_plush=True)["subjects"]
+        assert toys and {toy["kind"] for toy in toys} == {"plush"}, (path.name, toys)
+    for name in ("full-body.jpg", "pizza.jpg"):
+        assert not detect(page, fixtures / name, finds_plush=True)["subjects"], name
+
+
 def verify_whole_dishes(page, boxes):
     for name, box in boxes.items():
         foods = [subject for subject in detect(page, EVALUATION / name)["subjects"] if subject["kind"] == "food"]
@@ -253,6 +263,7 @@ def verify_runtime(browser, url, check_photos):
         labels = {label["file"]: label["box"] for label in json.loads((EVALUATION / "labels.json").read_text())}
         verify_whole_dishes(page, {name: labels[name] for name in WHOLE_DISHES})
         verify_lookalikes(page)
+        verify_plush_toys(page)
     assert len(requests) == requests_before_offline, requests[requests_before_offline:]
     assert all(urlsplit(request).netloc == urlsplit(url).netloc for request in requests), requests
     page.evaluate("window.detectorFixture.terminate()")

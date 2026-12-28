@@ -200,14 +200,11 @@ function steadySubject(previous, subject) {
 // Detected kinds that count as an object to photograph.
 const objectKinds = ["phone", "goods", "drink", "plant"];
 
-// The detector takes many toys shaped like people for a person.
-const plushKinds = ["plush", "person"];
-
 // Which outline to look for: the chosen subject, or whatever stands out when no known kind is found.
+// Whatever stands out in a picture without a plush toy is something else, so that one needs a tap.
 function outlineRequest(genre, point) {
   if (point) return { point };
   if (genre === "object") return { besides: objectKinds };
-  if (genre === "plush") return { besides: plushKinds, clear: true, alone: true };
   return genre === "auto" ? { clear: true } : null;
 }
 
@@ -278,10 +275,10 @@ function withCompany(main, detected) {
   };
 }
 
-// Toys photographed together get one frame. A person counts only without a toy, and is then taken for one.
+// Toys photographed together get one frame.
 function plushSubject(subjects) {
-  const toys = plushKinds.map((kind) => subjects.filter((subject) => subject.kind === kind)).find(({ length }) => length);
-  if (!toys) return null;
+  const toys = subjects.filter(({ kind }) => kind === "plush");
+  if (!toys.length) return null;
   const tallest = Math.max(...toys.map(({ height }) => height));
   return { ...frameAround(toys.filter(({ height }) => height >= tallest * groupShare)), kind: "plush" };
 }
