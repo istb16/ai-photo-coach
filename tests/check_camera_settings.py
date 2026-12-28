@@ -12,6 +12,8 @@ CAMERA = """
     window.zoomRange = {min: 0.5, max: 10, step: 0.1};
     window.zoomRequests = [];
     window.hasLight = true;
+    window.hasColorLock = true;
+    window.cameraRequests = 0;
     // The tests send their own tilt. Headless Chromium reports that it has no sensor.
     window.addEventListener("deviceorientation", (event) => {
         if (event.isTrusted) event.stopImmediatePropagation();
@@ -25,6 +27,7 @@ CAMERA = """
         return window.permission;
     };
     navigator.mediaDevices.getUserMedia = async ({video}) => {
+        window.cameraRequests += 1;
         const canvas = document.createElement("canvas");
         canvas.width = 800;
         canvas.height = 600;
@@ -33,15 +36,17 @@ CAMERA = """
         const [track] = stream.getVideoTracks();
         let zoom = 1;
         let torch = false;
+        let whiteBalanceMode = "continuous";
         track.getConstraints = () => video;
         track.getCapabilities = () => ({
             ...(window.zoomRange && {zoom: window.zoomRange}), ...(window.hasLight && {torch: true}),
+            ...(window.hasColorLock && {whiteBalanceMode: ["manual", "continuous"]}),
         });
-        track.getSettings = () => ({zoom, torch});
+        track.getSettings = () => ({zoom, torch, whiteBalanceMode});
         track.applyConstraints = async (constraints) => {
             window.zoomRequests.push(constraints);
             if (window.rejectZoom) throw new DOMException("Unavailable", "OverconstrainedError");
-            ({zoom, torch} = {torch, ...constraints.advanced[0]});
+            ({zoom, torch, whiteBalanceMode} = {torch, whiteBalanceMode, ...constraints.advanced[0]});
         };
         const paint = () => {
             if (track.readyState !== "live") return;
@@ -121,7 +126,7 @@ def check_zoom(page):
     assert page.evaluate("window.zoomRequests.length") == 0
     zoom.get_by_text("2×", exact=True).tap()
     request = page.evaluate("window.zoomRequests.at(-1)")
-    assert request["advanced"] == [{"zoom": 2, "torch": False}], request
+    assert request["advanced"] == [{"zoom": 2, "torch": False, "whiteBalanceMode": "continuous"}], request
     assert request["width"]["ideal"] == 1920 and request["facingMode"] == {"ideal": "environment"}, request
     expect(active).to_be_hidden()
     page.evaluate("hideCameraControls()")
@@ -209,6 +214,173 @@ def check_light(page):
     expect(page.get_by_role("dialog", name="詳細設定").get_by_role("switch", name="ライト")).to_be_hidden()
     page.get_by_role("button", name="完了").click()
     page.evaluate("window.hasLight = true")
+
+
+def check_color_lock(page):
+    """A locked color outlives the photo, because the same camera stream keeps running until the person leaves."""
+    tool = page.locator("#color-lock-tool")
+    switch = page.get_by_role("switch", name="色味を固定", exact=True)
+    active = page.locator("#camera-active-tools")
+    zoom = page.locator("#zoom-tool")
+    shot = page.get_by_role("dialog", name="撮った写真")
+    running = "カメラは動いたままです"
+    stopped = "色味の固定が外れました"
+
+    def expect_mode(mode):
+        page.wait_for_function(
+            "(mode) => cameraStream.getVideoTracks()[0].getSettings().whiteBalanceMode === mode", arg=mode, timeout=5000)
+
+    def lock():
+        show_controls(page)
+        tool.locator("label").tap()
+        expect(switch).to_be_checked()
+        expect_mode("manual")
+        page.evaluate("window.lockedStream = cameraStream")
+
+    def shoot():
+        page.get_by_role("button", name="撮影する").click()
+        expect(shot).to_be_visible()
+
+    def retake():
+        page.get_by_role("button", name="撮り直す").click()
+        expect(page.locator("#shutter")).to_be_enabled()
+
+    def expect_released():
+        assert page.evaluate("!heldStream && window.lockedStream.getTracks()[0].readyState === 'ended'")
+
+    # The camera from the check before this one has no light.
+    page.get_by_role("button", name="カメラを停止").click()
+    start(page)
+    expect(tool).to_be_hidden()
+    set_camera_option(page, "ライト", True)
+    set_camera_option(page, "色味の固定", True)
+    show_controls(page)
+    expect(switch).not_to_be_checked()
+    expect_mode("continuous")
+    lock()
+    zoom.get_by_text("2×", exact=True).tap()
+    page.locator("#light-tool label").tap()
+    page.wait_for_function("cameraStream.getVideoTracks()[0].getSettings().torch")
+    expect_mode("manual")
+    page.evaluate("hideCameraControls()")
+    expect(active).to_have_text("ライト · 色味を固定 · 2×")
+
+    # The next photo uses the same stream, and the light does not shine behind this one.
+    requests = page.evaluate("window.cameraRequests")
+    shoot()
+    expect(shot.locator(".camera-held")).to_contain_text(running)
+    page.wait_for_function("heldStream && !heldStream.getVideoTracks()[0].getSettings().torch")
+    retake()
+    assert page.evaluate("cameraStream === window.lockedStream && !heldStream")
+    assert page.evaluate("window.cameraRequests") == requests
+    show_controls(page)
+    expect(switch).to_be_checked()
+    expect_mode("manual")
+    # Canceling a retake keeps it too.
+    page.get_by_role("button", name="撮り直しをやめる").click()
+    expect(shot.locator(".camera-held")).to_contain_text(running)
+    retake()
+    assert page.evaluate("cameraStream === window.lockedStream")
+
+    # The person can stop the camera from the photo, and the next stream chooses its own color.
+    shoot()
+    shot.get_by_role("button", name="カメラを止める").click()
+    expect(shot.locator(".camera-held")).to_contain_text(stopped)
+    expect_released()
+    retake()
+    show_controls(page)
+    expect(switch).not_to_be_checked()
+    expect_mode("continuous")
+
+    # A refused request returns the switch to the real state.
+    page.evaluate("window.rejectZoom = true")
+    tool.locator("label").tap()
+    expect(switch).not_to_be_checked()
+    page.evaluate("window.rejectZoom = false")
+
+    # On phones the next carousel photo starts from the top page, so the color stays locked there.
+    page.get_by_role("button", name="カメラを停止").click()
+    page.evaluate("showView('editor')")
+    select_format(page, "carousel")
+    open_camera(page)
+    start(page)
+    lock()
+    page.get_by_role("button", name="撮影する").click()
+    expect(page.locator("#editor-view .camera-held")).to_contain_text(running)
+    page.get_by_role("button", name="トップに戻る").click()
+    expect(page.locator("#photo-start .camera-held")).to_contain_text(running)
+    page.locator("#start-camera").click()
+    expect(page.locator("#shutter")).to_be_enabled()
+    assert page.evaluate("cameraStream === window.lockedStream")
+    page.get_by_role("button", name="カメラを停止").click()
+    expect_released()
+    page.evaluate("showView('editor')")
+    select_format(page, "feed")
+    open_camera(page)
+    start(page)
+
+    # Going to another app or another feature stops the camera.
+    lock()
+    shoot()
+    page.get_by_role("button", name="調整する").click()
+    expect(page.locator("#editor-view .camera-held")).to_contain_text(running)
+    page.locator("#editor-view .camera-held button").click()
+    expect_released()
+    open_camera(page)
+    start(page)
+    lock()
+    shoot()
+    page.evaluate("""() => {
+        Object.defineProperty(document, "hidden", {value: true, configurable: true});
+        document.dispatchEvent(new Event("visibilitychange"));
+        delete document.hidden;
+    }""")
+    expect(shot.locator(".camera-held")).to_contain_text(stopped)
+    expect_released()
+    retake()
+    lock()
+    shoot()
+    page.evaluate("showView('practice')")
+    expect_released()
+    page.get_by_role("button", name="調整する").click()
+
+    # Another format needs another resolution. Without a lock, the camera stops after every photo.
+    page.evaluate("showView('camera')")
+    start(page)
+    lock()
+    shoot()
+    page.get_by_role("button", name="調整する").click()
+    select_format(page, "original")
+    page.evaluate("showView('camera')")
+    start(page)
+    expect_released()
+    expect_mode("continuous")
+    page.get_by_role("button", name="カメラを停止").click()
+    page.evaluate("showView('editor')")
+    select_format(page, "feed")
+    page.evaluate("showView('camera')")
+    start(page)
+    page.evaluate("window.lockedStream = cameraStream")
+    shoot()
+    expect(shot.locator(".camera-held")).to_be_hidden()
+    expect_released()
+    retake()
+
+    # Removing the tool unlocks the color. A camera without the feature does not offer it.
+    lock()
+    zoom.get_by_text("1×", exact=True).tap()
+    set_camera_option(page, "色味の固定", False)
+    expect(tool).to_be_hidden()
+    expect_mode("continuous")
+    set_camera_option(page, "ライト", False)
+    page.get_by_role("button", name="カメラを停止").click()
+    page.evaluate("window.hasColorLock = false")
+    start(page)
+    show_controls(page)
+    page.get_by_role("button", name="詳細設定").click()
+    expect(page.get_by_role("dialog", name="詳細設定").get_by_role("switch", name="色味の固定")).to_be_hidden()
+    page.get_by_role("button", name="完了").click()
+    page.evaluate("window.hasColorLock = true")
 
 
 def check_exposure(page):
@@ -474,6 +646,7 @@ def main():
         check_guidance_options(page)
         check_zoom(page)
         check_light(page)
+        check_color_lock(page)
         check_exposure(page)
         check_level(context, page)
         check_timer(page)
@@ -481,7 +654,7 @@ def main():
         check_saved_choices(context, page, args.url)
     for browser_name in ("chromium", "webkit"):
         check_exposure_drawing(args.url, browser_name)
-    print("Passed: guidance options, zoom, light, brightness, level, self timer and choices kept for the next visit.")
+    print("Passed: guidance options, zoom, light, color lock, brightness, level, self timer and choices kept for the next visit.")
 
 
 if __name__ == "__main__":

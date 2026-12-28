@@ -1,6 +1,6 @@
 "use strict";
 
-// The optional light, zoom, self timer and brightness controls beside the shutter.
+// The optional light, color lock, zoom, self timer and brightness controls beside the shutter.
 const cameraTools = (() => {
   const video = document.querySelector("#camera-video");
   const shutter = document.querySelector("#shutter");
@@ -8,6 +8,8 @@ const cameraTools = (() => {
   const activeTools = document.querySelector("#camera-active-tools");
   const lightTool = document.querySelector("#light-tool");
   const light = document.querySelector("#light");
+  const colorLockTool = document.querySelector("#color-lock-tool");
+  const colorLock = document.querySelector("#color-lock");
   const zoomTool = document.querySelector("#zoom-tool");
   const timer = document.querySelector("#timer");
   const timerValue = document.querySelector("#timer-value");
@@ -18,6 +20,7 @@ const cameraTools = (() => {
   const resetExposure = document.querySelector("#reset-exposure");
   const { options } = cameraSettings;
   let track = null;
+  let lockedTrack = null;
   let zoom = 1;
   let zoomChanged = false;
   let countdownTimer = null;
@@ -29,6 +32,7 @@ const cameraTools = (() => {
     const seconds = timerSeconds();
     const active = [
       light.checked && t("ライト"),
+      colorLock.checked && t("色味を固定"),
       !zoomTool.hidden && zoom !== 1 && `${zoom}×`,
       options.night && t("ナイトモード"),
       exposureChanged() && t("明るさ {level}", { level: exposureLabel() }),
@@ -43,11 +47,12 @@ const cameraTools = (() => {
     return [0.5, 1, 2].filter((level) => level >= min && level <= max);
   }
 
-  // New constraints replace the old ones, so keep the requested camera and resolution, the zoom and the light.
+  // New constraints replace the old ones, so keep the requested camera and resolution, the zoom, the light and the color lock.
   function applyToCamera(requested) {
     const tools = {};
     if (supportedZoomLevels().length > 1) tools.zoom = zoom;
     if (supportsLight()) tools.torch = light.checked;
+    if (supportsColorLock()) tools.whiteBalanceMode = colorLock.checked ? "manual" : "continuous";
     return requested.applyConstraints({ ...requested.getConstraints(), advanced: [tools] });
   }
 
@@ -75,6 +80,47 @@ const cameraTools = (() => {
     if (!lightTool.hidden || !light.checked) return;
     light.checked = false;
     if (track) applyLight();
+  }
+
+  function supportsColorLock() {
+    const modes = track?.getCapabilities?.().whiteBalanceMode ?? [];
+    return modes.includes("manual") && modes.includes("continuous");
+  }
+
+  // The camera can only keep the color it shows now, so a lock belongs to one camera stream.
+  async function applyColorLock() {
+    const requested = track;
+    const previous = lockedTrack;
+    const on = colorLock.checked;
+    lockedTrack = on ? requested : null;
+    syncActiveTools();
+    try {
+      await applyToCamera(requested);
+    } catch {
+      if (track !== requested || colorLock.checked !== on) return;
+      lockedTrack = previous;
+      colorLock.checked = !on;
+      syncActiveTools();
+    }
+  }
+
+  function syncColorLock() {
+    const available = supportsColorLock();
+    if (track) cameraSettings.showTool("colorLock", available);
+    colorLockTool.hidden = !available || !options.colorLock;
+    colorLock.checked = !colorLockTool.hidden && track === lockedTrack;
+    // A camera may open with the lock of an earlier stream.
+    if (available && !colorLock.checked && track.getSettings().whiteBalanceMode === "manual") applyColorLock();
+  }
+
+  // Get the camera ready to run behind a taken photo. Only a color lock needs that, and the light must not stay on.
+  function hold() {
+    if (!colorLock.checked || track.readyState !== "live") return false;
+    if (light.checked) {
+      light.checked = false;
+      applyToCamera(track).catch(() => {});
+    }
+    return true;
   }
 
   async function applyZoom(level) {
@@ -193,6 +239,7 @@ const cameraTools = (() => {
     track = stream?.getVideoTracks()[0] ?? null;
     if (!track) zoomChanged = false;
     syncLight();
+    syncColorLock();
     syncZoom();
     if (!options.timer) chooseTimer(0);
     timer.hidden = !options.timer || !track;
@@ -203,6 +250,7 @@ const cameraTools = (() => {
   }
 
   light.addEventListener("change", applyLight);
+  colorLock.addEventListener("change", applyColorLock);
   zoomTool.addEventListener("change", ({ target }) => applyZoom(Number(target.value)));
   // One button steps through the choices, so the timer needs no row of its own.
   timer.addEventListener("click", () => {
@@ -223,7 +271,7 @@ const cameraTools = (() => {
   });
 
   return {
-    sync, zoomLevel: () => zoom,
+    sync, hold, zoomLevel: () => zoom,
     timerSeconds, startCountdown, cancelCountdown, isCounting: () => countdownTimer !== null,
     exposureChanged, exposureFactor, applyExposure, closeExposure: () => showExposure(false),
   };

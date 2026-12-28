@@ -419,6 +419,8 @@ dialog h2:focus { outline: none; }
 .shot-list label:has(:checked) img { outline: 3px solid var(--accent); }
 .shot-list label:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: 0; border-radius: var(--radius-control); }
 .shot-status { min-height: 21px; color: var(--muted); font-size: var(--text-note); }
+.camera-held { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-block: 8px; font-size: var(--text-note); }
+.camera-held span { flex: 1 1 12em; }
 .shot-status[data-error] { color: var(--error); }
 .shot-actions { display: flex; gap: 8px; margin-top: 4px; }
 .shot-actions button { display: flex; flex: 1; align-items: center; justify-content: center; gap: 6px; padding-inline: 6px; white-space: nowrap; }
@@ -1143,6 +1145,7 @@ body:has(.camera-live) { overflow: hidden; }
     border: 0;
     border-radius: 0;
   }
+  .editing .editor-controls .camera-held { margin: 0; padding: 8px 16px 0; }
   .editing #status:not(:empty) { margin: 0; padding: 8px 16px 0; }
   .editing .tool-panel { min-height: 0; padding: 10px 16px; overflow-y: auto; }
   .editing #position-hint, .editing #editor-description { display: none; }

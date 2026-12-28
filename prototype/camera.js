@@ -35,6 +35,7 @@ const settingsButton = document.querySelector("#camera-settings-open");
 const quickTools = document.querySelector("#camera-quick-tools");
 const toolControls = document.querySelector("#camera-tools");
 const cameraOptions = cameraSettings.options;
+const heldNotes = document.querySelectorAll(".camera-held");
 const controlsToggle = document.querySelector("#camera-controls-toggle");
 const cameraIntro = cameraView.querySelector(".camera-intro");
 const mobileCamera = matchMedia("(max-width: 730px), (pointer: coarse) and (max-height: 560px)");
@@ -63,6 +64,8 @@ const lightContext = lightSample.getContext("2d", { willReadFrequently: true });
 let cameraSession = 0;
 let cameraMission = null;
 let cameraStream = null;
+let heldStream = null;
+let streamIsOriginal = false;
 let lightTimer;
 const controlsVisibleFor = 4000;
 let controlsTimer;
@@ -150,7 +153,39 @@ function outlinePlush() {
   if (genre === "plush" && objectPoint && cameraStream && cameraOptions.detection) subjectDetector.start(true);
 }
 
-function stopCamera(message = messages.idle) {
+function stopStream(stream) {
+  for (const track of stream.getTracks()) track.stop();
+}
+
+function showHeldNote(message) {
+  for (const note of heldNotes) {
+    note.hidden = !message;
+    note.querySelector("span").textContent = message;
+    note.querySelector("button").hidden = !heldStream;
+  }
+}
+
+function releaseHeldCamera(message = "") {
+  if (heldStream) stopStream(heldStream);
+  heldStream = null;
+  showHeldNote(message);
+}
+
+// The held camera has the resolution of its format, so another format needs a new one.
+function takeHeldStream() {
+  const stream = heldStream;
+  if (!stream) return null;
+  if (streamIsOriginal !== (mode === "original")) {
+    releaseHeldCamera();
+    return null;
+  }
+  heldStream = null;
+  showHeldNote("");
+  return stream;
+}
+
+// With `hold`, a camera with a locked color keeps running, because a new stream would choose its own color.
+function stopCamera(message = messages.idle, hold = false) {
   cameraSession += 1;
   clearInterval(lightTimer);
   cameraTools.cancelCountdown();
@@ -163,8 +198,15 @@ function stopCamera(message = messages.idle) {
   compositionTarget.hidden = true;
   currentCrop = null;
   setObjectPoint(null);
+  if (!hold) releaseHeldCamera();
   if (cameraStream) {
-    for (const track of cameraStream.getTracks()) track.stop();
+    if (hold && cameraTools.hold()) {
+      heldStream = cameraStream;
+      showHeldNote(t("色味を固定中です。カメラは動いたままです。"));
+    } else {
+      stopStream(cameraStream);
+      showHeldNote("");
+    }
     cameraStream = null;
   }
   video.pause();
@@ -502,7 +544,7 @@ async function startCamera() {
     // Ask for the tilt first, while the tap still counts as one.
     await cameraLevel.allow();
     if (session !== cameraSession) return;
-    const stream = await navigator.mediaDevices.getUserMedia({
+    const stream = takeHeldStream() ?? await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: {
         facingMode: { ideal: "environment" },
@@ -512,14 +554,16 @@ async function startCamera() {
       },
     });
     if (session !== cameraSession) {
-      for (const track of stream.getTracks()) track.stop();
+      stopStream(stream);
       return;
     }
     cameraStream = stream;
+    streamIsOriginal = mode === "original";
     for (const track of stream.getVideoTracks()) {
-      track.addEventListener("ended", () => {
-        if (session === cameraSession) stopCamera(t("カメラとの接続が切れました。もう一度開始できます。"));
-      });
+      track.onended = () => {
+        if (stream === cameraStream) stopCamera(t("カメラとの接続が切れました。もう一度開始できます。"));
+        else if (stream === heldStream) releaseHeldCamera(t("カメラが止まり、色味の固定が外れました。"));
+      };
     }
     video.srcObject = stream;
     await video.play();
@@ -648,7 +692,7 @@ async function takePhoto() {
   }
 
   if (take?.context.findsSubjects) take.context.handover = subjectDetector.release();
-  showView("editor");
+  showView("editor", { holdCamera: true });
   const loading = selectPhoto(blob, take ? "" : t("撮影した写真です。枠を確認してから保存できます。"), {
     cameraJPEG: mode === "original",
     take,
@@ -659,9 +703,15 @@ async function takePhoto() {
 
 setAdvice(messages.idle);
 retakeCancel.addEventListener("click", () => {
-  showView("editor");
+  showView("editor", { holdCamera: true });
   shotReview.open();
 });
+for (const note of heldNotes) {
+  note.querySelector("button").addEventListener("click", () => {
+    releaseHeldCamera(t("カメラが止まり、色味の固定が外れました。"));
+    note.closest("[aria-labelledby]").querySelector("h1, h2").focus();
+  });
+}
 cameraStart.addEventListener("click", startCamera);
 cameraStop.addEventListener("click", () => {
   stopCamera(t("カメラを停止しました。"));
@@ -745,6 +795,7 @@ clearObjectMarker.addEventListener("click", () => {
   objectPicker.focus({ preventScroll: true });
 });
 document.addEventListener("visibilitychange", () => {
+  if (document.hidden && heldStream) releaseHeldCamera(t("カメラが止まり、色味の固定が外れました。"));
   if (cameraView.hidden) return;
   if (document.hidden) {
     // The guide hides this page right after the tap. Any other reason to leave keeps the camera off.
