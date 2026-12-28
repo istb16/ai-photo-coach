@@ -548,8 +548,8 @@ async function startCamera() {
       audio: false,
       video: {
         facingMode: { ideal: "environment" },
-        width: { ideal: mode === "original" ? 3840 : 1920 },
-        height: { ideal: mode === "original" ? 2160 : 1080 },
+        width: { ideal: mode === "original" ? 4032 : 1920 },
+        height: { ideal: mode === "original" ? 3024 : 1080 },
         frameRate: { ideal: 24, max: 30 },
       },
     });
