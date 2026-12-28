@@ -22,7 +22,8 @@ PAGE_ASSETS = {
     "/picture-measure.js", "/photo-measure.js", "/photo-suggestions.js", "/photo-subjects.js", "/photo-check.js", "/photo-advice.js", "/shot-review.js",
     "/carousel.js", "/editor.js", "/composition.js", "/subject-choice.js", "/person-advice.js", "/subject-detector.js", "/night-photo.js",
     "/camera-messages.js", "/camera-suggestions.js", "/camera-advisor.js", "/camera-motion.js",
-    "/camera-tools.js", "/camera-level.js", "/camera.js",
+    "/camera-tools.js", "/camera-level.js", "/camera-view.js", "/camera-stream.js",
+    "/camera-subject.js", "/camera-guidance.js", "/camera-capture.js", "/camera.js",
     "/photo-practice.js", "/receipt-design.js", "/memory-receipt.js",
 }
 DETECTOR_ASSETS = {
