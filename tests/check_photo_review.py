@@ -56,15 +56,33 @@ def leaning(degrees):
     return turned.crop((200, 150, 1400, 1050))
 
 
-def tiles():
+def tiles(count=250):
     """Shapes with edges facing every way."""
     image = Image.new("RGB", (1200, 900), "#a9bccb")
     drawing = ImageDraw.Draw(image)
     shapes = random.Random(3)
-    for _ in range(250):
+    for _ in range(count):
         x, y, reach = shapes.randrange(1200), shapes.randrange(900), shapes.randrange(40, 120)
         corners = [(x + shapes.randrange(-reach, reach), y + shapes.randrange(-reach, reach)) for _ in range(3)]
         drawing.polygon(corners, fill=(shapes.randrange(256), shapes.randrange(256), shapes.randrange(256)))
+    return image
+
+
+def stripes():
+    """A sharp striped surface under uneven light."""
+    image = Image.new("RGB", (1200, 900))
+    drawing = ImageDraw.Draw(image)
+    for y in range(900):
+        drawing.line((0, y, 1200, y), fill=(200, 180, 150) if y // 15 % 2 else (90, 70, 50))
+    return Image.blend(image, Image.radial_gradient("L").resize(image.size).convert("RGB"), 0.4)
+
+
+def pencil():
+    """One sharp, simple thing with a soft shadow on a plain table."""
+    image = Image.new("RGB", (1200, 900), "#d8d4cc")
+    ImageDraw.Draw(image).line((180, 640, 1020, 330), fill="#8d8a84", width=60)
+    image = image.filter(ImageFilter.GaussianBlur(14))
+    ImageDraw.Draw(image).line((160, 580, 1000, 270), fill="#3a3a3a", width=44)
     return image
 
 
@@ -116,7 +134,7 @@ def check_conditions(page):
             const view = rest.view ?? wholePhoto;
             return {
                 size, view, ratio: 0.75, angle: 0, lean: 0, stray: null, ...rest,
-                whole: {main, brightest: 240, sharpest: 0.8, subjectSharpest: 0.75, streaks: 0.95, ...whole},
+                whole: {main, brightest: 240, sharpest: 0.8, subjectSharpest: 0.75, streaks: 1.2, ...whole},
                 scene: {subject: withinArea(main, view), light: {mean: 120, ...light}, comparison: {highlights: 60, around: 40}, exposureChanged: false, ...scene},
             };
         };
@@ -130,7 +148,7 @@ def check_conditions(page):
         ),
         "shake": (
             ["{whole: {sharpest: 0.4}}", "{whole: {streaks: 0.7}}", "{whole: {sharpest: null, streaks: 0.7}}"],
-            ["{}", "{whole: {sharpest: 0.55}}", "{whole: {streaks: null}}"], ["{whole: {sharpest: null}}"],
+            ["{}", "{whole: {sharpest: 0.55}}", "{whole: {streaks: 1}}", "{whole: {streaks: null}}"], ["{whole: {sharpest: null}}"],
         ),
         "focus": (
             ["{whole: {subjectSharpest: 0.4}}"], ["{}", "{whole: {sharpest: 0.6, subjectSharpest: 0.45}}"],
@@ -192,15 +210,23 @@ def check_measurements(page):
     assert blank["sharpest"] is None and blank["streaks"] is None
 
     # A moving camera leaves edges along its path sharp, so only the comparison of directions finds it.
-    assert read(tiles())["streaks"] > 0.8
+    assert read(tiles())["streaks"] >= 1
     for path in ((14, 0), (0, 14), (10, 10), (13, -5)):
         shaken = read(moved(tiles(), path))
-        assert shaken["streaks"] < 0.8 and shaken["sharpest"] > 0.5, (path, shaken)
-    assert read(tiles().filter(ImageFilter.GaussianBlur(4)))["streaks"] > 0.8, "A soft photo has no direction"
+        assert shaken["streaks"] < 1 and shaken["sharpest"] > 0.5, (path, shaken)
+    # After a long movement, few edges across the path are clear enough to count at full size.
+    assert read(tiles(25))["streaks"] >= 1
+    for path in ((40, 0), (0, 40), (28, 28)):
+        streaks = read(moved(tiles(25), path, steps=48))["streaks"]
+        assert streaks is not None and streaks < 1, (path, streaks)
+    assert read(tiles().filter(ImageFilter.GaussianBlur(4)))["streaks"] >= 1, "A soft photo has no direction"
+    for still in (stripes(), pencil()):
+        streaks = read(still)["streaks"]
+        assert streaks is None or streaks >= 1, "Few edges in one direction do not mean that the camera moved"
     # A still camera with something passing by, or a camera that follows its subject.
     passing = moved(tiles(), (14, 0))
     passing.paste(tiles().crop((400, 250, 800, 750)), (400, 250))
-    assert read(passing)["streaks"] > 0.8
+    assert read(passing)["streaks"] >= 1
 
 
 def check_chosen_photo(browser, url):
