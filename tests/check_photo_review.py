@@ -55,6 +55,28 @@ def leaning(degrees):
     return turned.crop((200, 150, 1400, 1050))
 
 
+def tiles():
+    """Shapes with edges facing every way."""
+    image = Image.new("RGB", (1200, 900), "#a9bccb")
+    drawing = ImageDraw.Draw(image)
+    shapes = random.Random(3)
+    for _ in range(250):
+        x, y, reach = shapes.randrange(1200), shapes.randrange(900), shapes.randrange(40, 120)
+        corners = [(x + shapes.randrange(-reach, reach), y + shapes.randrange(-reach, reach)) for _ in range(3)]
+        drawing.polygon(corners, fill=(shapes.randrange(256), shapes.randrange(256), shapes.randrange(256)))
+    return image
+
+
+def moved(image, path, steps=24):
+    """What a camera records while it moves along a straight path."""
+    total = image
+    for step in range(1, steps):
+        offset = [-side * step / steps for side in path]
+        shifted = image.transform(image.size, Image.Transform.AFFINE, (1, 0, offset[0], 0, 1, offset[1]), Image.Resampling.BILINEAR)
+        total = Image.blend(total, shifted, 1 / (step + 1))
+    return total
+
+
 def hill():
     image = Image.new("RGB", (1200, 900), "#9fc4e8")
     drawing = ImageDraw.Draw(image)
@@ -93,7 +115,7 @@ def check_conditions(page):
             const view = rest.view ?? wholePhoto;
             return {
                 size, view, ratio: 0.75, angle: 0, lean: 0, stray: null, ...rest,
-                whole: {main, brightest: 240, sharpest: 0.8, subjectSharpest: 0.75, ...whole},
+                whole: {main, brightest: 240, sharpest: 0.8, subjectSharpest: 0.75, streaks: 0.95, ...whole},
                 scene: {subject: withinArea(main, view), light: {mean: 120, ...light}, comparison: {highlights: 60, around: 40}, exposureChanged: false, ...scene},
             };
         };
@@ -105,7 +127,10 @@ def check_conditions(page):
             ["{view: middle}", "{}", "{view: middle, subject: {left: 0.21, width: 0.4}}"],
             ["{view: middle, subject: {left: 0}}", "{whole: {main: null}}"],
         ),
-        "shake": (["{whole: {sharpest: 0.4}}"], ["{}", "{whole: {sharpest: 0.55}}"], ["{whole: {sharpest: null}}"]),
+        "shake": (
+            ["{whole: {sharpest: 0.4}}", "{whole: {streaks: 0.7}}", "{whole: {sharpest: null, streaks: 0.7}}"],
+            ["{}", "{whole: {sharpest: 0.55}}", "{whole: {streaks: null}}"], ["{whole: {sharpest: null}}"],
+        ),
         "focus": (
             ["{whole: {subjectSharpest: 0.4}}"], ["{}", "{whole: {sharpest: 0.6, subjectSharpest: 0.45}}"],
             ["{whole: {subjectSharpest: null}}"],
@@ -148,7 +173,8 @@ def check_measurements(page):
             drawing.drawImage(image, 0, 0, canvas.width, canvas.height);
             return [lumaValues(drawing.getImageData(0, 0, canvas.width, canvas.height).data), canvas.width, canvas.height];
         };
-        return {sharpest: sharpestPart(measureSharpness(...read(1024))), lean: measureLean(...read(512))};
+        const full = read(1024);
+        return {sharpest: sharpestPart(measureSharpness(...full)), streaks: measureStreaks(...full), lean: measureLean(...read(512))};
     }"""
     read = lambda image: page.evaluate(measure, b64encode(upload("photo", image)["buffer"]).decode("ascii"))
     for degrees in (0, 4, -6):
@@ -161,7 +187,19 @@ def check_measurements(page):
     soft = street().filter(ImageFilter.GaussianBlur(8))
     soft.paste(street().crop((400, 250, 800, 750)), (400, 250))
     assert read(soft)["sharpest"] > 0.6
-    assert read(Image.new("RGB", (900, 900), "#777"))["sharpest"] is None
+    blank = read(Image.new("RGB", (900, 900), "#777"))
+    assert blank["sharpest"] is None and blank["streaks"] is None
+
+    # A moving camera leaves edges along its path sharp, so only the comparison of directions finds it.
+    assert read(tiles())["streaks"] > 0.8
+    for path in ((14, 0), (0, 14), (10, 10), (13, -5)):
+        shaken = read(moved(tiles(), path))
+        assert shaken["streaks"] < 0.8 and shaken["sharpest"] > 0.5, (path, shaken)
+    assert read(tiles().filter(ImageFilter.GaussianBlur(4)))["streaks"] > 0.8, "A soft photo has no direction"
+    # A still camera with something passing by, or a camera that follows its subject.
+    passing = moved(tiles(), (14, 0))
+    passing.paste(tiles().crop((400, 250, 800, 750)), (400, 250))
+    assert read(passing)["streaks"] > 0.8
 
 
 def check_chosen_photo(browser, url):
@@ -234,6 +272,8 @@ def check_chosen_photo(browser, url):
     choose(street().filter(ImageFilter.GaussianBlur(4)))
     expect(findings).to_contain_text("撮り直すと良くなること")
     expect(findings).to_contain_text("ぶれています")
+    choose(moved(tiles(), (14, 0)))
+    expect(findings).to_contain_text("カメラが動いて、全体がぶれています")
     assert page.evaluate("window.openWorkers") == 0, "The detector must close after each photo"
     assert not errors, errors
     page.close()
