@@ -50,11 +50,13 @@ BUSY = {"detail": 0.6, "variety": 0.3}
 SHADED = {"lightest": 25, "around": 150}
 ALIKE = {"colorGap": 8, "colorsAround": 0.95, "colorsInside": 0.9}
 # Both sides of an outline: a lit subject that stands out, and one for each suggestion.
-STANDS_OUT = {"unclear": 0.1, "lightest": 190, "around": 120, "edgeGap": 45, "shared": 0.1}
+STANDS_OUT = {"unclear": 0.1, "lightest": 190, "around": 120, "edgeGap": 45, "alikeInside": 0.1, "alikeAround": 0.1,
+              "unevenInside": 10, "unevenAround": 10}
 DARK_OUTLINE = {**STANDS_OUT, "lightest": 15, "around": 150}
-HIDDEN = {**STANDS_OUT, "edgeGap": 15, "shared": 0.6}
+HIDDEN = {**STANDS_OUT, "unclear": 0.3, "edgeGap": 15, "alikeInside": 0.8, "alikeAround": 0.8}
 AMONG_THINGS = {**STANDS_OUT, "unclear": 0.9}
-NO_OUTLINE = {"unclear": 40, "lightest": None, "around": None, "edgeGap": None, "shared": None}
+NO_OUTLINE = {"unclear": 40, "lightest": None, "around": None, "edgeGap": None, "alikeInside": None, "alikeAround": None,
+              "unevenInside": None, "unevenAround": None}
 # A silhouette against the sky, whose frame is mostly sky.
 AGAINST_SKY = {"darkest": 12, "lightest": 180, "around": 150}
 SIMILAR = {"colorGap": 30, "colorsAround": 0.6, "colorsInside": 0.5}
@@ -212,10 +214,14 @@ CASES = {
         [{"shake": None}],
     ),
     "blend": (
-        [{"comparison": ALIKE}, {"comparison": ALIKE, "sides": {**HIDDEN, "edgeGap": 25}},
+        [{"comparison": ALIKE}, {"comparison": ALIKE, "sides": {**STANDS_OUT, "edgeGap": 25}, "subject": {"kind": "drink"}},
          {"comparison": SIMILAR, "sides": HIDDEN}, {"comparison": SIMILAR, "sides": HIDDEN, "subject": {"kind": "animal"}}],
         [{"comparison": ALIKE, "sides": STANDS_OUT}, {"comparison": ALIKE, "sides": NO_OUTLINE}, {"comparison": SIMILAR},
-         {"comparison": SIMILAR, "sides": HIDDEN, "subject": {"kind": "phone"}}, {"comparison": SIMILAR, "sides": {**HIDDEN, "shared": 0.2}},
+         {"comparison": SIMILAR, "sides": HIDDEN, "subject": {"kind": "phone"}},
+         {"comparison": SIMILAR, "sides": {**HIDDEN, "alikeInside": 0.4}}, {"comparison": SIMILAR, "sides": {**HIDDEN, "alikeAround": 0.3}},
+         # A clear outline, and bright and dark parts on either side.
+         {"comparison": ALIKE, "sides": {**HIDDEN, "unclear": 0.1}}, {"comparison": ALIKE, "sides": {**HIDDEN, "unevenInside": 25}},
+         {"comparison": ALIKE, "sides": {**HIDDEN, "unevenAround": 25}},
          {}, {"comparison": {**ALIKE, "colorsAround": 0.5}}, {"comparison": {**ALIKE, "colorsInside": 0.5}},
          {"comparison": {**ALIKE, "colorGap": 30}}],
         [{"comparison": ALIKE, "sides": "unknown"}, {"subject": None, "comparison": None}, {"comparison": ALIKE, "light": {"mean": 60}},
@@ -308,10 +314,12 @@ def check_sides(page):
     }""")
     silhouette, hidden = measured["silhouette"], measured["hidden"]
     assert round(silhouette["lightest"]) == 10 and round(silhouette["around"]) == 200 and silhouette["unclear"] == 0, silhouette
-    assert silhouette["edgeGap"] > 60 and silhouette["shared"] == 0, silhouette
-    assert hidden["edgeGap"] < 5 and hidden["shared"] > 0.9, hidden
+    assert silhouette["edgeGap"] > 60 and silhouette["alikeInside"] == silhouette["alikeAround"] == 0, silhouette
+    assert hidden["edgeGap"] < 5 and min(hidden["alikeInside"], hidden["alikeAround"]) > 0.9, hidden
+    assert round(silhouette["unevenInside"]) == round(silhouette["unevenAround"]) == 0, silhouette
+    assert 3 < hidden["unevenInside"] < 8 and 3 < hidden["unevenAround"] < 8, hidden
     for name in ("undecided", "nothing"):
-        assert all(measured[name][part] is None for part in ("lightest", "around", "edgeGap", "shared")), measured[name]
+        assert all(measured[name][part] is None for part in ("lightest", "around", "edgeGap", "alikeInside", "alikeAround", "unevenInside", "unevenAround")), measured[name]
     assert measured["undecided"]["unclear"] > 0.5 and measured["nothing"]["unclear"] == 0, measured
 
 

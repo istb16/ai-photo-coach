@@ -25,7 +25,7 @@ from PIL import Image
 import onnxruntime
 from scipy.optimize import minimize
 
-MODEL = Path(__file__).resolve().parents[1] / "prototype/models/nanodet-plus-416.56eaa98f.onnx"
+MODEL = Path(__file__).resolve().parents[1] / "prototype/models/nanodet-plus-416.32998c7c.onnx"
 BOXES = "https://storage.googleapis.com/openimages/v6/oidv6-train-annotations-bbox.csv"
 IMAGES = "https://open-images-dataset.s3.amazonaws.com/train"
 TOYS = {"/m/0167gd", "/m/0kmg4"}  # doll, teddy bear
@@ -99,7 +99,7 @@ def detect(session, path):
     frame.paste(photo, (x, y))
     pixels = np.asarray(frame, np.float32)[:, :, ::-1]
     pixels = (pixels - np.float32([103.53, 116.28, 123.675])) / np.float32([57.375, 57.12, 58.395])
-    [[rows]] = session.run(None, {session.get_inputs()[0].name: pixels.transpose(2, 0, 1)[None]})
+    [[rows]] = session.run(["output"], {session.get_inputs()[0].name: pixels.transpose(2, 0, 1)[None]})
     bins = rows[:, 80:].reshape(-1, 4, 8)
     shares = np.exp(bins - bins.max(axis=2, keepdims=True))
     sides = (shares * np.arange(8)).sum(axis=2) / shares.sum(axis=2) * POINTS[:, 2:]

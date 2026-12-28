@@ -201,7 +201,8 @@ def check_ties(page):
     larger = ["animal", "0.30", "0.40", "0.40", "0.40"]
     for subjects, expected in (
         ([horse, rider], both), ([horse, {**rider, "left": 0.05}], None), ([horse, {**rider, "width": 0.05, "height": 0.2, "top": 0.3}], None),
-        ([horse, foal], larger), ([horse, {**foal, "height": 0.4, "width": 0.3}], None), ([{**horse, "left": 0}, foal], None),
+        ([horse, foal], larger), ([horse, {**foal, "left": 0.7, "height": 0.4, "width": 0.3}], ["animal", "0.30", "0.40", "0.70", "0.40"]),
+        ([{**horse, "left": 0}, foal], ["animal", "0.00", "0.40", "0.40", "0.40"]),
         ([horse, {**foal, "kind": "vehicle"}], None), ([horse], larger),
     ):
         assert page.evaluate(settle, subjects) == expected, (subjects, expected)

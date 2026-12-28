@@ -29,7 +29,7 @@ PAGE_ASSETS = {
 }
 DETECTOR_ASSETS = {
     "/detector-worker.js", "/blur-model.js", "/boxes.js", "/model-session.js", "/object-model.js", "/face-model.js", "/outline-model.js", "/outline-comparison.js", "/plush-finder.js",
-    "/models/nanodet-plus-416.56eaa98f.onnx",
+    "/models/nanodet-plus-416.32998c7c.onnx",
     "/models/u2netp-160.919dd292.onnx",
     "/vendor/onnxruntime/1.31.1/ort.wasm.min.mjs",
     "/vendor/onnxruntime/1.31.1/ort-wasm-simd-threaded.mjs",
@@ -40,7 +40,7 @@ DETECTOR_ASSETS = {
 
 # The browser's test camera never shows a person, which the face model needs, or a dark photo, which the blur model needs.
 PERSON_ASSETS = {"/models/yunet-2026may.ebafce4e.onnx"}
-DARK_ASSETS = {"/models/blur.f0ac66cd.onnx"}
+DARK_ASSETS = {"/models/blur.0833b340.onnx"}
 
 
 def check_privacy(browser, url):

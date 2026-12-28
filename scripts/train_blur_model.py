@@ -2,15 +2,18 @@
 
 It learns from small patches of sharp photos. Half of them are blurred along a random camera path, or out of focus, and
 all get the noise, sharpening and compression of a phone photo. Patches of untouched photos teach it what fur, water or
-an enlarged picture look like. In a second round it also learns from sharp patches that it took for blurred.
+an enlarged picture look like. In a second round it also learns from sharp patches that it took for blurred. A third
+round repeats this with more of the photos that it still confused.
 docs/verification/photo-review.md has the results.
 
 `photos` is a folder of JPEG files, 1024 pixels on the longest side. The weights in use came from about 22,000 training
 photos of Open Images, about half of them of nights, stages and neon signs. Their first round used only those. The rounds
-took about 30 minutes of training on four CPU cores, and another run gives other weights, so measure the result again.
+took about an hour of training on four CPU cores, and another run gives other weights, so measure the result again.
+The --more folder had about 9,500 photos: half of them cats, dogs and fur, and the rest candles, fires, fireworks,
+lamps, moons, paintings and others.
 
     python3 -m pip install numpy opencv-python-headless torch onnx
-    python3 scripts/train_blur_model.py /tmp/night-photos /tmp/blur-training
+    python3 scripts/train_blur_model.py /tmp/night-photos /tmp/blur-training --more /tmp/fur-and-lights
 """
 import argparse
 import hashlib
@@ -173,7 +176,7 @@ def shoot(random, luma):
 
 
 def make_patches(task):
-    photos, seed = task
+    photos, seed, untouched = task
     random = np.random.default_rng(seed)
     cv2.setNumThreads(1)
     patches = []
@@ -182,7 +185,7 @@ def make_patches(task):
         luma = read_luma(photos[random.integers(len(photos))])
         if min(luma.shape) < PATCH:
             continue
-        if random.random() < 0.22:
+        if random.random() < untouched:
             for _ in range(8):
                 patch = crop(random, luma, PATCH)
                 if sharpest_part(patch) >= 0.42:
@@ -206,8 +209,8 @@ def make_patches(task):
 
 
 def find_mistakes(task):
-    """Patches that the first round takes for blurred, although they are measurably sharp."""
-    path, weights = task
+    """Patches that the model takes for blurred so far, although they are measurably sharp."""
+    path, weights, sharp = task
     torch.set_num_threads(1)
     model = BlurModel().eval()
     model.load_state_dict(weights)
@@ -226,7 +229,7 @@ def find_mistakes(task):
             break
         top, left = min(row * 16, luma.shape[0] - PATCH), min(column * 16, luma.shape[1] - PATCH)
         patch = luma[top:top + PATCH, left:left + PATCH]
-        if sharpest_part(patch) >= 0.5:
+        if sharpest_part(patch) >= sharp:
             patches.append((patch.clip(0, 255).round().astype(np.uint8), False))
         scores[max(0, row - 8):row + 9, max(0, column - 8):column + 9] = -99
     return patches
@@ -288,8 +291,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("photos", type=Path)
     parser.add_argument("work", type=Path, help="Folder for the patches and weights. The patches take about 6 GB.")
+    parser.add_argument("--more", type=Path, help="Folder of photos for the third round.")
     parser.add_argument("--patches", type=int, default=48000, help="Patches made for each round.")
-    parser.add_argument("--seconds", type=int, nargs=2, default=(780, 1000), help="Training time of each round.")
+    parser.add_argument("--seconds", type=int, nargs=3, default=(780, 1000, 1400), help="Training time of each round.")
     parser.add_argument("--weights", type=Path, help="Only build the model from weights that an earlier run saved.")
     args = parser.parse_args()
     args.work.mkdir(parents=True, exist_ok=True)
@@ -299,14 +303,24 @@ def main():
         export(model, args.work)
         return
     photos = sorted(args.photos.glob("*.jpg"))
+
+    def patch_tasks(paths, seed, untouched):
+        return [(paths, (seed, part), untouched) for part in range(args.patches // PER_PHOTO)]
+
     with Pool() as pool:
         for name, seed in (("first", 1), ("second", 2)):
-            collect(args.work, name, pool, make_patches, [(photos, (seed, part)) for part in range(args.patches // PER_PHOTO)])
+            collect(args.work, name, pool, make_patches, patch_tasks(photos, seed, 0.22))
     torch.manual_seed(0)
     fit(args.work, ["first"], model, args.seconds[0], 3e-3)
     with Pool() as pool:
-        collect(args.work, "mistakes", pool, find_mistakes, [(photo, model.state_dict()) for photo in photos])
+        collect(args.work, "mistakes", pool, find_mistakes, [(photo, model.state_dict(), 0.5) for photo in photos])
     fit(args.work, ["first", "second", "mistakes"], model, args.seconds[1], 1e-3)
+    if args.more:
+        more = sorted(args.more.glob("*.jpg"))
+        with Pool() as pool:
+            collect(args.work, "more", pool, make_patches, patch_tasks(more, 3, 0.3))
+            collect(args.work, "more-mistakes", pool, find_mistakes, [(photo, model.state_dict(), 0.6) for photo in more])
+        fit(args.work, ["first", "second", "mistakes", "more", "more-mistakes"], model, args.seconds[2], 1e-3)
     torch.save(model.state_dict(), args.work / "blur.pt")
     export(model, args.work)
 
