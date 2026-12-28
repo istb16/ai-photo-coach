@@ -678,7 +678,7 @@ def check_landscape_capture(browser, url, mobile=True):
     expect(page.locator("#camera-capture-size")).to_have_text("2560 × 1440 px")
     if mobile:
         expect(page.locator("#camera-view")).to_have_attribute("aria-modal", "true")
-    assert page.evaluate("window.requestedVideo.width.ideal") == 3840
+    assert page.evaluate("[window.requestedVideo.width.ideal, window.requestedVideo.height.ideal]") == [4032, 3024]
     page.get_by_role("button", name="撮影する").click()
     expect(page.locator("#output-size")).to_have_text("JPEG · 2560 × 1440 px")
     jpeg = save_shot(page)
