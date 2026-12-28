@@ -225,11 +225,11 @@ export async function createObjectModel(ort) {
   const run = await loadModel(ort, "nanodet-plus-416.56eaa98f.onnx");
   const look = (pixels, read) => run(normalize(ort, pixels), (outputs) => read(onlyOutput(outputs)));
 
-  // `guesses` are less certain, for a closer look when nothing else is found.
+  // `guesses` are less certain, and include the subjects.
   function find(pixels, content, { findsFood, findsGuesses }) {
     return look(pixels, (output) => {
       const { subjects, servings } = decode(output, content, { findsFood });
-      const guesses = findsGuesses && !subjects.length ? decode(output, content, { share: 0.5 }).subjects : [];
+      const guesses = findsGuesses ? decode(output, content, { share: 0.5 }).subjects : [];
       return { subjects, servings, guesses };
     });
   }

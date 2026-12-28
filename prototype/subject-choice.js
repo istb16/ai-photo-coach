@@ -104,9 +104,11 @@ function plushSubject(subjects) {
   return { ...frameAround(toys.filter(({ height }) => height >= tallest * groupShare)), kind: "plush" };
 }
 
-// Pick one detected candidate, or one group of people, for the chosen genre. None when two are equally likely.
-function mainSubject(subjects, genre, intent) {
-  if (genre === "plush") return plushSubject(subjects);
+// Candidates whose ranks are closer than this are equally likely.
+const clearLead = 0.09;
+
+// The candidates for the chosen genre, with people of about the same size as one. The likeliest goes first.
+function rankSubjects(subjects, genre, intent) {
   let relevant = groupPeople(subjects).filter(({ kind }) => genre === "auto" || ({
     person: kind === "person",
     food: ["food", "dish", "drink"].includes(kind),
@@ -124,13 +126,44 @@ function mainSubject(subjects, genre, intent) {
     })) : [];
   const candidates = matchingDishes.length ? matchingDishes
     : food.length ? relevant.filter(({ kind }) => kind !== "dish") : relevant;
-  const ranked = candidates
+  return candidates
     .map((candidate) => ({
       candidate,
       rank: candidate.confidence + 0.28 * Math.sqrt(candidate.width * candidate.height)
         - 0.14 * Math.abs(candidate.left + candidate.width / 2 - 0.5),
     }))
     .sort((first, second) => second.rank - first.rank);
-  const [first, second] = ranked;
-  return first && (!second || first.rank - second.rank >= 0.09) ? first.candidate : null;
+}
+
+// Pick one detected candidate, or one group of people, for the chosen genre. None when two are equally likely.
+function mainSubject(subjects, genre, intent) {
+  if (genre === "plush") return plushSubject(subjects);
+  const [first, second] = rankSubjects(subjects, genre, intent);
+  return first && (!second || first.rank - second.rank >= clearLead) ? first.candidate : null;
+}
+
+// Whether a person sits on, or in, a vehicle or an animal. Beside something huge, they are only passing by.
+function isRiding(person, ride) {
+  const width = Math.min(person.left + person.width, ride.left + ride.width) - Math.max(person.left, ride.left);
+  const height = Math.min(person.top + person.height, ride.top + ride.height) - Math.max(person.top, ride.top);
+  const size = person.width * person.height;
+  return Math.max(0, width) * Math.max(0, height) >= size * 0.3 && size >= ride.width * ride.height * 0.1;
+}
+
+// In a saved photo, settle between equally likely subjects where the picture tells: a person and what they ride
+// are one subject, and among things of one kind, the one twice as large as the others is meant.
+function settleTie(subjects) {
+  const ranked = rankSubjects(subjects, "auto");
+  const tied = ranked.filter(({ rank }) => ranked[0].rank - rank < clearLead).map(({ candidate }) => candidate);
+  if (tied.length < 2 || tied.some(({ people }) => people > 1)) return subjects;
+  const [largest, next] = tied.sort((first, second) => second.width * second.height - first.width * first.height);
+  const others = subjects.filter((subject) => !tied.includes(subject));
+  if (tied.every(({ kind }) => kind === largest.kind)) {
+    const isClear = largest.width * largest.height >= next.width * next.height * 2 && Math.min(...Object.values(edgeSpace(largest))) >= 0.01;
+    return isClear ? [largest, ...others] : subjects;
+  }
+  const person = tied.find(({ kind }) => kind === "person");
+  const ride = tied.find(({ kind }) => ["vehicle", "animal"].includes(kind));
+  return tied.length === 2 && person && ride && isRiding(person, ride)
+    ? [{ ...frameAround(tied), kind: largest.kind }, ...others] : subjects;
 }
