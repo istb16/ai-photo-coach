@@ -236,12 +236,14 @@ const suggestions = {
   },
   shade: {
     aim: "light", effect: 0.9, icon: "sun", help: "backlight",
-    // Phones, dishes and unknown things may simply be black, so only judge what reflects light when lit.
+    // Food and things may simply be dark, so only judge people. Even in black clothes, their skin reflects light when lit.
     // A face, once found, shows the light better than the outline does.
     when({ subject, faces, comparison, exposureChanged }, showing) {
-      if (faces.length || !["person", "food"].includes(subject?.kind) || !comparison || exposureChanged) return null;
-      if (comparison.highlights >= (showing ? 110 : 95)) return 0;
-      return certainty(comparison.around - comparison.highlights, showing ? 50 : 65, 130);
+      if (faces.length || subject?.kind !== "person" || !comparison || comparison.lightest === null || exposureChanged) return null;
+      // Without the head in the picture, there may be nothing but dark clothes.
+      if (subject.top < 0.02) return null;
+      if (comparison.lightest >= (showing ? 52 : 40)) return 0;
+      return certainty(comparison.around - comparison.lightest, showing ? 35 : 45, 110);
     },
     live: bilingual("主役が影の中です。光の側へ回りましょう", "In the shade. Move to the lit side"),
     after: bilingual("主役が背景より暗めです。撮り直すなら、光の来る側へ回りましょう。",
@@ -317,10 +319,12 @@ const suggestions = {
     when({ subject, comparison, light }, showing) {
       // The frame around several people also holds the background between them.
       if (subject?.people > 1) return null;
-      // Colors are hard to tell apart in the dark, and an average color says little in a busy scene.
-      if (!comparison || light.mean < 70 || comparison.detail > 0.3) return null;
-      const slack = showing ? 6 : 0;
-      return comparison.colorGap < 16 + slack && comparison.spreadGap < 9 + slack ? 0.8 : 0;
+      // The outline model only finds what stands out, and colors are hard to tell apart in the dark.
+      if (!comparison || subject?.kind === "main" || light.mean < 70) return null;
+      const slack = showing ? 0.1 : 0;
+      // Similar averages are not enough: a red and white boat on gray water would count.
+      return comparison.colorGap < (showing ? 24 : 18) && comparison.colorsAround >= 0.8 - slack
+        && comparison.colorsInside >= 0.75 - slack ? 0.8 : 0;
     },
     live: bilingual("背景に紛れています。背景を変えましょう", "It blends in. Try another background"),
     after: bilingual("主役と背景の色が近めです。撮り直すなら、背景を変えるか、背景から離れましょう。",
