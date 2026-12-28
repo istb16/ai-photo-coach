@@ -25,6 +25,10 @@ SIMULATED_DETECTOR = """
     window.Worker = class extends EventTarget {
         constructor() { super(); window.openWorkers += 1; window.createdWorkers += 1; }
         postMessage({type, outline, waitsForModels, findsGuesses}) {
+            if (type === "compare") {
+                queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", {data: {type: "compared", sides: null}})));
+                return;
+            }
             if (waitsForModels) window.photoOutline = outline;
             // Only a look at the whole photo asks for guesses.
             const closer = waitsForModels && !findsGuesses && window.testGuesses.length > 0;

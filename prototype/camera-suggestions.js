@@ -53,6 +53,48 @@ function gazeRoom(scene, side) {
   return space.side === side && space.front < smallest && space.behind - space.front >= difference ? 0.9 : 0;
 }
 
+// The frame alone cannot tell a subject from the background inside it, so these three suggestions also compare both
+// sides of the subject's outline. That takes the outline model, which only runs when a quick look at the frame says
+// that a suggestion is possible. `sides` has the result, undefined until it is known. It is null when the model cannot
+// run on this device, which leaves the frame to decide.
+// docs/verification/live-composition.md has the measurements behind the limits.
+const quickLook = {
+  // A face, once found, shows the light better than the outline does. Food and things may simply be dark, so only
+  // judge people. Without the head in the picture, there may be nothing but dark clothes.
+  shade({ subject, faces, comparison, exposureChanged }) {
+    if (faces.length || subject?.kind !== "person" || !comparison || exposureChanged || subject.top < 0.02) return null;
+    return shadedFrame(comparison, true) > 0 || (comparison.darkest < 34 && comparison.around - comparison.darkest > 35);
+  },
+  blend({ subject, comparison, light }) {
+    // The frame around several people also holds the background between them. The outline model only finds what
+    // stands out, and colors are hard to tell apart in the dark.
+    if (!subject || subject.people > 1 || !comparison || subject.kind === "main" || light.mean < 70) return null;
+    return alikeFrame(comparison, true) || (canHide.includes(subject.kind) && comparison.colorsAround >= 0.4);
+  },
+  clutter({ subject, comparison, genre }) {
+    if (!comparison || genre === "landscape") return null;
+    // The rest of the meal surrounds a detected dish, and leaves surround most things without a known kind, such as flowers.
+    if (["food", "dish"].includes(subject?.kind) || (genre === "auto" && subject?.kind === "main")) return null;
+    return comparison.variety >= 0.11 && comparison.detail >= 0.34;
+  },
+};
+const canHide = ["person", "animal"];
+
+function needsOutline(scene) {
+  return Object.values(quickLook).some((mayApply) => mayApply(scene));
+}
+
+function shadedFrame({ lightest, around }, showing) {
+  if (lightest === null || lightest >= (showing ? 52 : 40)) return 0;
+  return certainty(around - lightest, showing ? 35 : 45, 110);
+}
+
+// Similar averages are not enough: a red and white boat on gray water would count.
+function alikeFrame({ colorGap, colorsAround, colorsInside }, showing) {
+  const slack = showing ? 0.1 : 0;
+  return colorGap < (showing ? 24 : 18) && colorsAround >= 0.8 - slack && colorsInside >= 0.75 - slack;
+}
+
 const suggestions = {
   edge: {
     aim: "frame", effect: 2, icon: "wider", help: "edge",
@@ -241,14 +283,19 @@ const suggestions = {
   },
   shade: {
     aim: "light", effect: 0.9, icon: "sun", help: "backlight",
-    // Food and things may simply be dark, so only judge people. Even in black clothes, their skin reflects light when lit.
-    // A face, once found, shows the light better than the outline does.
-    when({ subject, faces, comparison, exposureChanged }, showing) {
-      if (faces.length || subject?.kind !== "person" || !comparison || comparison.lightest === null || exposureChanged) return null;
-      // Without the head in the picture, there may be nothing but dark clothes.
-      if (subject.top < 0.02) return null;
-      if (comparison.lightest >= (showing ? 52 : 40)) return 0;
-      return certainty(comparison.around - comparison.lightest, showing ? 35 : 45, 110);
+    // Even in black clothes, people's skin reflects light when lit.
+    when(scene, showing) {
+      const possible = quickLook.shade(scene);
+      const { comparison, sides } = scene;
+      if (!possible) return possible === null || comparison.lightest === null ? null : 0;
+      if (sides === undefined) return null;
+      const byFrame = shadedFrame(comparison, showing);
+      if (!sides || sides.lightest === null) return byFrame;
+      // With hardly any light outside it, the outline surrounds a window or a lamp instead of the subject.
+      if (sides.lightest >= (showing ? 95 : 80) && sides.around >= 40) return 0;
+      const byOutline = sides.lightest < (showing ? 34 : 26)
+        ? certainty(sides.around - sides.lightest, showing ? 35 : 45, 110) : 0;
+      return Math.max(byFrame, byOutline);
     },
     live: bilingual("主役が影の中です。光の側へ回りましょう", "In the shade. Move to the lit side"),
     after: bilingual("主役が背景より暗めです。撮り直すなら、光の来る側へ回りましょう。",
@@ -321,15 +368,17 @@ const suggestions = {
   },
   blend: {
     aim: "background", effect: 0.55, icon: "move", help: "background",
-    when({ subject, comparison, light }, showing) {
-      // The frame around several people also holds the background between them.
-      if (subject?.people > 1) return null;
-      // The outline model only finds what stands out, and colors are hard to tell apart in the dark.
-      if (!comparison || subject?.kind === "main" || light.mean < 70) return null;
-      const slack = showing ? 0.1 : 0;
-      // Similar averages are not enough: a red and white boat on gray water would count.
-      return comparison.colorGap < (showing ? 24 : 18) && comparison.colorsAround >= 0.8 - slack
-        && comparison.colorsInside >= 0.75 - slack ? 0.8 : 0;
+    when(scene, showing) {
+      const possible = quickLook.blend(scene);
+      if (!possible) return possible === null ? null : 0;
+      const { subject, comparison, sides } = scene;
+      if (sides === undefined) return null;
+      const byFrame = alikeFrame(comparison, showing);
+      if (!sides) return byFrame ? 0.8 : 0;
+      if (sides.edgeGap === null) return 0;
+      const slack = showing ? 4 : 0;
+      const byOutline = canHide.includes(subject.kind) && sides.edgeGap < 20 + slack && sides.shared >= (showing ? 0.35 : 0.45);
+      return byOutline || (byFrame && sides.edgeGap < 28 + slack) ? 0.8 : 0;
     },
     live: bilingual("背景に紛れています。背景を変えましょう", "It blends in. Try another background"),
     after: bilingual("主役と背景の色が近めです。撮り直すなら、背景を変えるか、背景から離れましょう。",
@@ -338,12 +387,17 @@ const suggestions = {
   },
   clutter: {
     aim: "background", effect: 0.45, icon: "move", help: "background",
-    when({ subject, comparison, genre }, showing) {
-      if (!comparison || genre === "landscape") return null;
-      // The rest of the meal surrounds a detected dish, and leaves surround most things without a known kind, such as flowers.
-      if (["food", "dish"].includes(subject?.kind) || (genre === "auto" && subject?.kind === "main")) return null;
-      if (comparison.variety < (showing ? 0.15 : 0.2)) return 0;
-      return certainty(comparison.detail, showing ? 0.38 : 0.47, 0.65);
+    when(scene, showing) {
+      const possible = quickLook.clutter(scene);
+      if (!possible) return possible === null ? null : 0;
+      const { comparison, sides } = scene;
+      if (sides === undefined) return null;
+      if (!sides) {
+        return comparison.variety < (showing ? 0.15 : 0.2) ? 0 : certainty(comparison.detail, showing ? 0.38 : 0.47, 0.65);
+      }
+      // Something that stands out clearly does well in front of a finely detailed background too.
+      if (sides.unclear <= (showing ? 0.35 : 0.5) || comparison.variety < (showing ? 0.11 : 0.15)) return 0;
+      return certainty(comparison.detail, showing ? 0.34 : 0.42, 0.65);
     },
     live: bilingual("背景がにぎやかです。角度を変えましょう", "Busy background. Try another angle"),
     after: bilingual("主役の周りがにぎやかです。撮り直すなら、背景がすっきりする角度を試しましょう。",

@@ -462,6 +462,8 @@ function measureSubject(pixels, width, height, subject) {
   const levels = inside.map((point) => luma[point]).sort((first, second) => first - second);
   const shareAmong = (points, others) => points.filter((point) => isColorAmong(pixels, point, others, 16, 0.05)).length / points.length;
   return {
+    // The darkest parts of the frame. A subject that is dark all over has them, whatever shows behind it.
+    darkest: levels[Math.floor(levels.length * 0.2)],
     // The lighter parts: dark clothes or hair alone do not make a subject dark.
     highlights: levels[Math.floor(levels.length * 0.85)],
     lightest: lightestPart(pixels, luma, width, inside, around, aroundMean),

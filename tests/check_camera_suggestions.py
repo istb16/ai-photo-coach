@@ -13,10 +13,13 @@ HELPERS = """
             genre: "auto", intent: undefined, preset: undefined,
             subject: {left: 0.3, top: 0.25, width: 0.4, height: 0.5, kind: "person", confidence: 0.9},
             light: {mean: 125, center: 125, surroundings: 125, brightShare: 0, clipped: null},
-            comparison: {highlights: 180, lightest: 180, around: 120, colorGap: 60, colorsAround: 0.2, colorsInside: 0.2, detail: 0.1, variety: 0.1},
+            comparison: {darkest: 90, highlights: 180, lightest: 180, around: 120, colorGap: 60, colorsAround: 0.2, colorsInside: 0.2, detail: 0.1, variety: 0.1},
+            // Without the outline model, the frame decides.
+            sides: null,
             faces: [], tilt: 0, shake: 0, exposureChanged: false, lightOnly: false,
         };
         const {subject, light, comparison, ...rest} = changes;
+        if (rest.sides === "unknown") rest.sides = undefined;
         Object.assign(scene, rest);
         for (const [name, change] of Object.entries({subject, light, comparison})) {
             if (change === null) scene[name] = null;
@@ -45,6 +48,15 @@ DARK_FACE = face(0.4, 0.25, light={"face": 45, "around": 180})
 BUSY = {"detail": 0.6, "variety": 0.3}
 SHADED = {"lightest": 25, "around": 150}
 ALIKE = {"colorGap": 8, "colorsAround": 0.95, "colorsInside": 0.9}
+# Both sides of an outline: a lit subject that stands out, and one for each suggestion.
+STANDS_OUT = {"unclear": 0.1, "lightest": 190, "around": 120, "edgeGap": 45, "shared": 0.1}
+DARK_OUTLINE = {**STANDS_OUT, "lightest": 15, "around": 150}
+HIDDEN = {**STANDS_OUT, "edgeGap": 15, "shared": 0.6}
+AMONG_THINGS = {**STANDS_OUT, "unclear": 0.9}
+NO_OUTLINE = {"unclear": 40, "lightest": None, "around": None, "edgeGap": None, "shared": None}
+# A silhouette against the sky, whose frame is mostly sky.
+AGAINST_SKY = {"darkest": 12, "lightest": 180, "around": 150}
+SIMILAR = {"colorGap": 30, "colorsAround": 0.6, "colorsInside": 0.5}
 ROW = [face(left, 0.3, height=0.12) for left in (0.3, 0.45, 0.6)]
 
 # For each suggestion: scenes that show it, scenes with nothing to improve, and scenes where the camera cannot tell.
@@ -155,10 +167,15 @@ CASES = {
         [{}, {"faces": [DARK_FACE], "exposureChanged": True}],
     ),
     "shade": (
-        [{"comparison": SHADED}, {"comparison": SHADED, "subject": {"people": 3}}],
+        [{"comparison": SHADED}, {"comparison": SHADED, "subject": {"people": 3}},
+         {"comparison": AGAINST_SKY, "sides": DARK_OUTLINE}, {"comparison": SHADED, "sides": NO_OUTLINE},
+         # The outline surrounds the window behind the person.
+         {"comparison": SHADED, "sides": {**STANDS_OUT, "lightest": 250, "around": 2}}],
         # Dark clothes with lit skin, and a person who is as dark as an evening scene.
-        [{}, {"comparison": {"lightest": 90, "around": 200}}, {"comparison": {"lightest": 30, "around": 60}}],
-        [{"comparison": SHADED, "subject": {"kind": "food"}}, {"comparison": SHADED, "subject": {"kind": "phone"}},
+        [{}, {"comparison": {"lightest": 90, "around": 200}}, {"comparison": {"lightest": 30, "around": 60}},
+         # The outline shows lit skin that the frame missed.
+         {"comparison": SHADED, "sides": STANDS_OUT}, {"comparison": AGAINST_SKY, "sides": {**DARK_OUTLINE, "lightest": 60}}],
+        [{"comparison": SHADED, "sides": "unknown"}, {"comparison": SHADED, "subject": {"kind": "food"}}, {"comparison": SHADED, "subject": {"kind": "phone"}},
          {"comparison": SHADED, "subject": {"kind": None}}, {"comparison": {**SHADED, "lightest": None}},
          {"comparison": SHADED, "exposureChanged": True}, {"comparison": None},
          # Dark clothes without a head, and a face that shows the light itself.
@@ -194,16 +211,21 @@ CASES = {
         [{"shake": None}],
     ),
     "blend": (
-        [{"comparison": ALIKE}],
-        [{}, {"comparison": {**ALIKE, "colorsAround": 0.5}}, {"comparison": {**ALIKE, "colorsInside": 0.5}},
+        [{"comparison": ALIKE}, {"comparison": ALIKE, "sides": {**HIDDEN, "edgeGap": 25}},
+         {"comparison": SIMILAR, "sides": HIDDEN}, {"comparison": SIMILAR, "sides": HIDDEN, "subject": {"kind": "animal"}}],
+        [{"comparison": ALIKE, "sides": STANDS_OUT}, {"comparison": ALIKE, "sides": NO_OUTLINE}, {"comparison": SIMILAR},
+         {"comparison": SIMILAR, "sides": HIDDEN, "subject": {"kind": "phone"}}, {"comparison": SIMILAR, "sides": {**HIDDEN, "shared": 0.2}},
+         {}, {"comparison": {**ALIKE, "colorsAround": 0.5}}, {"comparison": {**ALIKE, "colorsInside": 0.5}},
          {"comparison": {**ALIKE, "colorGap": 30}}],
-        [{"subject": None, "comparison": None}, {"comparison": ALIKE, "light": {"mean": 60}},
+        [{"comparison": ALIKE, "sides": "unknown"}, {"subject": None, "comparison": None}, {"comparison": ALIKE, "light": {"mean": 60}},
          {"subject": {"people": 2}, "comparison": ALIKE}, {"subject": {"kind": "main"}, "comparison": ALIKE}],
     ),
     "clutter": (
-        [{"comparison": BUSY}, {"comparison": BUSY, "subject": {"kind": "main"}, "genre": "object"}],
-        [{}, {"comparison": {**BUSY, "detail": 0.35}}, {"comparison": {**BUSY, "variety": 0.1}}],
-        [{"subject": None, "comparison": None}, {"comparison": BUSY, "genre": "landscape"},
+        [{"comparison": BUSY}, {"comparison": BUSY, "subject": {"kind": "main"}, "genre": "object"},
+         {"comparison": {"detail": 0.45, "variety": 0.17}, "sides": AMONG_THINGS}],
+        [{"comparison": BUSY, "sides": STANDS_OUT}, {"comparison": {"detail": 0.45, "variety": 0.17}},
+         {}, {"comparison": {**BUSY, "detail": 0.35}}, {"comparison": {**BUSY, "variety": 0.1}}],
+        [{"comparison": BUSY, "sides": "unknown"}, {"subject": None, "comparison": None}, {"comparison": BUSY, "genre": "landscape"},
          {"comparison": BUSY, "subject": {"kind": "food"}}, {"comparison": BUSY, "subject": {"kind": "dish"}},
          {"comparison": BUSY, "subject": {"kind": "main"}}],
     ),
@@ -262,6 +284,34 @@ def check_measurements(page):
         "plain": [], "shade": ["shade"], "silhouette": ["shade"], "dark_food": [], "lit_face_dark_clothes": [], "blend": ["blend"], "two_colors": [], "clutter": ["clutter"], "texture": [],
         "window": ["blown"], "tabletop": [], "night_lamp": [], "too_close": None,
     }, measured
+
+
+def check_sides(page):
+    """Compare painted subjects along an outline, as the detector's worker does."""
+    measured = page.evaluate("""async () => {
+        const {compareSides} = await import("./outline-comparison.js");
+        const size = 80;
+        const compare = (belongs, color) => {
+            const cells = Array.from({length: size * size}, (_, cell) => [cell % size, Math.floor(cell / size)]);
+            const channels = [0, 1, 2].map((channel) => Float32Array.from(cells, (cell) => color(...cell)[channel]));
+            return compareSides(Float32Array.from(cells, (cell) => belongs(...cell)), channels, {left: 20, top: 20, right: 60, bottom: 60}, size);
+        };
+        const inside = (x, y) => Math.hypot(x - 40, y - 40) < 18;
+        const gray = (level) => [level, level, level];
+        return {
+            silhouette: compare((x, y) => Number(inside(x, y)), (x, y) => gray(inside(x, y) ? 10 : 200)),
+            hidden: compare((x, y) => Number(inside(x, y)), (x, y) => [126, 112, 92].map((value) => value + (x * 7 + y * 3) % 40)),
+            undecided: compare((x, y) => inside(x, y) ? 0.5 : 0, () => gray(120)),
+            nothing: compare(() => 0, () => gray(120)),
+        };
+    }""")
+    silhouette, hidden = measured["silhouette"], measured["hidden"]
+    assert round(silhouette["lightest"]) == 10 and round(silhouette["around"]) == 200 and silhouette["unclear"] == 0, silhouette
+    assert silhouette["edgeGap"] > 60 and silhouette["shared"] == 0, silhouette
+    assert hidden["edgeGap"] < 5 and hidden["shared"] > 0.9, hidden
+    for name in ("undecided", "nothing"):
+        assert all(measured[name][part] is None for part in ("lightest", "around", "edgeGap", "shared")), measured[name]
+    assert measured["undecided"]["unclear"] > 0.5 and measured["nothing"]["unclear"] == 0, measured
 
 
 def check_shake(page):
@@ -425,6 +475,47 @@ def check_camera(browser, url):
     page.close()
 
 
+def check_comparison(browser, url):
+    """The camera asks for a closer look only when a suggestion may need it, and waits for the answer."""
+    page = browser.new_page(**PHONE)
+    errors = record_errors(page)
+    page.add_init_script(canvas_camera(300, 400, """
+        drawing.fillStyle = "#c8c8c8";
+        drawing.fillRect(0, 0, 300, 400);
+        drawing.fillStyle = window.shaded ? "#101010" : "#c08a5a";
+        drawing.fillRect(105, 100, 90, 200);
+    """) + """
+        window.compared = [];
+        window.testSides = undefined;
+        window.Worker = class extends EventTarget {
+            postMessage({type, subject}) {
+                const person = {left: 0.35, top: 0.25, width: 0.3, height: 0.5, kind: "person", confidence: 0.9};
+                if (type === "compare") window.compared.push({at: performance.now(), kind: subject.kind});
+                const data = type === "init" ? {type: "ready"} : type === "compare" ? {type: "compared", sides: window.testSides}
+                    : {type: "result", subjects: [person], faces: []};
+                queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", {data})));
+            }
+            terminate() {}
+        };
+    """)
+    page.goto(url)
+    open_camera(page)
+    page.get_by_role("button", name="カメラを開始").click()
+    advice = page.locator("#camera-advice")
+    page.wait_for_timeout(2500)
+    assert page.evaluate("compared.length") == 0, "A lit subject that stands out needs no closer look"
+    page.evaluate("window.shaded = true")
+    page.wait_for_timeout(4500)
+    assert page.evaluate("compared.length") >= 2, "A dark subject needs a closer look now and then"
+    expect(advice).not_to_contain_text("影の中")
+    page.evaluate("(sides) => { window.testSides = sides; }", DARK_OUTLINE)
+    expect(advice).to_contain_text("主役が影の中です", timeout=8000)
+    times = page.evaluate("compared.map(({at}) => at)")
+    assert all(later - earlier >= 1500 for earlier, later in zip(times, times[1:])), times
+    assert not errors, errors
+    page.close()
+
+
 def main():
     args = parse_arguments(__doc__)
     with open_browser() as browser:
@@ -434,12 +525,14 @@ def main():
         page.evaluate(HELPERS)
         check_conditions(page)
         check_measurements(page)
+        check_sides(page)
         check_shake(page)
         check_choice(page)
         assert not errors, errors
         page.close()
         check_text(browser, args.url)
         check_camera(browser, args.url)
+        check_comparison(browser, args.url)
     print("Passed: conditions of every suggestion, choosing one, confirming, pausing ignored ones, and one-line text.")
 
 
