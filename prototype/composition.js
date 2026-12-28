@@ -197,10 +197,14 @@ function steadySubject(previous, subject) {
 // Detected kinds that count as an object to photograph.
 const objectKinds = ["phone", "goods", "drink", "plant"];
 
+// The detector takes many toys shaped like people for a person.
+const plushKinds = ["plush", "person"];
+
 // Which outline to look for: the chosen subject, or whatever stands out when no known kind is found.
 function outlineRequest(genre, point) {
   if (point) return { point };
   if (genre === "object") return { besides: objectKinds };
+  if (genre === "plush") return { besides: plushKinds, clear: true, alone: true };
   return genre === "auto" ? { clear: true } : null;
 }
 
@@ -225,6 +229,18 @@ function withoutBystanders(subjects) {
   return subjects.filter((subject) => subject.kind !== "person" || !isBystander(subject, main));
 }
 
+function frameAround(group) {
+  const left = Math.min(...group.map((subject) => subject.left));
+  const top = Math.min(...group.map((subject) => subject.top));
+  return {
+    confidence: Math.max(...group.map(({ confidence }) => confidence)),
+    left,
+    top,
+    width: Math.max(...group.map((subject) => subject.left + subject.width)) - left,
+    height: Math.max(...group.map((subject) => subject.top + subject.height)) - top,
+  };
+}
+
 // People of about the same size are photographed together, so one frame around all of them is the subject.
 // Much smaller people are passers-by.
 function groupPeople(detected) {
@@ -233,22 +249,21 @@ function groupPeople(detected) {
   const tallest = Math.max(...people.map(({ height }) => height));
   const group = people.filter(({ height }) => height >= tallest * groupShare);
   if (group.length < 2) return subjects;
-  const left = Math.min(...group.map((person) => person.left));
-  const top = Math.min(...group.map((person) => person.top));
-  const everyone = {
-    kind: "person",
-    people: group.length,
-    confidence: Math.max(...group.map(({ confidence }) => confidence)),
-    left,
-    top,
-    width: Math.max(...group.map((person) => person.left + person.width)) - left,
-    height: Math.max(...group.map((person) => person.top + person.height)) - top,
-  };
+  const everyone = { ...frameAround(group), kind: "person", people: group.length };
   return [everyone, ...subjects.filter(({ kind }) => kind !== "person")];
+}
+
+// Toys photographed together get one frame. A person counts only without a toy, and is then taken for one.
+function plushSubject(subjects) {
+  const toys = plushKinds.map((kind) => subjects.filter((subject) => subject.kind === kind)).find(({ length }) => length);
+  if (!toys) return null;
+  const tallest = Math.max(...toys.map(({ height }) => height));
+  return { ...frameAround(toys.filter(({ height }) => height >= tallest * groupShare)), kind: "plush" };
 }
 
 // Pick one detected candidate, or one group of people, for the chosen genre. None when two are equally likely.
 function mainSubject(subjects, genre, intent) {
+  if (genre === "plush") return plushSubject(subjects);
   let relevant = groupPeople(subjects).filter(({ kind }) => genre === "auto" || ({
     person: kind === "person",
     food: ["food", "dish", "drink"].includes(kind),

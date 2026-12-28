@@ -26,7 +26,6 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
   let busy = false;
   let sentAt = -Infinity;
   let receivedAt = -Infinity;
-  let outlineOnly = false;
   // Each view is one crop and one chosen point. Answers about an earlier view no longer apply.
   let requestedView = null;
   let currentView = {};
@@ -55,7 +54,7 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
 
   // Hand over the prepared worker, so a saved photo can be read without loading the model again.
   function release() {
-    if (!ready || outlineOnly) {
+    if (!ready) {
       close();
       return null;
     }
@@ -96,10 +95,9 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
     closeWith(t("検出を利用できません。枠を見ながら撮影できます。"));
   }
 
-  function start(onlyOutlines = false) {
-    if (worker && outlineOnly === onlyOutlines) return;
+  function start() {
+    if (worker) return;
     close();
-    outlineOnly = onlyOutlines;
     onStatus(t("検出モデルを準備中です。準備中も撮影できます。"));
     try {
       if (!context) throw new Error("Canvas unavailable");
@@ -112,7 +110,7 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
         if (started === worker) useGrid();
       });
       timeout = setTimeout(useGrid, 45000);
-      started.postMessage({ type: "init", outlineOnly });
+      started.postMessage({ type: "init" });
     } catch {
       useGrid();
     }
@@ -125,7 +123,7 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
     receivedAt = -Infinity;
   }
 
-  function queue(now, crop, { findsFaces, outline: wanted }) {
+  function queue(now, crop, { findsFaces, findsPlush, outline: wanted }) {
     if (!ready || busy || now - sentAt < 800) return;
     const content = drawDetectorInput(context, video, crop);
     const { data } = context.getImageData(0, 0, detectorInput, detectorInput);
@@ -135,7 +133,7 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
     timeout = setTimeout(() => {
       closeWith(t("検出に時間がかかっています。枠を見ながら撮影できます。"));
     }, 5000);
-    worker.postMessage({ type: "frame", buffer: data.buffer, content, findsFaces, outline: wanted }, [data.buffer]);
+    worker.postMessage({ type: "frame", buffer: data.buffer, content, findsFaces, findsPlush, outline: wanted }, [data.buffer]);
   }
 
   function isCurrent(now) {

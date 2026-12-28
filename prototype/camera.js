@@ -134,11 +134,10 @@ function resetGuidance() {
 }
 
 function updateDetection() {
-  const startsWithGuide = genre === "plush" || cameraMission?.genre === "auto";
-  detectionStatus.hidden = startsWithGuide;
-  if (startsWithGuide) {
+  const lightMission = cameraMission?.genre === "auto";
+  detectionStatus.hidden = lightMission;
+  if (lightMission) {
     subjectDetector.close();
-    outlinePlush();
   } else if (!cameraOptions.detection) {
     subjectDetector.close();
     showDetectionStatus(t("自動検出はオフです。枠を見ながら撮影できます。"), true);
@@ -148,11 +147,6 @@ function updateDetection() {
   } else {
     subjectDetector.start();
   }
-}
-
-// Plush toys are not detected on their own. Tapping one starts looking for its outline.
-function outlinePlush() {
-  if (genre === "plush" && objectPoint && cameraStream && cameraOptions.detection) subjectDetector.start(true);
 }
 
 function stopStream(stream) {
@@ -317,7 +311,7 @@ function syncDetectionOption() {
   detectionOption.hidden = lightMission;
   detectionDownload.textContent = lightMission ? t("光の向きは映像の明るさを使って案内します。")
     : !cameraOptions.detection ? t("自動検出はオフです。詳細設定でオンにできます。")
-      : genre === "plush" ? t("ぬいをタップすると、形に合わせた枠を表示します。初回に配信元から約15 MBを取得し、映像は端末内で処理します。")
+      : genre === "plush" ? t("ぬいを探して枠で示します。違うものに枠が付いたら、ぬいをタップしてください。初回に配信元から約18 MBを取得し、映像は端末内で処理します。")
         : objectModelNote;
 }
 
@@ -357,7 +351,6 @@ function setObjectPoint(point) {
   objectMarker.hidden = !point;
   clearObjectMarker.hidden = !point;
   subjectDetector.track();
-  outlinePlush();
 }
 
 function moveObjectPoint(point) {
@@ -445,7 +438,7 @@ function checkFrame() {
     const light = measureLight(pixels, sampleWidth, sampleHeight);
     const now = performance.now();
     const lightMission = cameraMission?.genre === "auto";
-    const canDetect = !lightMission && (genre !== "plush" || objectPoint) && cameraOptions.detection && light.mean >= 54;
+    const canDetect = !lightMission && cameraOptions.detection && light.mean >= 54;
     const intent = selectedIntent();
     const preset = compositionPresets[genre]?.[intent];
     const findsFaces = genre === "person" || genre === "auto";
@@ -454,7 +447,9 @@ function checkFrame() {
     if (genre === "landscape") {
       showLandscapeBoundary(canDetect ? horizontalBoundary(pixels, sampleWidth, sampleHeight) : null);
     } else if (canDetect) {
-      subjectDetector.queue(now, crop, { findsFaces, outline: outlineRequest(genre, objectPoint) });
+      subjectDetector.queue(now, crop, {
+        findsFaces, findsPlush: genre === "plush", outline: outlineRequest(genre, objectPoint),
+      });
       subject = currentSubject(now, intent, pixels);
       if (findsFaces && (!subject || subject.kind === "person")) faces = mainFaces(subjectDetector.currentFaces(now));
     }
