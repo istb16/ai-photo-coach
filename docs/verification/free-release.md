@@ -26,7 +26,7 @@ Firebase Hostingの無料枠は保存10 GB、転送10 GB／月で、単一ファ
 
 定例の実機確認は終了した。端末固有の問題が報告されたら、端末・OS・ブラウザ・利用バージョン・再現手順を添えて個別の不具合Issueにする。 [iPhone 15 Proの再現資料](ai-photo-coach-iphone15pro-checklist.md)
 
-GitHub Actionsの **Verify prototype** はPRと `main` でChromiumの自動確認を実行する。フィード4比率、ストーリーの文字、カルーセルZIPの順序、写真処理中の通信、カメラ権限拒否や検出失敗後の復帰を確認する。カメラには模擬入力、写真には同梱の合成画像を使う。
+GitHub Actionsの **Verify prototype** はPRと `main` でChromiumの自動確認を実行する。フィード4比率、ストーリーの文字、カルーセルZIPの順序、写真処理中の通信、カメラ権限拒否や検出失敗後の復帰を確認する。カメラには模擬入力、写真には同梱の合成画像を使う。手元では、`python3 serve.py` を起動してから `python3 tests/run_checks.py` で同じ確認を並べて実行する。`python3 tests/run_checks.py camera` のように名前の一部を渡すと、その確認だけを実行する。
 
 Linux版Playwright WebKitでも、合成写真の読み込み、トリミング、JPEGとZIPの保存を検証する。実際の検出ワーカーを起動した後、オフラインにして合成フレームを2枚処理できることも確認する。iPhoneの権限画面、写真ライブラリ、HEIC／HDR、OSの保存先やInstagramの表示は、この自動テストの検証範囲外。手元で再実行する場合は、PlaywrightのWebKitを導入して `python3 tests/check_instagram_outputs.py --browser webkit` と `python3 tests/verify_detector_runtime.py` を使う。
 

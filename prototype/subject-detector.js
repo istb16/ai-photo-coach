@@ -36,10 +36,12 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
   let compared = null;
   let comparing = null;
   let comparedAt = -Infinity;
+  let comparisonWaits = false;
   let timeout;
 
   function forget() {
     compared = null;
+    comparisonWaits = false;
     subjects = [];
     faces = [];
     outline = undefined;
@@ -94,7 +96,11 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
       onUpdate();
     } else if (data.type === "compared") {
       // The next regular check uses it. An extra one now would confirm a suggestion too early.
-      if (requestedView === currentView) compared = { sides: data.sides, subject: comparing };
+      if (requestedView === currentView) {
+        compared = { sides: data.sides, subject: comparing };
+        // Comparing held up the next look for subjects, so the last one counts for that much longer.
+        receivedAt += performance.now() - comparedAt;
+      }
       busy = false;
     } else if (data.type === "unavailable") {
       useGrid();
@@ -148,13 +154,20 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
 
   function queue(now, crop, { findsFaces, findsFood, findsPlush, outline: wanted }) {
     if (!ready || busy || now - sentAt < 800) return;
+    // On a slow phone the next look is due as soon as the last one ends, so let a waiting comparison go first.
+    if (comparisonWaits) {
+      comparisonWaits = false;
+      return;
+    }
     sentAt = now;
     send(crop, { type: "frame", findsFaces, findsFood, findsPlush, outline: wanted });
   }
 
   // Compare both sides of the subject's outline now and then, between two looks for subjects.
   function compare(now, crop, subject) {
-    if (!ready || busy || now - comparedAt < 1600) return;
+    if (!ready || now - comparedAt < 1600) return;
+    comparisonWaits = busy;
+    if (busy) return;
     comparedAt = now;
     comparing = subject;
     send(crop, { type: "compare", subject });

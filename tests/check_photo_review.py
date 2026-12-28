@@ -9,6 +9,7 @@ from playwright.sync_api import expect
 
 from browser_support import (
     PHONE, canvas_camera, download, open_browser, open_camera, open_tool, parse_arguments, record_errors, select_format,
+    simulated_detector, start_camera,
 )
 
 
@@ -19,32 +20,17 @@ SIMULATED_DETECTOR = """
     window.testGuesses = [];
     window.testCloser = [];
     window.closerLooks = 0;
-    window.detectorDelay = 0;
-    window.openWorkers = 0;
-    window.createdWorkers = 0;
-    window.Worker = class extends EventTarget {
-        constructor() { super(); window.openWorkers += 1; window.createdWorkers += 1; }
-        postMessage({type, outline, waitsForModels, findsGuesses}) {
-            if (type === "compare") {
-                queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", {data: {type: "compared", sides: null}})));
-                return;
-            }
-            if (waitsForModels) window.photoOutline = outline;
-            // Only a look at the whole photo asks for guesses.
-            const closer = waitsForModels && !findsGuesses && window.testGuesses.length > 0;
-            if (closer) window.closerLooks += 1;
-            const data = type === "init" ? {type: "ready"} : {
-                type: "result", subjects: closer ? window.testCloser : window.testSubjects,
-                guesses: window.testGuesses, faces: [], outline: window.testOutline,
-            };
-            const wait = type === "init" ? 0 : window.detectorDelay;
-            setTimeout(() => {
-                if (!this.closed) this.dispatchEvent(new MessageEvent("message", {data}));
-            }, wait);
-        }
-        terminate() { if (!this.closed) window.openWorkers -= 1; this.closed = true; }
-    };
-"""
+""" + simulated_detector("""{
+    frame: ({outline, waitsForModels, findsGuesses}) => {
+        if (waitsForModels) window.photoOutline = outline;
+        // Only a look at the whole photo asks for guesses.
+        const closer = waitsForModels && !findsGuesses && window.testGuesses.length > 0;
+        if (closer) window.closerLooks += 1;
+        return {
+            subjects: closer ? window.testCloser : window.testSubjects, guesses: window.testGuesses, outline: window.testOutline,
+        };
+    },
+}""")
 PERSON = {"left": 0.3, "top": 0.2, "width": 0.4, "height": 0.6, "kind": "person", "confidence": 0.9}
 
 
@@ -364,7 +350,7 @@ def check_retake(browser, url):
     open_camera(page)
     page.evaluate("window.blurred = true")
     page.evaluate("subjects => { window.testSubjects = subjects; }", [PERSON])
-    page.get_by_role("button", name="カメラを開始").click()
+    start_camera(page)
     shutter = page.get_by_role("button", name="撮影する")
     expect(page.locator("#subject-frame")).to_be_visible()
     page.evaluate("window.detectorDelay = 1500")
@@ -459,7 +445,7 @@ def check_retake(browser, url):
     shot.get_by_role("button", name="調整する").click()
     open_camera(page)
     page.locator("#subject-mode").get_by_text("モノ撮り", exact=True).click()
-    page.get_by_role("button", name="カメラを開始").click()
+    start_camera(page)
     page.get_by_role("button", name="モノ撮りの目印を置く").press("Enter")
     expect(page.locator("#subject-frame")).to_have_attribute("data-label", "主役")
     shutter.click()

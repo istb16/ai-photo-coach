@@ -1,3 +1,6 @@
+import { overlap } from "./boxes.js";
+import { loadModel } from "./model-session.js";
+
 // Locate faces with five points each: both eyes, the nose and both mouth corners. Nothing here identifies a person.
 const strides = [8, 16, 32];
 const minimumConfidence = 0.7;
@@ -13,12 +16,6 @@ function readPixels(ort, pixels, size) {
     channels[count * 2 + i] = pixels[i * 4];
   }
   return new ort.Tensor("float32", channels, [1, 3, size, size]);
-}
-
-function overlap(a, b) {
-  const width = Math.max(0, Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left));
-  const height = Math.max(0, Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top));
-  return width * height / (a.width * a.height + b.width * b.height - width * height);
 }
 
 function decode(outputs, size) {
@@ -77,33 +74,22 @@ function faceLight(pixels, size, content, face) {
 }
 
 export async function createFaceModel(ort) {
-  const url = new URL("./models/yunet-2026may.ebafce4e.onnx", import.meta.url).href;
-  const runtime = await ort.InferenceSession.create(url, { executionProviders: ["wasm"] });
+  const run = await loadModel(ort, "yunet-2026may.ebafce4e.onnx");
 
   // Positions are returned as shares of the photo area inside the square frame.
-  async function find(pixels, size, content) {
-    const input = readPixels(ort, pixels, size);
-    let outputs;
-    try {
-      outputs = await runtime.run({ input });
-      return decode(outputs, size).map((face) => ({
-        left: (face.left - content.x) / content.width,
-        top: (face.top - content.y) / content.height,
-        width: face.width / content.width,
-        height: face.height / content.height,
-        confidence: face.confidence,
-        points: face.points.map(({ x, y }) => ({
-          x: (x - content.x) / content.width,
-          y: (y - content.y) / content.height,
-        })),
-        light: faceLight(pixels, size, content, face),
-      }));
-    } finally {
-      input.dispose();
-      if (outputs) {
-        for (const tensor of Object.values(outputs)) tensor.dispose();
-      }
-    }
+  function find(pixels, size, content) {
+    return run(readPixels(ort, pixels, size), (outputs) => decode(outputs, size).map((face) => ({
+      left: (face.left - content.x) / content.width,
+      top: (face.top - content.y) / content.height,
+      width: face.width / content.width,
+      height: face.height / content.height,
+      confidence: face.confidence,
+      points: face.points.map(({ x, y }) => ({
+        x: (x - content.x) / content.width,
+        y: (y - content.y) / content.height,
+      })),
+      light: faceLight(pixels, size, content, face),
+    })));
   }
 
   return { find };

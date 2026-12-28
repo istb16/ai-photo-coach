@@ -1,19 +1,12 @@
 "use strict";
 
-const input = document.querySelector("#photo-input");
-const pick = document.querySelector("#pick");
-const sample = document.querySelector("#sample");
-const photoStart = document.querySelector("#photo-start");
-const startPick = document.querySelector("#start-pick");
-const startSample = document.querySelector("#start-sample");
+// The editor: load the chosen photo, show it in its format, and pass on every change of the controls.
 const editorHeading = document.querySelector("#editor-heading");
 const editorWorkspace = document.querySelector("#editor-workspace");
 const canvas = document.querySelector("#preview");
 const previewFrame = document.querySelector(".preview-frame");
 const formatTool = document.querySelector("#tool-format");
 const toolTabs = document.querySelector("#tool-tabs");
-const openPhotos = document.querySelector("#open-photos");
-const editorBack = document.querySelector("#editor-back");
 const emptyPreview = document.querySelector("#empty-preview");
 const sourceSize = document.querySelector("#source-size");
 const status = document.querySelector("#status");
@@ -22,51 +15,26 @@ const positionControls = document.querySelector("#position-controls");
 const position = document.querySelector("#position");
 const positionLabel = document.querySelector("#position-label");
 const positionHint = document.querySelector("#position-hint");
-const modes = document.querySelector("#output-modes");
 const instagramOptions = document.querySelector("#instagram-options");
 const postPhotos = document.querySelector("#post-photos");
 const feedFormats = document.querySelector("#feed-formats");
 const storyOptions = document.querySelector("#story-options");
 const storyTitle = document.querySelector("#story-title");
-const save = document.querySelector("#save");
-const share = document.querySelector("#share");
 
 const context = canvas.getContext("2d");
 const example = { url: "sample.jpg" };
 const secondExample = { url: "sample-second.jpg" };
-const presets = {
-  feed: { description: t("投稿の枠に残したいものを確認し、投稿用のJPEGを保存できます。") },
-  story: { width: 1080, height: 1920, ratio: "9:16", description: t("縦長の画面で写真の見せ方を選び、必要ならテキストを添えられます。") },
-  carousel: { width: 1080, height: 1440, ratio: "3:4", description: t("カルーセルに入れる写真ごとに枠を調整し、スワイプして見せたい順番に並べて保存できます。") },
-  original: { width: 4, height: 3, ratio: t("元の比率"), description: t("写真全体を元の比率で保存します。横向きで撮ると横長にできます。") },
-};
-const feedLayouts = {
-  "3x4": { width: 1080, height: 1440, ratio: "3:4" },
-  "4x5": { width: 1080, height: 1350, ratio: "4:5" },
-  square: { width: 1080, height: 1080, ratio: "1:1" },
-  landscape: { width: 1080, height: 566, ratio: t("約1.91:1") },
-};
 
-function defaultFraming(fit) {
-  return { fit, position: 50 };
-}
-
-function defaultSingleFraming() {
-  return { feed: new Map(), story: { ...defaultFraming("contain"), title: "" } };
-}
-
-let mode = "feed";
 let singleSource = null;
-let feedFormat = "3x4";
 let standardFraming = defaultSingleFraming();
 const takeFramings = new WeakMap();
 const originalSettings = defaultFraming("contain");
 let photo = null;
 let requestId = 0;
-let renderId = 0;
-let encodeTimer;
-let prepared = null;
-let startOpen = false;
+
+function defaultSingleFraming() {
+  return { feed: new Map(), story: { ...defaultFraming("contain"), title: "" } };
+}
 
 function showStatus(message, error = false) {
   status.textContent = message;
@@ -91,30 +59,6 @@ function activeSource() {
   return mode === "carousel" ? selectedEntry?.source : singleSource;
 }
 
-function syncEditorEntry() {
-  const hasSource = Boolean(activeSource());
-  const atStart = !editorView.hidden && (!hasSource || startOpen);
-  const editing = !editorView.hidden && !atStart;
-  const focusMoving = atStart
-    ? editorView.contains(document.activeElement)
-    : photoStart.contains(document.activeElement);
-  photoStart.hidden = !atStart;
-  editorHeading.hidden = !editing;
-  editorWorkspace.hidden = !editing;
-  document.body.classList.toggle("editing", editing);
-  // The camera and the editor share one set of format choices.
-  if (editing !== formatTool.contains(modes)) {
-    if (editing) formatTool.prepend(modes);
-    else editorView.before(modes);
-  }
-  cameraMode.hidden = atStart;
-  editMode.hidden = !hasSource && atStart;
-  editMode.textContent = atStart ? t("編集に戻る") : t("写真を整える");
-  if (focusMoving && !editorView.hidden) {
-    document.querySelector(atStart ? "#start-title" : "#editor-title").focus({ preventScroll: true });
-  }
-}
-
 function openTool(name) {
   for (const tab of toolTabs.children) {
     const active = tab.dataset.tool === name;
@@ -131,43 +75,6 @@ function syncToolTabs() {
     tab.hidden = unavailable.includes(tab.dataset.tool);
     if (tab.hidden && tab.getAttribute("aria-pressed") === "true") openTool("format");
   }
-}
-
-function originalDimensions(width, height) {
-  // Bound the canvas allocation on mobile WebKit while keeping supported camera frames intact.
-  return limitedSize(width, height, 4096);
-}
-
-function selectedLayout() {
-  if (mode === "feed") return feedLayouts[feedFormat];
-  if (mode !== "original" || !photo?.image.naturalWidth) return presets[mode];
-
-  const { naturalWidth: width, naturalHeight: height } = photo.image;
-  return { ...originalDimensions(width, height), ratio: t("元の比率") };
-}
-
-function selectedOutputRatio() {
-  const { width, height } = selectedLayout();
-  return width / height;
-}
-
-function comparisonKey() {
-  return mode === "feed" ? `feed-${feedFormat}` : mode;
-}
-
-function invalidateOutput() {
-  renderId += 1;
-  clearTimeout(encodeTimer);
-  prepared = null;
-  syncOutputActions();
-}
-
-function syncOutputActions() {
-  const shareable = Boolean(prepared) && canShareFile(prepared);
-  save.disabled = !prepared;
-  share.hidden = !shareable;
-  share.disabled = !shareable;
-  shotReview.syncOutput(Boolean(prepared), shareable);
 }
 
 function releasePhoto() {
@@ -226,7 +133,8 @@ async function loadActive(message = "") {
   sourceSize.hidden = true;
   photoAdjustments.refresh(null, null);
   if (mode === "original") document.querySelector("#output-size").textContent = t("JPEG · 寸法は写真を選んで確認");
-  photoCoach.refresh();
+  framingArea.refresh();
+  photoComparison.refresh();
   photoAdvice.refresh();
 
   if (!source || !context) {
@@ -291,79 +199,11 @@ function switchOutput(next) {
   return loadActive();
 }
 
-function drawOutput(drawing, target, image, layout, config, adjustments, options = {}) {
-  if (target.width !== layout.width) target.width = layout.width;
-  if (target.height !== layout.height) target.height = layout.height;
-  const { width, height } = target;
-  const [left, offset, frameWidth, frameHeight] = options.frame ?? [0, 0, width, height];
-  const sourceWidth = image.naturalWidth;
-  const sourceHeight = image.naturalHeight;
-  const cover = config.fit === "cover";
-  const title = config.title?.trim();
-  const top = !cover && title ? 325 : 0;
-  const bottom = !cover && title ? 200 : 0;
-
-  drawing.clearRect(0, 0, width, height);
-  drawing.imageSmoothingQuality = "high";
-  let crop = [0, 0, sourceWidth, sourceHeight];
-  let destination = [left, offset, frameWidth, frameHeight];
-  if (cover) {
-    crop = coverFrame(sourceWidth, sourceHeight, frameWidth / frameHeight, config.position / 100);
-  } else {
-    const photoArea = frameHeight - top - bottom;
-    const scale = Math.min(frameWidth / sourceWidth, photoArea / sourceHeight);
-    const drawWidth = sourceWidth * scale;
-    const drawHeight = sourceHeight * scale;
-    destination = [left + (frameWidth - drawWidth) / 2, offset + top + (photoArea - drawHeight) / 2, drawWidth, drawHeight];
-  }
-  photoAdjustments.draw(drawing, image, crop, destination, adjustments);
-  if (options.tone) carouselDesign.apply(drawing, destination, options.tone);
-  drawing.save();
-  drawing.globalCompositeOperation = "destination-over";
-  drawing.fillStyle = outputPaper;
-  drawing.fillRect(0, 0, width, height);
-  drawing.restore();
-
-  if (title) {
-    drawing.font = `600 58px ${outputFont}`;
-    drawing.textAlign = "center";
-    drawing.textBaseline = "middle";
-    const labelWidth = Math.min(width - 128, Math.ceil(drawing.measureText(title).width) + 56);
-    drawing.fillStyle = outputPaper;
-    drawing.fillRect((width - labelWidth) / 2, 213, labelWidth, 84);
-    drawing.fillStyle = outputInk;
-    drawing.fillText(title, width / 2, 255, labelWidth - 44);
-  }
-}
-
 function updatePositionControls(sourceRatio, outputRatio, fit) {
   const wider = sourceRatio > outputRatio;
   positionControls.hidden = fit !== "cover" || Math.abs(sourceRatio - outputRatio) < 0.0001;
   positionLabel.textContent = wider ? t("枠の位置（左右）") : t("枠の位置（上下）");
   positionHint.textContent = wider ? t("左端から右端の間で枠を動かせます。") : t("上端から下端の間で枠を動かせます。");
-}
-
-function outputName() {
-  if (mode === "carousel") return `${numberName(entries.indexOf(selectedEntry))}.jpg`;
-  if (mode === "feed" && feedFormat !== "3x4") return `ai-photo-coach-feed-${feedFormat}.jpg`;
-  return `ai-photo-coach-${mode}.jpg`;
-}
-
-function scheduleOutput(makeJPEG) {
-  const revision = renderId;
-  const name = outputName();
-  encodeTimer = setTimeout(async () => {
-    try {
-      const blob = await makeJPEG();
-      if (revision !== renderId) return;
-
-      prepared = jpegFile(blob, name);
-      syncOutputActions();
-      photoCoach.refresh();
-    } catch {
-      if (revision === renderId) showStatus(t("JPEGを準備できませんでした。写真を選び直してください。"), true);
-    }
-  }, 150);
 }
 
 function render() {
@@ -394,7 +234,8 @@ function render() {
     shotReview.draw(canvas);
   }
   photoAdjustments.refresh(source, image);
-  photoCoach.refresh();
+  framingArea.refresh();
+  photoComparison.refresh();
   photoAdvice.refresh();
   scheduleOutput(() => preserveCameraJPEG ? source.file : encodeJPEG(canvas, original ? 0.97 : 0.92));
 }
@@ -423,69 +264,10 @@ function changePhotoAdjustments() {
   render();
 }
 
-function importFiles(files) {
-  startOpen = false;
-  if (mode === "carousel") addCarousel(files.map((file) => ({ file })));
-  else selectPhoto(files[0]);
-}
-
-for (const control of [pick, startPick]) control.addEventListener("click", () => input.click());
-for (const control of [sample, startSample]) {
-  control.addEventListener("click", () => {
-    startOpen = false;
-    selectPhoto(null);
-  });
-}
 toolTabs.addEventListener("click", ({ target }) => {
   const tab = target.closest("button");
   if (tab) openTool(tab.dataset.tool);
 });
-openPhotos.addEventListener("click", () => {
-  openTool("photo");
-  pick.focus();
-});
-editorBack.addEventListener("click", () => {
-  startOpen = true;
-  syncEditorEntry();
-  window.scrollTo(0, 0);
-});
-
-onFilesChosen(input, importFiles);
-
-const startDrop = document.querySelector("#start-drop");
-startDrop.addEventListener("dragover", (event) => {
-  if (!event.dataTransfer.types.includes("Files")) return;
-  event.preventDefault();
-  event.dataTransfer.dropEffect = pick.disabled ? "none" : "copy";
-  if (!pick.disabled) startDrop.setAttribute("data-dragging", "");
-});
-startDrop.addEventListener("dragleave", (event) => {
-  if (!startDrop.contains(event.relatedTarget)) startDrop.removeAttribute("data-dragging");
-});
-startDrop.addEventListener("drop", (event) => {
-  event.preventDefault();
-  startDrop.removeAttribute("data-dragging");
-  if (event.dataTransfer.files.length) importFiles(Array.from(event.dataTransfer.files));
-});
-const outputChoices = ["purpose", "instagram-format", "post-size", "feed-format"];
-
-function chosenOutput() {
-  return Object.fromEntries(outputChoices.map((name) => [name, modes.querySelector(`[name="${name}"]:checked`).value]));
-}
-
-function outputMode({ purpose, "instagram-format": instagramFormat, "post-size": postSize }) {
-  if (purpose === "original") return "original";
-  return instagramFormat === "story" ? "story" : postSize;
-}
-
-function restoreOutput() {
-  const saved = savedChoices.get("output");
-  for (const name of outputChoices) checkSavedOption(modes, name, saved[name]);
-  const output = chosenOutput();
-  mode = outputMode(output);
-  feedFormat = output["feed-format"];
-}
-
 modes.addEventListener("change", ({ target }) => {
   const output = chosenOutput();
   savedChoices.save("output", output);
@@ -505,31 +287,17 @@ framing.addEventListener("change", changeLayout);
 position.addEventListener("input", changeLayout);
 storyTitle.addEventListener("input", changeLayout);
 
-async function saveOutput() {
-  const file = prepared;
-  if (!file || !await saveImage(file)) return;
-  if (file === prepared) showStatus(t("JPEGの保存を開始しました。"));
-}
-
-async function shareOutput() {
-  const file = prepared;
-  if (!file || await shareFile(file)) return;
-  if (file === prepared) showStatus(t("共有を開けませんでした。保存を試してください。"), true);
-}
-
-save.addEventListener("click", saveOutput);
-share.addEventListener("click", shareOutput);
-
 window.addEventListener("pagehide", (event) => {
   if (event.persisted) return;
   requestId += 1;
   invalidateOutput();
   releasePhoto();
-  photoCoach.dispose();
+  photoComparison.dispose();
 });
 
 restoreOutput();
 updateModeUI();
-photoCoach.refresh();
+framingArea.refresh();
+photoComparison.refresh();
 if (!context) document.querySelector("#start-message").textContent =
   t("このブラウザでは画像を処理できません。Safariなどで開いてください。");

@@ -73,6 +73,47 @@ def canvas_camera(width, height, paint, interval=35):
     """ % (width, height, paint, interval)
 
 
+def simulated_detector(answers="{}"):
+    """Script that replaces the detection worker, so that the app runs its real guidance on chosen results.
+
+    `answers` is a JavaScript object with a function for each message type to answer differently: "frame" returns
+    parts of a result and "compare" returns the sides. Both get the message. Answers wait `detectorDelay` milliseconds.
+    """
+    return """
+        window.detectorDelay = 0;
+        window.openWorkers = 0;
+        window.createdWorkers = 0;
+        window.Worker = class extends EventTarget {
+            constructor() {
+                super();
+                window.openWorkers += 1;
+                window.createdWorkers += 1;
+            }
+            postMessage(message) {
+                const answers = {frame: () => ({}), compare: () => null, ...(%s)};
+                const respond = {
+                    init: () => ({type: "ready"}),
+                    compare: () => ({type: "compared", sides: answers.compare(message)}),
+                    frame: () => ({type: "result", subjects: [], guesses: [], faces: [], ...answers.frame(message)}),
+                };
+                const data = respond[message.type]();
+                setTimeout(() => {
+                    if (!this.closed) this.dispatchEvent(new MessageEvent("message", {data}));
+                }, message.type === "init" ? 0 : window.detectorDelay);
+            }
+            terminate() {
+                if (!this.closed) window.openWorkers -= 1;
+                this.closed = true;
+            }
+        };
+    """ % answers
+
+
+def start_camera(page):
+    page.locator("#camera-start").click()
+    expect(page.locator("#shutter")).to_be_enabled()
+
+
 def open_tool(page, name):
     page.locator("#tool-tabs").get_by_role("button", name=name, exact=True).click()
 

@@ -1,3 +1,4 @@
+import { loadModel, onlyOutput } from "./model-session.js";
 import { compareSides } from "./outline-comparison.js";
 
 // Outline whatever stands out in the picture, without naming it. This finds subjects the detector has no class for.
@@ -23,14 +24,22 @@ function shrinkArea(pixels, frameSize, area) {
     for (let x = 0; x < size; x += 1) {
       const left = Math.floor(area.x + x * area.width / size);
       const right = Math.max(left + 1, Math.floor(area.x + (x + 1) * area.width / size));
-      const total = (bottom - top) * (right - left);
-      for (let channel = 0; channel < 3; channel += 1) {
-        let sum = 0;
-        for (let row = top; row < bottom; row += 1) {
-          for (let column = left; column < right; column += 1) sum += pixels[(row * frameSize + column) * 4 + channel];
+      let red = 0;
+      let green = 0;
+      let blue = 0;
+      for (let row = top; row < bottom; row += 1) {
+        for (let column = left; column < right; column += 1) {
+          const from = (row * frameSize + column) * 4;
+          red += pixels[from];
+          green += pixels[from + 1];
+          blue += pixels[from + 2];
         }
-        channels[channel * count + y * size + x] = sum / total;
       }
+      const total = (bottom - top) * (right - left);
+      const to = y * size + x;
+      channels[to] = red / total;
+      channels[count + to] = green / total;
+      channels[2 * count + to] = blue / total;
     }
   }
   return channels;
@@ -119,24 +128,9 @@ function regionAt(grid, point) {
 }
 
 export async function createOutlineModel(ort) {
-  const url = new URL("./models/u2netp-160.919dd292.onnx", import.meta.url).href;
-  const runtime = await ort.InferenceSession.create(url, { executionProviders: ["wasm"] });
-
+  const runModel = await loadModel(ort, "u2netp-160.919dd292.onnx");
+  const outline = (colors) => runModel(modelInput(ort, colors), (outputs) => shrink(onlyOutput(outputs).data));
   const run = (pixels, frameSize, area) => outline(shrinkArea(pixels, frameSize, area));
-
-  async function outline(colors) {
-    const input = modelInput(ort, colors);
-    let outputs;
-    try {
-      outputs = await runtime.run({ [runtime.inputNames[0]]: input });
-      return shrink(outputs[runtime.outputNames[0]].data);
-    } finally {
-      input.dispose();
-      if (outputs) {
-        for (const tensor of Object.values(outputs)) tensor.dispose();
-      }
-    }
-  }
 
   // Look at the whole picture, then more closely around the chosen point when nothing stands out there.
   async function findAt(pixels, frameSize, content, point) {

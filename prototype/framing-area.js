@@ -1,7 +1,7 @@
 "use strict";
 
-const photoCoach = (() => {
-  const panel = document.querySelector("#photo-coach");
+// The part of the photo to keep: mark it, and suggest a framing that shows all of it.
+const framingArea = (() => {
   const markArea = document.querySelector("#mark-area");
   const clearArea = document.querySelector("#clear-area");
   const picker = document.querySelector("#area-picker");
@@ -9,29 +9,12 @@ const photoCoach = (() => {
   const drawing = preview.getContext("2d");
   const advice = document.querySelector("#framing-advice");
   const apply = document.querySelector("#apply-advice");
-  const markBefore = document.querySelector("#mark-before");
-  const clearBefore = document.querySelector("#clear-before");
-  const guide = document.querySelector("#compare-guidance");
-  const comparison = document.querySelector("#compare-photos");
-  const before = document.querySelector("#compare-before");
-  const after = document.querySelector("#compare-after");
-  const afterFigure = document.querySelector("#after-figure");
-  const contourToggle = document.querySelector("#toggle-contours");
-  const contourPanel = document.querySelector("#contour-comparison");
-  const contourNote = document.querySelector("#contour-note");
-  const contoursBefore = document.querySelector("#contours-before");
-  const contoursAfter = document.querySelector("#contours-after");
   const ranges = new WeakMap();
-  const references = new Map();
 
   let sourceInPicker = null;
   let firstCorner = null;
   let cursor = { x: 0.5, y: 0.5 };
   let recommended = null;
-  let shownAfter = null;
-  let afterUrl = null;
-  let contoursOpen = false;
-  let contourPair = "";
 
   function closePicker() {
     picker.hidden = true;
@@ -109,81 +92,13 @@ const photoCoach = (() => {
     apply.hidden = false;
   }
 
-  function updateAfter(file) {
-    if (shownAfter === file) return;
-    if (afterUrl) URL.revokeObjectURL(afterUrl);
-    afterUrl = file ? URL.createObjectURL(file) : null;
-    if (afterUrl) after.src = afterUrl;
-    else after.removeAttribute("src");
-    shownAfter = file;
-  }
-
-  function drawContours(image, target, width, height) {
-    target.width = width;
-    target.height = height;
-    const context = target.getContext("2d", { willReadFrequently: true });
-    context.drawImage(image, 0, 0, width, height);
-    const data = context.getImageData(0, 0, width, height);
-    const pixels = data.data;
-    const luma = new Float32Array(width * height);
-    for (let i = 0; i < luma.length; i += 1) {
-      luma[i] = luminance(pixels[4 * i], pixels[4 * i + 1], pixels[4 * i + 2]);
-    }
-    pixels.fill(0);
-    for (let y = 0; y < height; y += 1) {
-      for (let x = 0; x < width; x += 1) {
-        const i = y * width + x;
-        const interior = x > 0 && x < width - 1 && y > 0 && y < height - 1;
-        const magnitude = interior ? Math.hypot(luma[i + 1] - luma[i - 1], luma[i + width] - luma[i - width]) : 0;
-        const value = clamp((magnitude - 20) * 3, 24, 255);
-        pixels.fill(value, 4 * i, 4 * i + 3);
-        pixels[4 * i + 3] = 255;
-      }
-    }
-    context.putImageData(data, 0, 0);
-  }
-
-  async function refreshContours() {
-    contourToggle.hidden = !afterUrl;
-    contourPanel.hidden = !afterUrl || !contoursOpen;
-    contourToggle.setAttribute("aria-expanded", String(!contourPanel.hidden));
-    contourToggle.textContent = contoursOpen ? t("輪郭比較を閉じる") : t("輪郭を比べる");
-    if (contourPanel.hidden) {
-      contourPair = "";
-      return;
-    }
-    const pair = before.src + " " + afterUrl;
-    if (contourPair === pair) return;
-    contourPair = pair;
-    contoursBefore.hidden = contoursAfter.hidden = true;
-    contourNote.textContent = t("輪郭を表示しています。");
-    try {
-      await Promise.all([before.decode(), after.decode()]);
-      if (contourPair !== pair) return;
-      const ratio = 240 / Math.max(before.naturalWidth, before.naturalHeight);
-      const width = Math.max(1, Math.round(before.naturalWidth * ratio));
-      const height = Math.max(1, Math.round(before.naturalHeight * ratio));
-      drawContours(before, contoursBefore, width, height);
-      drawContours(after, contoursAfter, width, height);
-      contoursBefore.hidden = contoursAfter.hidden = false;
-      contourNote.textContent = t("同じ投稿の枠を同じ大きさで表示しています。白い線は明暗の境目です。模様やノイズにも線が出ます。");
-    } catch {
-      if (contourPair === pair) contourNote.textContent = t("輪郭を表示できませんでした。写真の比較は引き続き使えます。");
-    }
-  }
-
   function refresh() {
-    const single = mode === "feed" || mode === "story";
-    const source = single ? activeSource() : null;
-    const hasImage = single && Boolean(photo?.image.naturalWidth);
+    const source = mode === "feed" || mode === "story" ? activeSource() : null;
+    const hasImage = Boolean(source && photo?.image.naturalWidth);
     if (source !== sourceInPicker || !hasImage) {
       sourceInPicker = source;
       closePicker();
     }
-
-    const reference = references.get(comparisonKey());
-    const second = reference && reference.source !== source ? prepared : null;
-    panel.hidden = !hasImage && !reference;
     const straightened = hasImage && photoAdjustments.get(source).angle !== 0;
     markArea.disabled = !hasImage || !drawing || straightened;
     clearArea.hidden = !hasImage || !ranges.has(source);
@@ -194,22 +109,7 @@ const photoCoach = (() => {
       advice.textContent = t("水平補正中の見切れは仕上がりで確認できます。範囲指定を使うには水平補正を0°に戻してください。");
     }
     drawPicker();
-
-    markBefore.disabled = !hasImage || !prepared;
-    markBefore.textContent = reference ? t("最初の一枚を入れ替える") : t("最初の一枚にする");
-    clearBefore.hidden = !reference;
-    comparison.hidden = !reference;
-    afterFigure.hidden = !second;
-    if (!reference) before.removeAttribute("src");
-    else if (before.getAttribute("src") !== reference.url) before.src = reference.url;
-    updateAfter(second);
-    comparisonCard.refresh(single ? comparisonKey() : null, source, hasImage && prepared, reference);
-    if (!reference) contoursOpen = false;
-    refreshContours();
     photoAdjustments.refreshObservation();
-    guide.textContent = second
-      ? t("同じ投稿比率で、残したいものや写り方の違いを見比べられます。")
-      : t("最初の一枚を指定してから、次の写真を選ぶかカメラで撮ってください。");
   }
 
   function selectCorner(point) {
@@ -277,38 +177,6 @@ const photoCoach = (() => {
     markArea.focus();
     changeFraming(recommended);
   });
-  markBefore.addEventListener("click", () => {
-    if (!prepared || mode === "carousel") return;
-    const previous = references.get(comparisonKey());
-    if (previous) URL.revokeObjectURL(previous.url);
-    const { fit, position } = settings();
-    const source = activeSource();
-    references.set(comparisonKey(), {
-      source, url: URL.createObjectURL(prepared),
-      cardPhoto: comparisonCard.capture(photo.image, { fit, position }, photoAdjustments.get(source)),
-    });
-    refresh();
-    showStatus(t("最初の一枚に指定しました。次の写真を選ぶか、カメラで撮影してください。"));
-  });
-  clearBefore.addEventListener("click", () => {
-    const reference = references.get(comparisonKey());
-    if (!reference) return;
-    URL.revokeObjectURL(reference.url);
-    references.delete(comparisonKey());
-    markBefore.focus();
-    refresh();
-  });
-  contourToggle.addEventListener("click", () => {
-    contoursOpen = !contoursOpen;
-    refreshContours();
-  });
 
-  function dispose() {
-    references.forEach(({ url }) => URL.revokeObjectURL(url));
-    references.clear();
-    updateAfter(null);
-    closePicker();
-  }
-
-  return { refresh, dispose, selectedRange: () => ranges.get(sourceInPicker) };
+  return { refresh, selectedRange: () => ranges.get(sourceInPicker) };
 })();

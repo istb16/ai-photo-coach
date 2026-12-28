@@ -4,7 +4,7 @@ from playwright.sync_api import expect
 
 from browser_support import (
     PHONE, check_jpeg, choose_composition, open_browser, open_camera, open_exposure, parse_arguments, record_errors,
-    save_shot, select_format, set_camera_option,
+    save_shot, select_format, set_camera_option, simulated_detector, start_camera,
 )
 
 
@@ -57,20 +57,9 @@ CAMERA = """
         paint();
         return stream;
     };
-    window.Worker = class extends EventTarget {
-        postMessage({type}) {
-            const subject = {left: 0.37, top: 0.3, width: 0.25, height: 0.4, kind: "person", confidence: 0.95};
-            const data = type === "init" ? {type: "ready"} : type === "compare" ? {type: "compared", sides: null} : {type: "result", subjects: [subject], faces: []};
-            queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", {data})));
-        }
-        terminate() {}
-    };
-"""
-
-
-def start(page):
-    page.get_by_role("button", name="カメラを開始").click()
-    expect(page.locator("#shutter")).to_be_enabled()
+""" + simulated_detector("""{
+    frame: () => ({subjects: [{left: 0.37, top: 0.3, width: 0.25, height: 0.4, kind: "person", confidence: 0.95}]}),
+}""")
 
 
 def show_controls(page):
@@ -86,7 +75,7 @@ def open_page(context, url):
 
 def check_guidance_options(page):
     open_camera(page)
-    start(page)
+    start_camera(page)
     grid = page.locator("#camera-grid")
     frame = page.locator("#subject-frame")
     advice = page.locator("#camera-advice")
@@ -208,7 +197,7 @@ def check_light(page):
     # A camera without a light does not offer one.
     page.get_by_role("button", name="カメラを停止").click()
     page.evaluate("window.hasLight = false")
-    start(page)
+    start_camera(page)
     show_controls(page)
     page.get_by_role("button", name="詳細設定").click()
     expect(page.get_by_role("dialog", name="詳細設定").get_by_role("switch", name="ライト")).to_be_hidden()
@@ -250,7 +239,7 @@ def check_color_lock(page):
 
     # The camera from the check before this one has no light.
     page.get_by_role("button", name="カメラを停止").click()
-    start(page)
+    start_camera(page)
     expect(tool).to_be_hidden()
     set_camera_option(page, "ライト", True)
     set_camera_option(page, "色味の固定", True)
@@ -303,7 +292,7 @@ def check_color_lock(page):
     page.evaluate("showView('editor')")
     select_format(page, "carousel")
     open_camera(page)
-    start(page)
+    start_camera(page)
     lock()
     page.get_by_role("button", name="撮影する").click()
     expect(page.locator("#editor-view .camera-held")).to_contain_text(running)
@@ -321,7 +310,7 @@ def check_color_lock(page):
     page.evaluate("showView('editor')")
     select_format(page, "feed")
     open_camera(page)
-    start(page)
+    start_camera(page)
 
     # Going to another app or another feature stops the camera.
     lock()
@@ -331,7 +320,7 @@ def check_color_lock(page):
     page.locator("#editor-view .camera-held button").click()
     expect_released()
     open_camera(page)
-    start(page)
+    start_camera(page)
     lock()
     shoot()
     page.evaluate("""() => {
@@ -350,20 +339,20 @@ def check_color_lock(page):
 
     # Another format needs another resolution. Without a lock, the camera stops after every photo.
     page.evaluate("showView('camera')")
-    start(page)
+    start_camera(page)
     lock()
     shoot()
     page.get_by_role("button", name="調整する").click()
     select_format(page, "original")
     page.evaluate("showView('camera')")
-    start(page)
+    start_camera(page)
     expect_released()
     expect_mode("continuous")
     page.get_by_role("button", name="カメラを停止").click()
     page.evaluate("showView('editor')")
     select_format(page, "feed")
     page.evaluate("showView('camera')")
-    start(page)
+    start_camera(page)
     page.evaluate("window.lockedStream = cameraStream")
     shoot()
     expect(shot.locator(".camera-held")).to_be_hidden()
@@ -379,7 +368,7 @@ def check_color_lock(page):
     set_camera_option(page, "ライト", False)
     page.get_by_role("button", name="カメラを停止").click()
     page.evaluate("window.hasColorLock = false")
-    start(page)
+    start_camera(page)
     show_controls(page)
     page.get_by_role("button", name="詳細設定").click()
     expect(page.get_by_role("dialog", name="詳細設定").get_by_role("switch", name="色味の固定")).to_be_hidden()
@@ -535,7 +524,7 @@ def check_level(context, page):
 
     # Refusing the tilt still opens the camera, and the settings say why there is no line.
     page.evaluate("window.permission = 'denied'")
-    start(page)
+    start_camera(page)
     assert page.evaluate("window.permissionRequests") >= 2
     expect(page.locator("#level-note")).to_contain_text("許可されていません")
     page.evaluate("window.dispatchEvent(new DeviceOrientationEvent('deviceorientation'))")
@@ -567,7 +556,7 @@ def check_timer(page):
     shutter.tap()
     page.get_by_role("button", name="カメラを停止").click()
     expect(countdown).to_be_hidden()
-    start(page)
+    start_camera(page)
     show_controls(page)
     for _ in range(2):
         timer.tap()
@@ -599,7 +588,7 @@ def check_saved_choices(context, page, url):
     expect(page.locator("[name=instagram-format][value=story]")).to_be_checked()
     expect(page.locator("#subject-mode [value=food]")).to_be_checked()
     expect(page.locator("#composition-intents :checked")).to_have_value("thirds")
-    start(page)
+    start_camera(page)
     assert abs(page.evaluate("frameRatio") - 9 / 16) < 0.001
     expect(page.locator("#camera-grid")).to_be_hidden()
     expect(page.locator("#zoom-tool")).to_be_visible()
@@ -610,7 +599,7 @@ def check_saved_choices(context, page, url):
 
     page.get_by_role("button", name="カメラを停止").click()
     page.evaluate("window.zoomRange = null")
-    start(page)
+    start_camera(page)
     expect(page.locator("#zoom-tool")).to_be_hidden()
     page.get_by_role("button", name="詳細設定").click()
     expect(page.get_by_role("switch", name="ズーム")).to_be_hidden()

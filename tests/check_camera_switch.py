@@ -4,7 +4,7 @@ from playwright.sync_api import expect
 
 from browser_support import (
     PHONE, choose_composition, open_browser, open_camera, parse_arguments, record_errors, save_shot, select_format,
-    set_camera_option,
+    set_camera_option, simulated_detector, start_camera,
 )
 
 
@@ -47,20 +47,9 @@ CAMERA = """
         return stream;
     };
     // The subject is on the right in the camera's own picture.
-    window.Worker = class extends EventTarget {
-        postMessage({type}) {
-            const subject = {left: 0.6, top: 0.3, width: 0.3, height: 0.4, kind: "person", confidence: 0.95};
-            const data = type === "init" ? {type: "ready"} : {type: "result", subjects: [subject], faces: []};
-            queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", {data})));
-        }
-        terminate() {}
-    };
-"""
-
-
-def start(page):
-    page.get_by_role("button", name="カメラを開始").click()
-    expect(page.locator("#shutter")).to_be_enabled()
+""" + simulated_detector("""{
+    frame: () => ({subjects: [{left: 0.6, top: 0.3, width: 0.3, height: 0.4, kind: "person", confidence: 0.95}]}),
+}""")
 
 
 def switch_to(page, name):
@@ -79,7 +68,7 @@ def expect_left(page, selector, share):
 def check_switch(page):
     open_camera(page)
     expect(page.locator("#camera-switch")).to_be_hidden()
-    start(page)
+    start_camera(page)
     frame = page.locator(".camera-frame")
     advice = page.locator("#camera-advice span")
     expect_left(page, "#subject-frame", 60)
@@ -164,7 +153,7 @@ def check_layout(page):
     page.evaluate("showView('editor')")
     select_format(page, "original")
     open_camera(page)
-    start(page)
+    start_camera(page)
     expect(page.locator("#camera-switch")).to_be_visible()
     for width, height in ((390, 844), (320, 568), (844, 390)):
         page.set_viewport_size({"width": width, "height": height})
@@ -186,21 +175,21 @@ def check_failures(page):
     expect(page.locator("#camera-advice")).to_contain_text("切り替えられませんでした")
     expect(page.locator("#camera-switch")).to_be_hidden()
     page.evaluate("window.refuseFront = false")
-    start(page)
+    start_camera(page)
     assert page.evaluate("window.requests.at(-1).facingMode.ideal") == "environment"
 
     # Tasks name a side, so they start with the back camera.
     switch_to(page, "前面")
     page.evaluate("showView('practice')")
     page.get_by_role("button", name="このお題で撮る").click()
-    start(page)
+    start_camera(page)
     assert page.evaluate("window.requests.at(-1).facingMode.ideal") == "environment"
 
     # Without a second camera, or without knowing which way they face, there is nothing to switch.
     for change in ("window.cameraCount = 1", "window.cameraCount = 2; window.reportsFacing = false"):
         page.get_by_role("button", name="カメラを停止").click()
         page.evaluate(change)
-        start(page)
+        start_camera(page)
         page.wait_for_timeout(300)
         expect(page.locator("#camera-switch")).to_be_hidden()
         assert not page.evaluate("mirrored")

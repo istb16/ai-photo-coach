@@ -5,6 +5,7 @@ from playwright.sync_api import expect
 
 from browser_support import (
     PHONE, download, open_browser, open_camera, open_tool, parse_arguments, select_format, set_camera_option,
+    start_camera,
 )
 
 
@@ -50,8 +51,7 @@ def check_iphone(browser, url):
 
     open_camera(page)
     set_camera_option(page, "自動検出", False)
-    page.locator("#camera-start").click()
-    expect(page.locator("#shutter")).to_be_enabled()
+    start_camera(page)
     page.locator("#shutter").click()
     share_from(page, "保存")
     page.get_by_role("button", name="調整する").click()

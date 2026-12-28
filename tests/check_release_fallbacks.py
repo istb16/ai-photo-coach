@@ -9,7 +9,7 @@ from browser_support import (
 )
 
 
-def start_camera(page):
+def open_running_camera(page):
     open_camera(page)
     page.get_by_role("button", name="カメラを開始").click()
     expect(page.locator("#camera-grid")).to_be_visible()
@@ -45,7 +45,7 @@ def check_fallbacks(browser, url):
     # Hold the worker download open so the test can exercise the loading state.
     waiting = []
     page.route("**/detector-worker.js", lambda route: waiting.append(route))
-    start_camera(page)
+    open_running_camera(page)
     expect(page.locator("#detection-status")).to_contain_text("自動検出はオフ")
     with page.expect_request("**/detector-worker.js"):
         set_camera_option(page, "自動検出", True)
@@ -57,7 +57,7 @@ def check_fallbacks(browser, url):
     waiting[0].abort()
     page.unroute("**/detector-worker.js")
     page.context.route("**/models/nanodet-plus-416.56eaa98f.onnx", lambda route: route.abort())
-    start_camera(page)
+    open_running_camera(page)
     expect(page.locator("#detection-status")).to_contain_text("検出を利用できません")
     expect(page.locator("#camera-grid")).to_be_visible()
     capture_and_edit(page)
@@ -120,7 +120,7 @@ def check_camera_recovery(browser, url):
 
     select_format(page, "story")
     page.evaluate('window.cameraPermission = "granted"')
-    start_camera(page)
+    open_running_camera(page)
     page.get_by_role("button", name="カメラを停止").click()
     assert page.evaluate("window.testCameraStream.getVideoTracks()[0].readyState") == "ended"
     assert video.evaluate("video => video.srcObject === null")

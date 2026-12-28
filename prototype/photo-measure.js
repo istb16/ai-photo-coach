@@ -4,6 +4,22 @@
 // docs/verification/photo-review.md has the photos these limits were chosen on.
 const sharpnessBlock = 32;
 
+// The value that a share of all values is below. It sorts only the values close to it, which a large photo needs.
+function valueAtShare(values, share) {
+  const place = Math.floor(values.length * share);
+  const counts = new Uint32Array(256);
+  for (let i = 0; i < values.length; i += 1) counts[Math.floor(values[i])] += 1;
+  let level = 0;
+  let below = 0;
+  while (below + counts[level] <= place) {
+    below += counts[level];
+    level += 1;
+  }
+  const close = [];
+  for (let i = 0; i < values.length; i += 1) if (Math.floor(values[i]) === level) close.push(values[i]);
+  return close.sort((first, second) => first - second)[place - below];
+}
+
 // Averaging removes much of the fine contrast in a sharp area and little in a blurry one, whatever the subject.
 // Each block gets the share removed, or null where it has too little contrast to tell.
 function measureSharpness(luma, width, height) {
@@ -47,6 +63,18 @@ const edgeDirections = Array.from({ length: 8 }, (_, index) => {
   return { x, y, distance: 2 * Math.hypot(x, y) };
 });
 
+// The slopes halfway between two of these directions.
+const halfwaySlopes = [1, 3, 5, 7].map((step) => Math.tan(step * Math.PI / 16));
+
+// The index of the direction closest to a brightness gradient. Opposite gradients share one.
+function closestDirection(across, down) {
+  const flat = Math.abs(across);
+  const steep = Math.abs(down);
+  let turn = 0;
+  while (turn < 4 && steep >= flat * halfwaySlopes[turn]) turn += 1;
+  return (across < 0) === (down < 0) ? turn : (8 - turn) % 8;
+}
+
 // Half the size in each direction, with every pixel the average of four.
 function halved(luma, width, height) {
   const small = { width: Math.floor(width / 2), height: Math.floor(height / 2) };
@@ -75,9 +103,10 @@ function measureDirections(luma, width, height, blockSize) {
       const rising = luma[point - width + 1] - luma[point + width - 1];
       const across = (2 * (luma[point + 1] - luma[point - 1]) + falling + rising) / 8;
       const down = (2 * (luma[point + width] - luma[point - width]) + falling - rising) / 8;
-      const change = Math.hypot(across, down);
+      // Math.hypot is many times slower, and this runs for every pixel.
+      const change = Math.sqrt(across * across + down * down);
       if (change < 1.5) continue;
-      const direction = (Math.round(Math.atan2(down, across) / (Math.PI / 8)) + 8) % 8;
+      const direction = closestDirection(across, down);
       const contrast = Math.abs(luma[point + offsets[direction]] - luma[point - offsets[direction]]);
       if (contrast < 16) continue;
       const block = Math.floor(y / blockSize) * columns + Math.floor(x / blockSize);
@@ -91,8 +120,8 @@ function measureDirections(luma, width, height, blockSize) {
   return edgeDirections.map((_, direction) => {
     const values = [];
     for (let block = 0; block < columns * rows; block += 1) {
-      const [fine, kept, count] = [0, 1, 2].map((part) => [7, 0, 0, 1]
-        .reduce((sum, turn) => sum + edges[3 * (8 * block + (direction + turn) % 8) + part], 0));
+      const [before, at, after] = [7, 0, 1].map((turn) => 3 * (8 * block + (direction + turn) % 8));
+      const [fine, kept, count] = [0, 1, 2].map((part) => edges[before + part] + 2 * edges[at + part] + edges[after + part]);
       if (count >= blockSize * blockSize / 16) values.push(1 - kept / fine);
     }
     values.sort((a, b) => a - b);
@@ -126,19 +155,20 @@ function strongestLine(points, size) {
   const limit = 15;
   const step = 0.5;
   const strengths = [];
+  const counts = new Uint16Array(size * 2);
   let best = null;
   for (let angle = -limit; angle <= limit; angle += step) {
     const slope = Math.tan(angle * Math.PI / 180);
     const scale = Math.cos(angle * Math.PI / 180);
-    const counts = new Uint16Array(size * 2);
+    counts.fill(0);
     for (let i = 0; i < points.length; i += 2) {
       counts[Math.round((points[i + 1] - slope * points[i]) * scale) + size] += 1;
     }
     let strength = 0;
     let longest = 0;
-    for (const count of counts) {
-      strength += count * count;
-      longest = Math.max(longest, count);
+    for (let i = 0; i < counts.length; i += 1) {
+      strength += counts[i] * counts[i];
+      if (counts[i] > longest) longest = counts[i];
     }
     strengths.push(strength);
     if (!best || strength > best.strength) best = { angle, strength, longest };
@@ -157,18 +187,18 @@ function measureLean(luma, width, height) {
   for (let y = 1; y < height - 1; y += 1) {
     for (let x = 1; x < width - 1; x += 1) {
       const point = y * width + x;
-      const [a, b, c] = [luma[point - width - 1], luma[point - width], luma[point - width + 1]];
-      const [d, e] = [luma[point - 1], luma[point + 1]];
-      const [f, g, h] = [luma[point + width - 1], luma[point + width], luma[point + width + 1]];
-      const across = Math.abs(c + 2 * e + h - a - 2 * d - f);
-      const down = Math.abs(f + 2 * g + h - a - 2 * b - c);
-      if (Math.max(across, down) < 90) continue;
-      const fromCenter = [x - width / 2, y - height / 2];
+      const falling = luma[point + width + 1] - luma[point - width - 1];
+      const rising = luma[point - width + 1] - luma[point + width - 1];
+      const across = Math.abs(2 * (luma[point + 1] - luma[point - 1]) + falling + rising);
+      const down = Math.abs(2 * (luma[point + width] - luma[point - width]) + falling - rising);
+      if (across < 90 && down < 90) continue;
+      const right = x - width / 2;
+      const low = y - height / 2;
       if (across < nearly * down) {
-        level.push(fromCenter[0], fromCenter[1]);
+        level.push(right, low);
       } else if (down < nearly * across) {
-        upright.push(-fromCenter[1], fromCenter[0]);
-        halves[Number(fromCenter[0] > 0)].push(-fromCenter[1], fromCenter[0]);
+        upright.push(-low, right);
+        halves[Number(right > 0)].push(-low, right);
       }
     }
   }
