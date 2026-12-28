@@ -29,6 +29,20 @@ function visiblePart({ left, top, width, height }) {
   return { left: Math.max(0, left), top: Math.max(0, top), width: right - Math.max(0, left), height: bottom - Math.max(0, top) };
 }
 
+// How long something is, compared with the longest side of the photo.
+function longestShare({ width, height }, size) {
+  return Math.max(width * size.width, height * size.height) / Math.max(size.width, size.height);
+}
+
+// A guess is worth a closer look only where a photographer puts a small subject. Specks and things at
+// the edge are part of the view. docs/verification/photo-review.md has the measurements.
+function mayBeSubject(guess, size, genre) {
+  if (!["person", "animal", "vehicle"].includes(guess.kind) || (genre !== "auto" && guess.kind !== genre)) return false;
+  const share = longestShare(guess, size);
+  const fromCenter = Math.max(Math.abs(guess.left + guess.width / 2 - 0.5), Math.abs(guess.top + guess.height / 2 - 0.5));
+  return share >= 0.1 && share < 0.45 && fromCenter <= 0.35 && Math.min(...Object.values(edgeSpace(guess))) >= 0.01;
+}
+
 // Losing a sliver of the subject is not worth a suggestion.
 function isCutOff(item) {
   const { width, height } = visiblePart(item);
@@ -183,29 +197,55 @@ const photoCheck = (() => {
     return lumaValues(canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data);
   }
 
-  // Look at the whole photo first, then once more around a small subject, which the detector sees larger there.
+  // Look again at the area around something small, which the detector sees larger there.
+  async function lookCloser(image, size, item, findsFaces, detector) {
+    const side = Math.max(item.width * size.width, item.height * size.height) * 2.5;
+    const width = Math.min(size.width, side);
+    const height = Math.min(size.height, side);
+    const left = clamp((item.left + item.width / 2) * size.width - width / 2, 0, size.width - width);
+    const top = clamp((item.top + item.height / 2) * size.height - height / 2, 0, size.height - height);
+    const area = { left: left / size.width, top: top / size.height, width: width / size.width, height: height / size.height };
+    const closer = await detector.find(image, [left, top, width, height], { findsFaces });
+    return {
+      subject: closer.subjects.filter(({ kind }) => kind === item.kind).map((subject) => fromArea(subject, area))
+        .find((subject) => nearbySubject(subject, item)),
+      faces: closer.faces.map((face) => fromArea(face, area)),
+    };
+  }
+
+  // Keep the uncertain guesses that a closer look confirms.
+  async function confirmGuesses(image, size, guesses, genre, findsFaces, detector) {
+    const subjects = [];
+    const faces = [];
+    for (const guess of guesses.filter((item) => mayBeSubject(item, size, genre)).slice(0, 4)) {
+      const x = guess.left + guess.width / 2;
+      const y = guess.top + guess.height / 2;
+      if (subjects.some(({ left, top, width, height }) => x > left && x < left + width && y > top && y < top + height)) continue;
+      const closer = await lookCloser(image, size, guess, findsFaces, detector);
+      if (!closer.subject) continue;
+      subjects.push(closer.subject);
+      faces.push(...closer.faces);
+    }
+    return { subjects, faces };
+  }
+
+  // Look at the whole photo first, then closer at a small subject, or at guesses when nothing is certain.
   async function findSubjects(image, size, { genre, intent, point }, detector) {
     const findsFaces = genre === "auto" || genre === "person";
     await detector.start();
     // An object may have no known kind. In automatic mode, what stands out may just be part of a view.
-    const wanted = genre === "object" ? outlineRequest(genre, point) : null;
-    const found = await detector.find(image, [0, 0, size.width, size.height], findsFaces, wanted);
+    const outline = genre === "object" ? outlineRequest(genre, point) : null;
+    const found = await detector.find(image, [0, 0, size.width, size.height], { findsFaces, findsGuesses: findsFaces, outline });
     let { subjects, faces } = found;
     if (found.outline) return { subjects: [...subjects, { ...found.outline, kind: "main", confidence: 1 }], faces: [] };
     const main = mainSubject(subjects, genre, intent);
-    const longest = main ? Math.max(main.width * size.width, main.height * size.height) : 0;
-    if (main && longest < Math.max(size.width, size.height) * 0.4) {
-      const side = longest * 2.5;
-      const width = Math.min(size.width, side);
-      const height = Math.min(size.height, side);
-      const left = clamp((main.left + main.width / 2) * size.width - width / 2, 0, size.width - width);
-      const top = clamp((main.top + main.height / 2) * size.height - height / 2, 0, size.height - height);
-      const area = { left: left / size.width, top: top / size.height, width: width / size.width, height: height / size.height };
-      const closer = await detector.find(image, [left, top, width, height], findsFaces);
-      const again = closer.subjects.filter(({ kind }) => kind === main.kind).map((subject) => fromArea(subject, area))
-        .find((subject) => nearbySubject(subject, main));
+    if (main && longestShare(main, size) < 0.4) {
+      const closer = await lookCloser(image, size, main, findsFaces, detector);
+      const again = closer.subject;
       if (again) subjects = subjects.map((subject) => subject === main ? { ...again, confidence: Math.max(again.confidence, main.confidence) } : subject);
-      if (closer.faces.length) faces = closer.faces.map((face) => fromArea(face, area));
+      if (closer.faces.length) faces = closer.faces;
+    } else if (!subjects.length) {
+      ({ subjects, faces } = await confirmGuesses(image, size, found.guesses, genre, findsFaces, detector));
     }
     return { subjects, faces: facesOfPeople(faces, subjects) };
   }

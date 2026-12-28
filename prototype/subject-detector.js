@@ -199,10 +199,10 @@ function createPhotoDetector(handover) {
 
   return {
     start,
-    find(picture, crop, findsFaces, outline = null) {
+    find(picture, crop, { findsFaces = false, findsGuesses = false, outline = null } = {}) {
       const content = drawDetectorInput(context, picture, crop);
       const { data } = context.getImageData(0, 0, detectorInput, detectorInput);
-      worker.postMessage({ type: "frame", buffer: data.buffer, content, findsFaces, outline, waitsForModels: true }, [data.buffer]);
+      worker.postMessage({ type: "frame", buffer: data.buffer, content, findsFaces, findsGuesses, outline, waitsForModels: true }, [data.buffer]);
       return receive("result");
     },
     close() {
