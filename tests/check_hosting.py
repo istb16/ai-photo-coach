@@ -11,8 +11,8 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[1]
 LONG_CACHE = "public, max-age=31536000, immutable"
 LARGEST_CACHED_FILE = 5_000_000
-# The WASM file in the npm package of ONNX Runtime Web 1.26.0, before it is split.
-RUNTIME_SHA256 = "040d52ce5066707a10d45cb9500c35e70a9c2fb33c4fb63428da9ae45b956b97"
+# The WASM file in the npm package of ONNX Runtime Web 1.31.1, before it is split.
+RUNTIME_SHA256 = "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"
 CACHED_FILES = [
     rule["source"] for rule in json.loads((ROOT / "firebase.json").read_text(encoding="utf-8"))["hosting"]["headers"]
     if {"key": "Cache-Control", "value": LONG_CACHE} in rule["headers"]

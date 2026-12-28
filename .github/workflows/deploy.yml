@@ -39,7 +39,7 @@ jobs:
       - name: Install Firebase authentication client
         run: |
           python3 -m venv "$RUNNER_TEMP/aipc-firebase"
-          "$RUNNER_TEMP/aipc-firebase/bin/python" -m pip install "google-auth[requests]==2.47.0"
+          "$RUNNER_TEMP/aipc-firebase/bin/python" -m pip install "google-auth[requests]==2.63.7"
       - name: Verify Firebase authentication and Hosting site
         env:
           FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}

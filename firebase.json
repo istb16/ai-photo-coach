@@ -53,23 +53,23 @@
         "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
       },
       {
-        "source": "/vendor/onnxruntime/1.26.0/ort.wasm.min.mjs",
+        "source": "/vendor/onnxruntime/1.31.1/ort.wasm.min.mjs",
         "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
       },
       {
-        "source": "/vendor/onnxruntime/1.26.0/ort-wasm-simd-threaded.mjs",
+        "source": "/vendor/onnxruntime/1.31.1/ort-wasm-simd-threaded.mjs",
         "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
       },
       {
-        "source": "/vendor/onnxruntime/1.26.0/ort-wasm-simd-threaded.1.bin",
+        "source": "/vendor/onnxruntime/1.31.1/ort-wasm-simd-threaded.1.bin",
         "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
       },
       {
-        "source": "/vendor/onnxruntime/1.26.0/ort-wasm-simd-threaded.2.bin",
+        "source": "/vendor/onnxruntime/1.31.1/ort-wasm-simd-threaded.2.bin",
         "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
       },
       {
-        "source": "/vendor/onnxruntime/1.26.0/ort-wasm-simd-threaded.3.bin",
+        "source": "/vendor/onnxruntime/1.31.1/ort-wasm-simd-threaded.3.bin",
         "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
       }
     ]
