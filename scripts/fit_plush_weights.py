@@ -99,7 +99,7 @@ def detect(session, path):
     frame.paste(photo, (x, y))
     pixels = np.asarray(frame, np.float32)[:, :, ::-1]
     pixels = (pixels - np.float32([103.53, 116.28, 123.675])) / np.float32([57.375, 57.12, 58.395])
-    [[rows]] = session.run(None, {session.get_inputs()[0].name: pixels.transpose(2, 0, 1)[None]})
+    [[rows]] = session.run(["output"], {session.get_inputs()[0].name: pixels.transpose(2, 0, 1)[None]})
     bins = rows[:, 80:].reshape(-1, 4, 8)
     shares = np.exp(bins - bins.max(axis=2, keepdims=True))
     sides = (shares * np.arange(8)).sum(axis=2) / shares.sum(axis=2) * POINTS[:, 2:]
