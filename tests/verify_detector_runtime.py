@@ -4,13 +4,14 @@ import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 from browser_support import open_browser, parse_arguments, record_requests
 
 
 FACE_MODEL = "/models/yunet-2026may.ebafce4e.onnx"
 OUTLINE_MODEL = "/models/u2netp-160.919dd292.onnx"
+BLUR_MODEL = "/models/blur.f0ac66cd.onnx"
 EVALUATION = Path(__file__).with_name("fixtures") / "evaluation"
 # Photos in which the detector finds no known kind, but one thing stands out.
 OUTLINED_PHOTOS = ("flower-01.jpg", "object-09.jpg")
@@ -218,6 +219,43 @@ def verify_outlines(browser, url):
     context.close()
 
 
+def measure_blur(page, photo):
+    luma = photo.convert("L")
+    return page.evaluate("""({data, width, height}) => {
+        const luma = Float32Array.from(atob(data), ch => ch.charCodeAt(0));
+        return window.sendDetectorFixture({type: "blur", luma, width, height}, [luma.buffer]);
+    }""", {"data": base64.b64encode(luma.tobytes()).decode("ascii"), "width": luma.width, "height": luma.height})
+
+
+def verify_blur(browser, url):
+    """A dark photo and the same photo taken while the camera moved."""
+    with Image.open(EVALUATION.parent / "composition" / "train.jpg") as source:
+        still = source.convert("RGB").point(lambda value: round(value * 0.4))
+    shaken = still
+    for step in range(1, 24):
+        shaken = Image.blend(shaken, ImageChops.offset(still, step, step // 3), 1 / (step + 1))
+    context = browser.new_context()
+    requests = record_requests(context)
+    page = context.new_page()
+    assert page.goto(url, wait_until="load").ok
+    start_worker(page)
+    assert not any(urlsplit(request).path == BLUR_MODEL for request in requests), requests
+    values = [measure_blur(page, photo) for photo in (still, shaken)]
+    assert [value["type"] for value in values] == ["blur", "blur"], values
+    assert values[0]["blur"] < 0 < values[1]["blur"], values
+    for unclear in (Image.new("L", (1024, 768), 20), still.resize((200, 100))):
+        assert measure_blur(page, unclear) == {"type": "blur", "blur": None}, unclear.size
+    context.close()
+
+    context = browser.new_context()
+    context.route("**" + BLUR_MODEL, lambda route: route.abort())
+    page = context.new_page()
+    assert page.goto(url, wait_until="load").ok
+    start_worker(page)
+    assert measure_blur(page, shaken) == {"type": "blur", "blur": None}
+    context.close()
+
+
 def verify_missing_face_model(browser, url):
     context = browser.new_context()
     context.route("**" + FACE_MODEL, lambda route: route.abort())
@@ -274,6 +312,7 @@ if __name__ == "__main__":
     args = parse_arguments(__doc__, default_browser="webkit")
     with open_browser(args.browser) as browser:
         verify_runtime(browser, args.url, args.browser == "chromium")
+        verify_blur(browser, args.url)
         if args.browser == "chromium":
             verify_missing_face_model(browser, args.url)
             verify_outlines(browser, args.url)

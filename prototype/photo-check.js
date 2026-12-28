@@ -3,6 +3,8 @@
 // Look closely at a photo once it is saved, without the time limit of the live picture.
 // Everything is read from the photo on this device, and the photo itself is never changed.
 const photoCheck = (() => {
+  // Below this middle brightness, the edges alone often do not show that the camera moved.
+  const darkPhoto = 80;
   const results = new WeakMap();
   const waiting = [];
   let current = null;
@@ -51,19 +53,21 @@ const photoCheck = (() => {
       const small = drawn(picture, picture, 256);
       let seen = null;
       let sides;
+      let blur = null;
       if (context.findsSubjects) {
         try {
           job.detector = createPhotoDetector(context.handover);
           context.handover = null;
           seen = await photoSubjects.find(image, size, context, job.detector);
           sides = await photoSubjects.compare(image, size, small, context, seen, job.detector);
+          if (valueAtShare(luma, 0.5) < darkPhoto) blur = await job.detector.measureBlur(luma, picture.width, picture.height);
         } catch {
           // Without detection, light, tilt and sharpness still count.
         } finally {
           job.detector?.close();
         }
       }
-      return { context, size, blocks, streaks, brightest, lean, seen, sides, small };
+      return { context, size, blocks, streaks, blur, brightest, lean, seen, sides, small };
     } finally {
       dropHandover(context);
       releaseImage(resource);
@@ -131,7 +135,7 @@ const photoCheck = (() => {
   }
 
   // Everything the suggestions read, for the part of the photo that the chosen format shows.
-  function describe({ context, size, blocks, streaks, brightest, lean, seen, sides, small }, framing, adjustments) {
+  function describe({ context, size, blocks, streaks, blur, brightest, lean, seen, sides, small }, framing, adjustments) {
     const { genre, intent, tilt = null, exposureChanged = false } = context;
     const view = visibleArea(size, framing);
     const pixels = samplePicture(small, view);
@@ -150,7 +154,7 @@ const photoCheck = (() => {
       size, view, ratio: framing.ratio, angle: adjustments.angle,
       lean: leaning === null ? null : leaning + adjustments.angle,
       whole: {
-        main, brightest, streaks, sharpest: sharpestPart(blocks), subjectSharpest: main ? sharpestPart(blocks.filter(inMain)) : null,
+        main, brightest, streaks, blur, sharpest: sharpestPart(blocks), subjectSharpest: main ? sharpestPart(blocks.filter(inMain)) : null,
       },
       stray: subject && strayAtEdge({ main: subject, subjects }),
       scene: {

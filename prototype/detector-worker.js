@@ -1,4 +1,5 @@
 import * as ort from "./vendor/onnxruntime/1.31.1/ort.wasm.min.mjs";
+import { createBlurModel } from "./blur-model.js";
 import { overlap } from "./boxes.js";
 import { createFaceModel } from "./face-model.js";
 import { createObjectModel, modelSize, withOutlinedDish } from "./object-model.js";
@@ -19,6 +20,7 @@ let objectModel = null;
 let processing = false;
 const faces = optionalModel(createFaceModel);
 const outlines = optionalModel(createOutlineModel);
+const blurs = optionalModel(createBlurModel);
 let slowOutlines = 0;
 
 async function fetchRuntime() {
@@ -88,6 +90,12 @@ async function compareSubject({ buffer, content, subject, waitsForModels }) {
   return sides ?? (outlines.settled && !outlines.model ? null : undefined);
 }
 
+// Null means that it cannot tell, or that the model cannot run here.
+async function measureBlur({ luma, width, height }) {
+  await blurs.load();
+  return blurs.model ? blurs.model.measure(luma, width, height) : null;
+}
+
 async function findOutline(pixels, content, wanted, subjects, waits) {
   const outline = await runOutline(pixels, content, wanted, waits);
   if (!outline) return outline;
@@ -118,6 +126,12 @@ async function examine(message) {
   };
 }
 
+const answers = {
+  frame: async (message) => ({ type: "result", ...await examine(message) }),
+  compare: async (message) => ({ type: "compared", sides: await compareSubject(message) }),
+  blur: async (message) => ({ type: "blur", blur: await measureBlur(message) }),
+};
+
 async function start() {
   if (objectModel) return;
   try {
@@ -134,11 +148,10 @@ self.addEventListener("message", async ({ data }) => {
     start();
     return;
   }
-  if (!["frame", "compare"].includes(data.type) || processing) return;
+  if (!(data.type in answers) || processing) return;
   processing = true;
   try {
-    self.postMessage(data.type === "compare" ? { type: "compared", sides: await compareSubject(data) }
-      : { type: "result", ...await examine(data) });
+    self.postMessage(await answers[data.type](data));
   } catch {
     self.postMessage({ type: "unavailable" });
   } finally {
