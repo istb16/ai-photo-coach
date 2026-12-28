@@ -36,7 +36,10 @@ const slowestOutline = 1500;
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.proxy = false;
 ort.env.logLevel = "error";
-ort.env.wasm.wasmPaths = new URL("./vendor/onnxruntime/1.26.0/", import.meta.url).href;
+const runtimeFolder = new URL("./vendor/onnxruntime/1.26.0/", import.meta.url).href;
+ort.env.wasm.wasmPaths = runtimeFolder;
+// The runtime is split by scripts/split_runtime.py, so that a browser that drops one part keeps the others.
+const runtimeParts = [1, 2, 3].map((part) => `${runtimeFolder}ort-wasm-simd-threaded.${part}.bin`);
 
 function normalize(pixels) {
   // NanoDet was trained on images read by OpenCV, so the channels go in as blue, green, red.
@@ -156,6 +159,15 @@ let outlineModel = null;
 let outlineModelRequest = null;
 let slowOutlines = 0;
 
+async function fetchRuntime() {
+  const parts = await Promise.all(runtimeParts.map(async (url) => {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error("Runtime unavailable");
+    return response.arrayBuffer();
+  }));
+  return new Blob(parts).arrayBuffer();
+}
+
 // Only pictures of people need the face model. It loads beside detection, which goes on without it if it fails.
 function requestFaceModel() {
   faceModelRequest ??= createFaceModel(ort).then((model) => { faceModel = model; }, () => {});
@@ -231,6 +243,7 @@ self.addEventListener("message", async (event) => {
   if (event.data.type === "init") {
     if (runtime) return;
     try {
+      ort.env.wasm.wasmBinary = await fetchRuntime();
       const url = new URL("./models/nanodet-plus-416.56eaa98f.onnx", import.meta.url).href;
       runtime = await ort.InferenceSession.create(url, { executionProviders: ["wasm"] });
       self.postMessage({ type: "ready" });
