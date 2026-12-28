@@ -471,7 +471,7 @@ function checkFrame() {
       showLandscapeBoundary(canDetect ? horizontalBoundary(pixels, sampleWidth, sampleHeight) : null);
     } else if (canDetect) {
       subjectDetector.queue(now, crop, {
-        findsFaces, findsPlush: genre === "plush", outline: outlineRequest(genre, objectPoint),
+        findsFaces, findsFood: genre === "food", findsPlush: genre === "plush", outline: outlineRequest(genre, objectPoint),
       });
       subject = currentSubject(now, intent, pixels);
       if (findsFaces && (!subject || subject.kind === "person")) faces = mainFaces(subjectDetector.currentFaces(now));
