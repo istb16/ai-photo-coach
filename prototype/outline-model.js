@@ -102,9 +102,9 @@ function describe(region) {
 }
 
 // The one subject that stands out, or null when several do or its outline is unclear.
-function mainRegion(grid, largestBlur) {
+function mainRegion(grid, largestBlur, largest) {
   const [main, rival] = findRegions(grid);
-  if (!main || main.length < smallestShare * cells || main.length > largestShare * cells) return null;
+  if (!main || main.length < smallestShare * cells || main.length > largest * cells) return null;
   if (rival && rival.length >= main.length * largestRival) return null;
   const blurred = grid.reduce((count, value) => count + Number(value > 0.15 && value < 0.85), 0);
   return blurred < main.length * largestBlur ? main : null;
@@ -162,13 +162,14 @@ export async function createOutlineModel(ort) {
   }
 
   // Positions are returned as shares of the photo area inside the square frame.
-  async function find(pixels, frameSize, content, { point, clear }) {
+  // `fills` accepts a subject that fills the picture, for a caller that already knows that one is there.
+  async function find(pixels, frameSize, content, { point, clear, fills }) {
     if (point) return findAt(pixels, frameSize, content, point);
-    const main = mainRegion(await run(pixels, frameSize, content), clear ? 0.8 : 1.5);
+    const main = mainRegion(await run(pixels, frameSize, content), clear ? 0.8 : 1.5, fills ? 1 : largestShare);
     if (!main) return null;
     const found = describe(main);
     // Something that spans the picture is more likely a wall, a table or a view.
-    return clear && (found.width === 1 || found.height === 1) ? null : found;
+    return clear && !fills && (found.width === 1 || found.height === 1) ? null : found;
   }
 
   // Look closely at one subject, and compare it with what is right around it.

@@ -146,10 +146,10 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
     worker.postMessage({ ...message, buffer: data.buffer, content }, [data.buffer]);
   }
 
-  function queue(now, crop, { findsFaces, findsPlush, outline: wanted }) {
+  function queue(now, crop, { findsFaces, findsFood, findsPlush, outline: wanted }) {
     if (!ready || busy || now - sentAt < 800) return;
     sentAt = now;
-    send(crop, { type: "frame", findsFaces, findsPlush, outline: wanted });
+    send(crop, { type: "frame", findsFaces, findsFood, findsPlush, outline: wanted });
   }
 
   // Compare both sides of the subject's outline now and then, between two looks for subjects.
@@ -172,7 +172,7 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
   }
 
   function select(now, genre, intent) {
-    return isCurrent(now) ? mainSubject(subjects, genre, intent) : null;
+    return isCurrent(now) ? withCompany(mainSubject(subjects, genre, intent), subjects) : null;
   }
 
   // What stands out in the picture, null when nothing does, or undefined when that is unknown.
@@ -228,10 +228,11 @@ function createPhotoDetector(handover) {
 
   return {
     start,
-    find(picture, crop, { findsFaces = false, findsGuesses = false, outline = null } = {}) {
+    find(picture, crop, { findsFaces = false, findsFood = false, findsGuesses = false, outline = null } = {}) {
       const content = drawDetectorInput(context, picture, crop);
       const { data } = context.getImageData(0, 0, detectorInput, detectorInput);
-      worker.postMessage({ type: "frame", buffer: data.buffer, content, findsFaces, findsGuesses, outline, waitsForModels: true }, [data.buffer]);
+      const message = { type: "frame", buffer: data.buffer, content, findsFaces, findsFood, findsGuesses, outline, waitsForModels: true };
+      worker.postMessage(message, [data.buffer]);
       return receive("result");
     },
     async compare(picture, crop, subject) {

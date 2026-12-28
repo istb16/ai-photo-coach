@@ -62,9 +62,10 @@ ROW = [face(left, 0.3, height=0.12) for left in (0.3, 0.45, 0.6)]
 # For each suggestion: scenes that show it, scenes with nothing to improve, and scenes where the camera cannot tell.
 CASES = {
     "edge": (
-        [{"subject": {"left": 0.01}}, {"subject": {"top": 0.02}},
+        [{"subject": {"left": 0.01}}, {"subject": {"top": 0.02}}, {"subject": {"left": 0.01, "width": 0.98, "kind": "vehicle"}},
          {"subject": {"top": 0.55, "height": 0.44, "kind": "food"}}],
-        [{}, {"subject": {"top": 0.3, "height": 0.7}}],
+        # A person who reaches both sides, such as hands held close, fills the picture on purpose.
+        [{}, {"subject": {"top": 0.3, "height": 0.7}}, {"subject": {"left": 0.01, "width": 0.98}}],
         [{"subject": None}, {"subject": {"left": 0.01, "people": 3}}, {"subject": {"left": 0.01}, **UPPER}, {"subject": {"left": 0.01}, "faces": [face(0.4, 0.25)]},
          {"subject": {"left": 0.01, "kind": "food"}, "genre": "food", "intent": "detail"}],
     ),
@@ -119,29 +120,33 @@ CASES = {
     "groupGap": (
         [{"faces": [face(left, 0.3, height=0.1) for left in (0.12, 0.24, 0.36, 0.78)]}],
         [{"faces": ROW}],
-        [{}, {"faces": [face(0.1, 0.3), face(0.7, 0.3)]}],
+        # Players and passers-by are small or look elsewhere, and are not asked to move closer.
+        [{}, {"faces": [face(0.1, 0.3), face(0.7, 0.3)]},
+         {"faces": [face(left, 0.3, height=0.06) for left in (0.12, 0.24, 0.36, 0.78)]},
+         {"faces": [face(left, 0.3, height=0.1, turn=0.3) for left in (0.12, 0.24, 0.36, 0.78)]}],
     ),
     "right": (
         [{"subject": {"left": 0.5}}, {"subject": {"left": 0.4}, "genre": "object", "intent": "left"},
          {"subject": {"left": 0.55, "kind": "animal"}}],
         # Animals and vehicles may leave room ahead of them.
         [{}, {"subject": {"left": 0.47, "kind": "animal"}}, {"subject": {"left": 0.47, "kind": "vehicle"}}, {"subject": {"left": 0.1}}, {"subject": {"left": 0.47}, "genre": "object", "intent": "right"}],
-        [{"subject": None}, {"subject": {"left": 0.5}, **FULL_BODY}],
+        # Turning right would push out someone on the left.
+        [{"subject": None}, {"subject": {"left": 0.5}, **FULL_BODY}, {"subject": {"left": 0.5, "company": {"left": True}}}],
     ),
     "left": (
-        [{"subject": {"left": 0.1}}, {"genre": "object", "intent": "right"}],
+        [{"subject": {"left": 0.1}}, {"genre": "object", "intent": "right"}, {"subject": {"left": 0.1, "company": {"left": True}}}],
         [{}, {"subject": {"left": 0.5}}],
-        [{"subject": None}],
+        [{"subject": None}, {"subject": {"left": 0.1, "company": {"right": True}}}],
     ),
     "up": (
         [{"subject": {"top": 0.05}}],
         [{}, {"subject": {"top": 0.45}}],
-        [{"subject": None}, {"subject": {"top": 0.05}, "genre": "food", "intent": "plate"}],
+        [{"subject": None}, {"subject": {"top": 0.05}, "genre": "food", "intent": "plate"}, {"subject": {"top": 0.05, "company": {"below": True}}}],
     ),
     "down": (
         [{"subject": {"top": 0.45}}],
         [{}, {"subject": {"top": 0.05}}],
-        [{"subject": None}],
+        [{"subject": None}, {"subject": {"top": 0.45, "company": {"above": True}}}],
     ),
     "closer": (
         [{"subject": {"width": 0.2, "height": 0.2}},
