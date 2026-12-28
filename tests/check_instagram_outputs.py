@@ -17,13 +17,21 @@ def jpeg_size(source):
 
 
 def comparison_pixels(image):
+    """Read a comparison picture. On a busy computer, WebKit can draw nothing just after `decode()`, so draw it again."""
     return image.evaluate("""async image => {
         await image.decode();
         const sample = document.createElement("canvas");
         sample.width = 16;
         sample.height = 16;
-        sample.getContext("2d").drawImage(image, 0, 0, 16, 16);
-        return { width: image.naturalWidth, height: image.naturalHeight, pixels: sample.toDataURL() };
+        const drawing = sample.getContext("2d");
+        for (let attempt = 0; attempt < 50; attempt += 1) {
+            drawing.drawImage(image, 0, 0, 16, 16);
+            if (drawing.getImageData(8, 8, 1, 1).data[3]) {
+                return { width: image.naturalWidth, height: image.naturalHeight, pixels: sample.toDataURL() };
+            }
+            await new Promise((resolve) => { setTimeout(resolve, 100); });
+        }
+        throw new Error("The comparison picture stays empty");
     }""")
 
 
