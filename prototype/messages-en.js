@@ -243,6 +243,7 @@ if (appLanguage === "en") {
     "カメラに接続中": "Connecting to the camera",
     "カメラへのアクセスを許可してください。": "Allow access to the camera.",
     "カメラを切り替えています。": "Switching cameras.",
+    "カメラを再開しています。": "Restarting the camera.",
     "カメラを切り替えられませんでした。もう一度開始できます。": "Could not switch cameras. You can start again.",
     "カメラとの接続が切れました。もう一度開始できます。": "The camera was disconnected. You can start it again.",
     "映像を確認しています。": "Checking the video.",

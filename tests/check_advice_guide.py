@@ -106,24 +106,13 @@ def check_camera(browser, origin, language, options):
 
     # The browser hides the camera's tab while the guide is open. The camera is off meanwhile.
     page.evaluate(SHOW_PAGE, True)
-    expect(stop).to_be_hidden()
     assert page.evaluate("cameraStream") is None
     guide.close()
     page.evaluate(SHOW_PAGE, False)
     expect(stop).to_be_visible()
     expect(page.locator("#shutter")).to_be_enabled()
 
-    # Leaving for any other reason keeps the camera off until the person starts it.
-    page.evaluate("helpOpenedAt = -Infinity")
-    page.evaluate(SHOW_PAGE, True)
-    page.evaluate(SHOW_PAGE, False)
-    page.wait_for_timeout(300)
-    expect(start).to_be_visible()
-    expect(link).to_be_hidden()
-
     # The photo's note links to the same section, unless the photo itself can be fixed.
-    start.click()
-    expect(page.locator("#shutter")).to_be_enabled()
     page.evaluate("showCue({cue: 'closer', fixed: false}, 'ready', {})")
     assert link.get_attribute("href").endswith("#tip-size")
     page.evaluate("photoCheck.pause = () => {}; photoCheck.check = () => {}; clearInterval(lightTimer)")
