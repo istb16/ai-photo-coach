@@ -1,5 +1,8 @@
 "use strict";
 
+// For the front camera, whose preview shows the line on the other side.
+const mirroredGuide = t("線に寄せ、反対側に余白を残しましょう");
+
 // Guides fit on one line of a phone screen while framing. `help` is the matching section of the advice guide.
 const compositionPresets = {
   person: {
@@ -10,12 +13,12 @@ const compositionPresets = {
   food: {
     plate: { label: t("皿全体"), guide: t("真上から、皿全体を中央に"), help: "food", x: 0.5, y: 0.5 },
     detail: { label: t("高さ・断面"), guide: t("斜めから高さや断面を見せましょう"), help: "food", x: 0.5 },
-    thirds: { label: t("左寄せ"), guide: t("左の線に寄せ、右に余白を残しましょう"), help: "food", x: 1 / 3 },
+    thirds: { label: t("左寄せ"), guide: t("左の線に寄せ、右に余白を残しましょう"), mirroredGuide, help: "food", x: 1 / 3 },
   },
   object: {
     center: { label: t("中央"), guide: t("中央に置き、周りに余白を残しましょう"), help: "position", x: 0.5 },
-    left: { label: t("左寄せ"), guide: t("左の線に寄せ、右に余白を残しましょう"), help: "position", x: 1 / 3 },
-    right: { label: t("右寄せ"), guide: t("右の線に寄せ、左に余白を残しましょう"), help: "position", x: 2 / 3 },
+    left: { label: t("左寄せ"), guide: t("左の線に寄せ、右に余白を残しましょう"), mirroredGuide, help: "position", x: 1 / 3 },
+    right: { label: t("右寄せ"), guide: t("右の線に寄せ、左に余白を残しましょう"), mirroredGuide, help: "position", x: 2 / 3 },
   },
   plush: {
     subject: { label: t("ぬいを主役に"), guide: t("ぬいの目の高さで中央に収めましょう"), help: "plush", x: 0.5, y: 0.5 },
