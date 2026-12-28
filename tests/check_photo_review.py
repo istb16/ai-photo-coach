@@ -18,17 +18,15 @@ SIMULATED_DETECTOR = """
     window.testSubjects = [];
     window.testOutline = undefined;
     window.testGuesses = [];
-    window.testCloser = [];
+    window.testLooks = [];
     window.closerLooks = 0;
 """ + simulated_detector("""{
     frame: ({outline, waitsForModels, findsGuesses}) => {
         if (waitsForModels) window.photoOutline = outline;
-        // Only a look at the whole photo asks for guesses.
-        const closer = waitsForModels && !findsGuesses && window.testGuesses.length > 0;
-        if (closer) window.closerLooks += 1;
-        return {
-            subjects: closer ? window.testCloser : window.testSubjects, guesses: window.testGuesses, outline: window.testOutline,
-        };
+        // In automatic mode, only a look at the whole photo asks for an outline.
+        const closer = waitsForModels && findsGuesses && !outline;
+        if (closer) return window.testLooks[window.closerLooks++] ?? {};
+        return {subjects: window.testSubjects, guesses: window.testGuesses, outline: window.testOutline};
     },
 }""")
 PERSON = {"left": 0.3, "top": 0.2, "width": 0.4, "height": 0.6, "kind": "person", "confidence": 0.9}
@@ -181,6 +179,25 @@ def check_conditions(page):
         isDeliberate("shade", {subject: {left: 0.3, width: 0.3, top: 0.2, height: 0.8}, light: {}}, {guided}))""") == [True, False]
 
 
+def check_ties(page):
+    """Which subject a photo is about when two are equally likely."""
+    settle = """(subjects) => {
+        const main = mainSubject(settleTie(subjects), "auto");
+        return main && [main.kind, main.left, main.top, main.width, main.height].map((value) => value.toFixed?.(2) ?? value);
+    }"""
+    horse = {"left": 0.3, "top": 0.4, "width": 0.4, "height": 0.4, "kind": "animal", "confidence": 0.7}
+    rider = {"left": 0.4, "top": 0.2, "width": 0.15, "height": 0.4, "kind": "person", "confidence": 0.75}
+    foal = {**horse, "left": 0.75, "width": 0.15, "height": 0.2, "confidence": 0.75}
+    both = ["animal", "0.30", "0.20", "0.40", "0.60"]
+    larger = ["animal", "0.30", "0.40", "0.40", "0.40"]
+    for subjects, expected in (
+        ([horse, rider], both), ([horse, {**rider, "left": 0.05}], None), ([horse, {**rider, "width": 0.05, "height": 0.2, "top": 0.3}], None),
+        ([horse, foal], larger), ([horse, {**foal, "height": 0.4, "width": 0.3}], None), ([{**horse, "left": 0}, foal], None),
+        ([horse, {**foal, "kind": "vehicle"}], None), ([horse], larger),
+    ):
+        assert page.evaluate(settle, subjects) == expected, (subjects, expected)
+
+
 def check_measurements(page):
     measure = """async (data) => {
         const image = new Image();
@@ -297,23 +314,41 @@ def check_chosen_photo(browser, url):
     choose(street(), [{**PERSON, "left": 0.45, "top": 0, "width": 0.15, "kind": "vehicle"}])
     expect(findings).to_contain_text("枠の端にあります")
 
-    # A small subject the first look was unsure of counts only once a closer look confirms it.
-    guess = {**PERSON, "left": 0.12, "top": 0.4, "width": 0.12, "height": 0.2, "confidence": 0.3}
-    closer = {**PERSON, "left": 0.32, "top": 0.3, "width": 0.32, "height": 0.4}
-    speck = {**guess, "width": 0.03, "height": 0.05}
-    for guesses, confirmed, looks, found in (
-        ([guess], [closer], 1, True), ([guess], [], 1, False), ([guess], [{**closer, "kind": "animal"}], 1, False),
-        ([guess, {**guess, "left": 0.13}], [closer], 1, True),
-        ([speck], [closer], 0, False), ([{**guess, "left": 0}], [closer], 0, False), ([{**guess, "kind": "food"}], [closer], 0, False),
-    ):
-        page.evaluate("([guesses, closer]) => Object.assign(window, {testGuesses: guesses, testCloser: closer, closerLooks: 0})", [guesses, confirmed])
-        choose(street())
+    def expect_found(found):
         if found:
             expect(findings).to_contain_text("枠をずらすと入ります")
         else:
             expect(status).to_have_text("気になる点は見つかりませんでした。")
-        assert page.evaluate("window.closerLooks") == looks, guesses
+
+    # A small subject the first look was unsure of counts only when one closer look is certain and the other agrees.
+    guess = {**PERSON, "left": 0.12, "top": 0.4, "width": 0.12, "height": 0.2, "confidence": 0.3}
+    wide = {**PERSON, "left": 0.32, "top": 0.3, "width": 0.32, "height": 0.4}
+    near = {**PERSON, "left": 0.25, "top": 0.19, "width": 0.5, "height": 0.62}
+    speck = {**guess, "width": 0.03, "height": 0.05}
+    certain = lambda subject: {"subjects": [subject], "guesses": [subject]}
+    unsure = lambda subject: {"guesses": [subject]}
+    for guesses, looks, count, found in (
+        ([guess], [certain(wide), certain(near)], 2, True), ([guess], [certain(wide), unsure(near)], 2, True),
+        ([guess], [unsure(wide), certain(near)], 2, True), ([guess], [unsure(wide), unsure(near)], 2, False),
+        ([guess], [certain(wide), {}], 2, False), ([guess], [{}, certain(near)], 1, False),
+        ([guess], [certain({**wide, "kind": "animal"})], 1, False),
+        ([guess, {**guess, "left": 0.13}], [certain(wide), certain(near)], 2, True),
+        ([speck], [certain(wide)], 0, False), ([{**guess, "left": 0}], [certain(wide)], 0, False),
+        ([{**guess, "kind": "food"}], [certain(wide)], 0, False),
+    ):
+        page.evaluate("([guesses, looks]) => Object.assign(window, {testGuesses: guesses, testLooks: looks, closerLooks: 0})", [guesses, looks])
+        choose(street())
+        expect_found(found)
+        assert page.evaluate("window.closerLooks") == count, (guesses, looks)
     page.evaluate("window.testGuesses = []")
+
+    # Something small of no known kind counts when it stands out. Something large may be part of a view.
+    small = {"left": 0.12, "top": 0.4, "width": 0.12, "height": 0.2}
+    for outline, found in ((small, True), ({**small, "width": 0.6}, False), ({**small, "left": 0}, False)):
+        page.evaluate("outline => { window.testOutline = outline; }", outline)
+        choose(street())
+        expect_found(found)
+    page.evaluate("window.testOutline = undefined")
 
     choose(street().filter(ImageFilter.GaussianBlur(4)))
     expect(findings).to_contain_text("撮り直すと良くなること")
@@ -464,6 +499,7 @@ def main():
         errors = record_errors(page)
         assert page.goto(args.url).ok
         check_conditions(page)
+        check_ties(page)
         check_measurements(page)
         assert not errors, errors
         page.close()

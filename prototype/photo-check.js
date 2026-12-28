@@ -143,7 +143,9 @@ const photoCheck = (() => {
       .filter((item) => { const { width, height } = visiblePart(item); return width > 0 && height > 0; });
     const inMain = ({ x, y }) => x > main.left && x < main.left + main.width && y > main.top && y < main.top + main.height;
     // The sensor knows the real horizon. The picture only shows lines, which can lean on purpose.
-    const leaning = tilt ?? (tabletopKinds.includes(main?.kind) || genre === "food" || genre === "plush" ? null : lean);
+    // In automatic mode, an unnamed subject is often a flower or a building, not something on a table.
+    const onTable = tabletopKinds.includes(main?.kind) && !(genre === "auto" && main.kind === "main");
+    const leaning = tilt ?? (onTable || genre === "food" || genre === "plush" ? null : lean);
     return {
       size, view, ratio: framing.ratio, angle: adjustments.angle,
       lean: leaning === null ? null : leaning + adjustments.angle,
