@@ -1,5 +1,8 @@
 "use strict";
 
+// For the front camera, whose preview shows the line on the other side.
+const mirroredGuide = t("線に寄せ、反対側に余白を残しましょう");
+
 // Guides fit on one line of a phone screen while framing. `help` is the matching section of the advice guide.
 const compositionPresets = {
   person: {
@@ -10,12 +13,12 @@ const compositionPresets = {
   food: {
     plate: { label: t("皿全体"), guide: t("真上から、皿全体を中央に"), help: "food", x: 0.5, y: 0.5 },
     detail: { label: t("高さ・断面"), guide: t("斜めから高さや断面を見せましょう"), help: "food", x: 0.5 },
-    thirds: { label: t("左寄せ"), guide: t("左の線に寄せ、右に余白を残しましょう"), help: "food", x: 1 / 3 },
+    thirds: { label: t("左寄せ"), guide: t("左の線に寄せ、右に余白を残しましょう"), mirroredGuide, help: "food", x: 1 / 3 },
   },
   object: {
     center: { label: t("中央"), guide: t("中央に置き、周りに余白を残しましょう"), help: "position", x: 0.5 },
-    left: { label: t("左寄せ"), guide: t("左の線に寄せ、右に余白を残しましょう"), help: "position", x: 1 / 3 },
-    right: { label: t("右寄せ"), guide: t("右の線に寄せ、左に余白を残しましょう"), help: "position", x: 2 / 3 },
+    left: { label: t("左寄せ"), guide: t("左の線に寄せ、右に余白を残しましょう"), mirroredGuide, help: "position", x: 1 / 3 },
+    right: { label: t("右寄せ"), guide: t("右の線に寄せ、左に余白を残しましょう"), mirroredGuide, help: "position", x: 2 / 3 },
   },
   plush: {
     subject: { label: t("ぬいを主役に"), guide: t("ぬいの目の高さで中央に収めましょう"), help: "plush", x: 0.5, y: 0.5 },
@@ -208,6 +211,9 @@ function outlineRequest(genre, point) {
 // Someone at least this tall compared with the tallest person, or face, belongs to the group.
 const groupShare = 0.6;
 
+// Someone, or an animal, at least this tall compared with the main person may be meant to stay in the picture.
+const companyShare = 0.35;
+
 // Someone cut off by the side of the picture, with less than half the width of the largest person inside it,
 // only happens to be there.
 function isBystander(person, main) {
@@ -248,6 +254,25 @@ function groupPeople(detected) {
   if (group.length < 2) return subjects;
   const everyone = { ...frameAround(group), kind: "person", people: group.length };
   return [everyone, ...subjects.filter(({ kind }) => kind !== "person")];
+}
+
+// Note on which sides of the main person others are left. Turning away from them would push them out of the picture.
+function withCompany(main, detected) {
+  if (main?.kind !== "person") return main;
+  const right = main.left + main.width;
+  const bottom = main.top + main.height;
+  const others = withoutBystanders(detected)
+    .filter(({ kind, height }) => ["person", "animal"].includes(kind) && height >= main.height * companyShare)
+    .map(({ left, top, width, height }) => ({ x: left + width / 2, y: top + height / 2 }));
+  return {
+    ...main,
+    company: {
+      left: others.some(({ x }) => x < main.left),
+      right: others.some(({ x }) => x > right),
+      above: others.some(({ y }) => y < main.top),
+      below: others.some(({ y }) => y > bottom),
+    },
+  };
 }
 
 // Toys photographed together get one frame.

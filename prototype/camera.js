@@ -31,6 +31,7 @@ const cameraFrame = video.closest(".camera-frame");
 const captureSize = document.querySelector("#camera-capture-size");
 const cameraControls = cameraView.querySelector(".camera-controls");
 const cameraHeading = cameraView.querySelector(".camera-heading");
+const switchButton = document.querySelector("#camera-switch");
 const settingsButton = document.querySelector("#camera-settings-open");
 const quickTools = document.querySelector("#camera-quick-tools");
 const toolControls = document.querySelector("#camera-tools");
@@ -66,6 +67,9 @@ let cameraMission = null;
 let cameraStream = null;
 let heldStream = null;
 let streamIsOriginal = false;
+let facing = "environment";
+// The front camera's preview works like a mirror. Positions and the saved photo keep the camera's own left and right.
+let mirrored = false;
 let lightTimer;
 const controlsVisibleFor = 4000;
 let controlsTimer;
@@ -92,6 +96,7 @@ let detecting = cameraOptions.detection;
 function setCapturing(active) {
   capturing = active;
   settingsButton.disabled = active;
+  switchButton.disabled = active;
 }
 
 function setAdvice(message, icon = "tip") {
@@ -216,6 +221,7 @@ function stopCamera(message = messages.idle, hold = false) {
   cameraStart.textContent = t("カメラを開始");
   modes.disabled = exporting;
   cameraStop.hidden = true;
+  switchButton.hidden = true;
   captureSize.hidden = true;
   setLiveCamera(false);
   shutter.disabled = true;
@@ -290,6 +296,8 @@ function setCameraMission(mission) {
 }
 
 function openPracticeCamera(genre, intent, mission = null, retaking = false) {
+  // Tasks name a side of the picture, which a mirrored preview would swap.
+  if (!retaking) facing = "environment";
   const subject = subjectMode.querySelector(`[value="${genre}"]`);
   subject.checked = true;
   subject.dispatchEvent(new Event("change", { bubbles: true }));
@@ -341,8 +349,18 @@ function syncCompositionTarget() {
   compositionTarget.dataset.guide = genre === "person" && intent === "full" ? "full" : "";
   compositionTarget.classList.toggle("target-x", preset?.x !== undefined);
   compositionTarget.classList.toggle("target-y", preset?.y !== undefined);
-  compositionTarget.style.setProperty("--target-x", `${(preset?.x ?? 0.5) * 100}%`);
+  compositionTarget.style.setProperty("--target-x", `${previewX(preset?.x ?? 0.5) * 100}%`);
   compositionTarget.style.setProperty("--target-y", `${(preset?.y ?? 0.5) * 100}%`);
+}
+
+// Convert between the picture and its preview, in either direction. `width` is for frames placed by their left edge.
+function previewX(x, width = 0) {
+  return mirrored ? 1 - x - width : x;
+}
+
+function setMirrored(value) {
+  mirrored = value;
+  cameraFrame.classList.toggle("mirrored", mirrored);
 }
 
 // Choose the subject by hand, or go back to finding it. Earlier results are about something else.
@@ -356,7 +374,7 @@ function setObjectPoint(point) {
 function moveObjectPoint(point) {
   objectPoint = point ? { x: clamp(point.x, 0, 1), y: clamp(point.y, 0, 1) } : null;
   if (!point) return;
-  objectMarker.style.left = `${objectPoint.x * 100}%`;
+  objectMarker.style.left = `${previewX(objectPoint.x) * 100}%`;
   objectMarker.style.top = `${objectPoint.y * 100}%`;
 }
 
@@ -381,16 +399,21 @@ function restingCue(scene) {
   return subjectGuides[scene.subject.kind] ? "guide" : "framed";
 }
 
+// A mirrored preview shows the line on the other side from the one the composition names.
+function liveGuide(preset) {
+  return (mirrored && preset?.mirroredGuide) || preset?.guide;
+}
+
 function showCue({ cue, fixed }, resting, { preset, subject }) {
   shownCue = fixed ? resting : cue;
   // Keep the tip for one check without a subject, as long as the cue itself stays.
   shownGuide = shownCue === "guide" ? preset?.guide ?? subjectGuides[subject?.kind] ?? shownGuide : "";
-  const suggestion = suggestions[cue];
+  const suggestion = suggestionFor(cue, mirrored);
   if (shownGuide) shownHelp = preset?.help ?? subject?.kind ?? shownHelp;
   else shownHelp = suggestions[shownCue]?.help ?? "";
   if (fixed) setGuidance(suggestion.fixed);
   else if (suggestion) setGuidance(suggestion.live, suggestion.icon, shownHelp);
-  else setGuidance(shownGuide || messages[cue], "tip", shownHelp);
+  else setGuidance((shownGuide && liveGuide(preset)) || shownGuide || messages[cue], "tip", shownHelp);
 }
 
 function currentSubject(now, intent, pixels) {
@@ -448,7 +471,7 @@ function checkFrame() {
       showLandscapeBoundary(canDetect ? horizontalBoundary(pixels, sampleWidth, sampleHeight) : null);
     } else if (canDetect) {
       subjectDetector.queue(now, crop, {
-        findsFaces, findsPlush: genre === "plush", outline: outlineRequest(genre, objectPoint),
+        findsFaces, findsFood: genre === "food", findsPlush: genre === "plush", outline: outlineRequest(genre, objectPoint),
       });
       subject = currentSubject(now, intent, pixels);
       if (findsFaces && (!subject || subject.kind === "person")) faces = mainFaces(subjectDetector.currentFaces(now));
@@ -482,7 +505,7 @@ function showSubject(subject) {
   // The frame takes the place of the marker while it follows the chosen subject.
   objectMarker.hidden = !objectPoint || !subjectFrame.hidden;
   if (!subject) return;
-  subjectFrame.style.left = `${subject.left * 100}%`;
+  subjectFrame.style.left = `${previewX(subject.left, subject.width) * 100}%`;
   subjectFrame.style.top = `${subject.top * 100}%`;
   subjectFrame.style.width = `${subject.width * 100}%`;
   subjectFrame.style.height = `${subject.height * 100}%`;
@@ -523,6 +546,89 @@ function showCameraProblem(message) {
   cameraAdvice.scrollIntoView({ block: "center" });
 }
 
+// Open the camera and show its picture. Returns false when something else has replaced this attempt.
+async function connectCamera(session) {
+  const stream = takeHeldStream() ?? await navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: {
+      facingMode: { ideal: facing },
+      width: { ideal: mode === "original" ? 4032 : 1920 },
+      height: { ideal: mode === "original" ? 3024 : 1080 },
+      frameRate: { ideal: 24, max: 30 },
+    },
+  });
+  if (session !== cameraSession) {
+    stopStream(stream);
+    return false;
+  }
+  cameraStream = stream;
+  streamIsOriginal = mode === "original";
+  for (const track of stream.getVideoTracks()) {
+    track.onended = () => {
+      if (stream === cameraStream) stopCamera(t("カメラとの接続が切れました。もう一度開始できます。"));
+      else if (stream === heldStream) releaseHeldCamera(t("カメラが止まり、色味の固定が外れました。"));
+    };
+  }
+  setMirrored(stream.getVideoTracks()[0].getSettings().facingMode === "user");
+  video.srcObject = stream;
+  await video.play();
+  return session === cameraSession;
+}
+
+function guideCamera() {
+  updateCaptureSize();
+  syncCompositionOptions();
+  cameraTools.sync(cameraStream);
+  cameraLevel.sync(true);
+  syncCameraSwitch();
+  updateDetection();
+  setGuidance(t("映像を確認しています。"));
+  checkFrame();
+  lightTimer = setInterval(checkFrame, 280);
+}
+
+// Offer the other camera only where the browser says which way this one faces and there is another.
+async function syncCameraSwitch() {
+  const stream = cameraStream;
+  switchButton.querySelector("span").textContent = mirrored ? t("背面カメラに切り替える") : t("前面カメラに切り替える");
+  if (!stream.getVideoTracks()[0].getSettings().facingMode) return;
+  const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+  if (stream !== cameraStream) return;
+  switchButton.hidden = devices.filter(({ kind }) => kind === "videoinput").length < 2;
+}
+
+// Phones run one camera at a time, so the running one stops first. The screen stays as it is meanwhile.
+async function switchCamera() {
+  if (capturing || !cameraStream) return;
+  const session = ++cameraSession;
+  const previous = facing;
+  facing = mirrored ? "environment" : "user";
+  clearInterval(lightTimer);
+  cameraTools.cancelCountdown();
+  cameraTools.resetZoom();
+  shutter.disabled = true;
+  switchButton.disabled = true;
+  stopStream(cameraStream);
+  cameraStream = null;
+  video.srcObject = null;
+  currentCrop = null;
+  setObjectPoint(null);
+  resetGuidance();
+  advisor.restart();
+  setAdvice(t("カメラを切り替えています。"));
+  try {
+    if (!await connectCamera(session)) return;
+    switchButton.disabled = false;
+    guideCamera();
+    switchButton.focus({ preventScroll: true });
+  } catch {
+    if (session !== cameraSession) return;
+    facing = previous;
+    stopCamera();
+    showCameraProblem(t("カメラを切り替えられませんでした。もう一度開始できます。"));
+  }
+}
+
 async function startCamera() {
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
     showCameraProblem(t("この環境ではカメラを使えません。Safariのプレビューを開くか、写真を整える画面で既存の写真を選んでください。"));
@@ -541,45 +647,15 @@ async function startCamera() {
     // Ask for the tilt first, while the tap still counts as one.
     await cameraLevel.allow();
     if (session !== cameraSession) return;
-    const stream = takeHeldStream() ?? await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: {
-        facingMode: { ideal: "environment" },
-        width: { ideal: mode === "original" ? 4032 : 1920 },
-        height: { ideal: mode === "original" ? 3024 : 1080 },
-        frameRate: { ideal: 24, max: 30 },
-      },
-    });
-    if (session !== cameraSession) {
-      stopStream(stream);
-      return;
-    }
-    cameraStream = stream;
-    streamIsOriginal = mode === "original";
-    for (const track of stream.getVideoTracks()) {
-      track.onended = () => {
-        if (stream === cameraStream) stopCamera(t("カメラとの接続が切れました。もう一度開始できます。"));
-        else if (stream === heldStream) releaseHeldCamera(t("カメラが止まり、色味の固定が外れました。"));
-      };
-    }
-    video.srcObject = stream;
-    await video.play();
-    if (session !== cameraSession) return;
+    if (!await connectCamera(session)) return;
 
     placeholder.hidden = true;
     cameraStart.hidden = true;
     cameraStop.hidden = false;
     setLiveCamera(true);
-    updateCaptureSize();
     cameraAdvice.after(subjectMode);
-    syncCompositionOptions();
-    cameraTools.sync(cameraStream);
-    cameraLevel.sync(true);
-    updateDetection();
-    setGuidance(t("映像を確認しています。"));
-    checkFrame();
+    guideCamera();
     (shutter.disabled ? cameraStop : shutter).focus({ preventScroll: true });
-    lightTimer = setInterval(checkFrame, 280);
   } catch (error) {
     if (session !== cameraSession) return;
     const message = error.name === "NotAllowedError"
@@ -625,14 +701,16 @@ async function captureThumbnail(capture) {
 function shotNote() {
   if (cameraMission) return cameraMission.review;
   if (shownGuide) return t("構図の目安：{guide}。", { guide: shownGuide });
-  return suggestions[shownCue]?.after ?? shotNotes[shownCue] ?? t("残したいものが枠に入っているか確認しましょう。");
+  return suggestionFor(shownCue, mirrored)?.after ?? shotNotes[shownCue] ?? t("残したいものが枠に入っているか確認しましょう。");
 }
 
 // What the camera was set to, for looking at the saved photo once more.
 function shotContext() {
   const usesDetection = cameraOptions.detection && cameraMission?.genre !== "auto" && !["plush", "landscape"].includes(genre);
+  const tilt = cameraLevel.tilt();
   return {
-    genre, intent: selectedIntent(), tilt: cameraLevel.tilt(), exposureChanged: cameraTools.exposureChanged(),
+    // The level measures the preview, so a photo that is not mirrored leans the other way.
+    genre, intent: selectedIntent(), tilt: mirrored && tilt !== null ? -tilt : tilt, mirrored, exposureChanged: cameraTools.exposureChanged(),
     findsSubjects: usesDetection, point: objectPoint, guided: true,
   };
 }
@@ -751,6 +829,7 @@ cameraHelp.addEventListener("click", () => { helpOpenedAt = performance.now(); }
 cameraSettings.onChange(applyCameraOptions);
 cameraSettings.onClose(showCameraControls);
 shutter.addEventListener("click", pressShutter);
+switchButton.addEventListener("click", switchCamera);
 subjectMode.addEventListener("change", ({ target, isTrusted }) => {
   if (target.name === "composition") {
     intents[genre] = target.value;
@@ -770,12 +849,13 @@ subjectMode.addEventListener("change", ({ target, isTrusted }) => {
   resetGuidance();
   advisor.restart();
   const chosen = compositionPresets[genre]?.[selectedIntent()];
-  setGuidance(chosen?.guide ?? messages.checking, "tip", chosen?.help);
+  setGuidance(liveGuide(chosen) ?? messages.checking, "tip", chosen?.help);
   checkFrame();
 });
 objectPicker.addEventListener("click", (event) => {
   // A keyboard click has no pointer position, so start from the center.
-  setObjectPoint(event.detail === 0 ? { x: 0.5, y: 0.5 } : pointWithin(objectPicker, event));
+  const { x, y } = event.detail === 0 ? { x: 0.5, y: 0.5 } : pointWithin(objectPicker, event);
+  setObjectPoint({ x: previewX(x), y });
   resetGuidance();
   if (genre === "object") setGuidance(messages.marked);
 });
@@ -787,7 +867,7 @@ objectPicker.addEventListener("keydown", (event) => {
   const step = arrowSteps[event.key];
   if (!step || !objectPoint) return;
   event.preventDefault();
-  setObjectPoint({ x: objectPoint.x + step.x, y: objectPoint.y + step.y });
+  setObjectPoint({ x: previewX(previewX(objectPoint.x) + step.x), y: objectPoint.y + step.y });
 });
 clearObjectMarker.addEventListener("click", () => {
   setObjectPoint(null);

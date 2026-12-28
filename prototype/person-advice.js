@@ -60,6 +60,11 @@ function isGroupAtSide(group, limit) {
   return (left < limit) !== (right < limit);
 }
 
+// People who pose together face the camera from nearby. Players, a conversation or passers-by are apart for a reason.
+function isPosing(faces) {
+  return faces.every((face) => !facingSide(face) && face.height >= 0.08);
+}
+
 function hasGroupGap(faces) {
   const centers = faces.map(({ left, width }) => left + width / 2);
   const gaps = centers.slice(1).map((center, index) => center - centers[index]);
