@@ -20,6 +20,7 @@ function certainty(value, limit, clear) {
 // Moving the camera toward the subject shifts the subject toward its place in the preview.
 function sidewaysShift({ subject, preset }, direction, showing) {
   if (!subject || (preset && preset.x === undefined)) return null;
+  if (direction > 0 ? subject.company?.left : subject.company?.right) return null;
   const shift = subject.left + subject.width / 2 - (preset?.x ?? 0.5);
   if (!preset && kindsWithRoomAhead.includes(subject.kind)) return certainty(shift * direction, showing ? 0.17 : 0.22, 0.4);
   return certainty(shift * direction, showing ? 0.07 : 0.12, 0.3);
@@ -27,6 +28,7 @@ function sidewaysShift({ subject, preset }, direction, showing) {
 
 function uprightShift({ subject, preset }, direction, showing) {
   if (!subject || preset) return null;
+  if (direction > 0 ? subject.company?.above : subject.company?.below) return null;
   return certainty((subject.top + subject.height / 2 - 0.5) * direction, showing ? 0.1 : 0.15, 0.35);
 }
 
@@ -60,7 +62,10 @@ const suggestions = {
       const space = edgeSpace(subject);
       // A portrait from the waist up reaches the bottom on purpose.
       if (!preset && subject.kind === "person") delete space.bottom;
-      return Math.min(...Object.values(space)) < (showing ? 0.06 : 0.04) ? 1 : 0;
+      const limit = showing ? 0.06 : 0.04;
+      // Hands, or people held close together, fill the picture on purpose.
+      if (!preset && subject.kind === "person" && Math.max(space.left, space.right) < limit) return 0;
+      return Math.min(...Object.values(space)) < limit ? 1 : 0;
     },
     live: bilingual("枠の端にあります。少し引きましょう", "Close to the edge. Step back a little"),
     after: bilingual("主役が枠の端にあります。全体を残すなら、少し引いて撮り直しましょう。",
@@ -110,7 +115,7 @@ const suggestions = {
   },
   groupGap: {
     aim: "frame", effect: 0.8, icon: "move", help: "group",
-    when: ({ faces }) => faces.length < 3 ? null : hasGroupGap(faces) ? 0.9 : 0,
+    when: ({ faces }) => faces.length < 3 || !isPosing(faces) ? null : hasGroupGap(faces) ? 0.9 : 0,
     live: bilingual("端の人に少し寄ってもらいましょう", "Ask the one at the end to move in"),
     after: bilingual("端の人が少し離れています。撮り直すなら、少し寄ってもらいましょう。",
       "The person at the end is a little apart. To retake, ask them to move closer."),
@@ -347,6 +352,24 @@ const suggestions = {
   },
 };
 
+// The front camera faces the person holding it, so turning it to its right means turning it to their left.
+// The saved photo is not mirrored, so the note after the capture avoids naming a side.
+const centerAgain = bilingual("主役の位置が少しずれています。撮り直すなら、画面を見ながら位置を合わせましょう。",
+  "Your subject is a little out of place. To retake, use the preview to line it up.");
+const frontSuggestions = {
+  gazeRight: suggestions.gazeLeft,
+  gazeLeft: suggestions.gazeRight,
+  right: { ...suggestions.left, after: centerAgain },
+  left: { ...suggestions.right, after: centerAgain },
+};
+
+// What to say for a suggestion, for a picture from the back or the front camera.
+function suggestionFor(name, front) {
+  return (front && frontSuggestions[name]) || suggestions[name];
+}
+
+// Even when company keeps a suggestion back, the subject is not in its place yet.
 function needsFraming(scene) {
-  return Object.values(suggestions).some(({ aim, when }) => aim === "frame" && when(scene, false));
+  const alone = { ...scene, subject: scene.subject && { ...scene.subject, company: null } };
+  return Object.values(suggestions).some(({ aim, when }) => aim === "frame" && when(alone, false));
 }

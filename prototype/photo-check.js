@@ -369,7 +369,7 @@ const photoCheck = (() => {
       view.width * small.width, view.height * small.height, 0, 0, 48, 64);
     const pixels = drawing.getImageData(0, 0, 48, 64).data;
     const main = seen && mainSubject(seen.subjects, genre, intent);
-    const subject = main && withinArea(main, view);
+    const subject = main && withinArea(withCompany(main, seen.subjects), view);
     const people = !main || main.kind === "person";
     const faces = seen?.faces.length && people ? mainFaces(seen.faces).map((face) => withinArea(face, view)) : [];
     const subjects = (seen?.subjects ?? []).map((item) => item === main ? subject : withinArea(item, view))
@@ -409,7 +409,7 @@ const photoCheck = (() => {
     }
     const findings = Object.entries(judged).filter(([, sure]) => sure).map(([name, sure]) => {
       const own = photoSuggestions[name];
-      const { aim, effect, after, help } = own ?? suggestions[name];
+      const { aim, effect, after, help } = own ?? suggestionFor(name, context.mirrored);
       return { name, aim, score: sure * effect, text: own ? own.text(photo) : after, fix: own?.fix?.(photo) ?? null, help };
     });
     // One suggestion for each aim is enough: following it changes the others.

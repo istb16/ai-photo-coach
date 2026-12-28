@@ -142,7 +142,7 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
   }
 
   function select(now, genre, intent) {
-    return isCurrent(now) ? mainSubject(subjects, genre, intent) : null;
+    return isCurrent(now) ? withCompany(mainSubject(subjects, genre, intent), subjects) : null;
   }
 
   // What stands out in the picture, null when nothing does, or undefined when that is unknown.
