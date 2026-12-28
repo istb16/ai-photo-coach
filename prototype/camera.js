@@ -463,11 +463,13 @@ function checkFrame() {
     const scene = {
       genre, intent, preset, subject, faces, light,
       comparison: subject && measureSubject(pixels, sampleWidth, sampleHeight, subject),
+      sides: subject ? subjectDetector.currentSides(now, subject) : undefined,
       tilt: cameraLevel.tilt(),
       shake: shakeMeter.level(),
       exposureChanged: cameraTools.exposureChanged(),
       lightOnly: lightMission,
     };
+    if (subject && needsOutline(scene)) subjectDetector.compare(now, crop, subject);
     const resting = restingCue(scene);
     const advised = advisor.next(scene, resting, now);
     if (advised && now >= problemUntil) showCue(advised, resting, scene);

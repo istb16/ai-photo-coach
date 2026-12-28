@@ -32,9 +32,14 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
   let subjects = [];
   let faces = [];
   let outline;
+  // The latest comparison of a subject with its surroundings, and the subject it is about.
+  let compared = null;
+  let comparing = null;
+  let comparedAt = -Infinity;
   let timeout;
 
   function forget() {
+    compared = null;
     subjects = [];
     faces = [];
     outline = undefined;
@@ -48,6 +53,7 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
     busy = false;
     sentAt = -Infinity;
     receivedAt = -Infinity;
+    comparedAt = -Infinity;
     requestedView = null;
     forget();
   }
@@ -86,6 +92,10 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
       }
       busy = false;
       onUpdate();
+    } else if (data.type === "compared") {
+      // The next regular check uses it. An extra one now would confirm a suggestion too early.
+      if (requestedView === currentView) compared = { sides: data.sides, subject: comparing };
+      busy = false;
     } else if (data.type === "unavailable") {
       useGrid();
     }
@@ -121,19 +131,40 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
     currentView = {};
     forget();
     receivedAt = -Infinity;
+    comparedAt = -Infinity;
   }
 
-  function queue(now, crop, { findsFaces, findsPlush, outline: wanted }) {
-    if (!ready || busy || now - sentAt < 800) return;
+  // Draw the current picture and hand it to the worker.
+  function send(crop, message) {
     const content = drawDetectorInput(context, video, crop);
     const { data } = context.getImageData(0, 0, detectorInput, detectorInput);
     busy = true;
-    sentAt = now;
     requestedView = currentView;
     timeout = setTimeout(() => {
       closeWith(t("検出に時間がかかっています。枠を見ながら撮影できます。"));
     }, 5000);
-    worker.postMessage({ type: "frame", buffer: data.buffer, content, findsFaces, findsPlush, outline: wanted }, [data.buffer]);
+    worker.postMessage({ ...message, buffer: data.buffer, content }, [data.buffer]);
+  }
+
+  function queue(now, crop, { findsFaces, findsPlush, outline: wanted }) {
+    if (!ready || busy || now - sentAt < 800) return;
+    sentAt = now;
+    send(crop, { type: "frame", findsFaces, findsPlush, outline: wanted });
+  }
+
+  // Compare both sides of the subject's outline now and then, between two looks for subjects.
+  function compare(now, crop, subject) {
+    if (!ready || busy || now - comparedAt < 1600) return;
+    comparedAt = now;
+    comparing = subject;
+    send(crop, { type: "compare", subject });
+  }
+
+  // Undefined until this subject has been compared, and null when this device cannot do it.
+  function currentSides(now, subject) {
+    const applies = compared && now - comparedAt <= 4000 && compared.subject.kind === subject.kind
+      && nearbySubject(compared.subject, subject);
+    return applies ? compared.sides : undefined;
   }
 
   function isCurrent(now) {
@@ -153,7 +184,7 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
     return isCurrent(now) ? faces : [];
   }
 
-  return { start, close, release, track, queue, select, currentFaces, currentOutline, hasSubjects: () => ready && subjects.length > 0 };
+  return { start, close, release, track, queue, compare, select, currentFaces, currentOutline, currentSides, hasSubjects: () => ready && subjects.length > 0 };
 }
 
 // Look for subjects in a saved photo, one area at a time. Every call can fail, for example once it is closed.
@@ -202,6 +233,12 @@ function createPhotoDetector(handover) {
       const { data } = context.getImageData(0, 0, detectorInput, detectorInput);
       worker.postMessage({ type: "frame", buffer: data.buffer, content, findsFaces, findsGuesses, outline, waitsForModels: true }, [data.buffer]);
       return receive("result");
+    },
+    async compare(picture, crop, subject) {
+      const content = drawDetectorInput(context, picture, crop);
+      const { data } = context.getImageData(0, 0, detectorInput, detectorInput);
+      worker.postMessage({ type: "compare", buffer: data.buffer, content, subject, waitsForModels: true }, [data.buffer]);
+      return (await receive("compared")).sides;
     },
     close() {
       worker.terminate();

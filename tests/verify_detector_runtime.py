@@ -130,6 +130,17 @@ def check_outline(outline, box):
     assert found[0] <= outline["point"]["x"] <= found[2] and found[1] <= outline["point"]["y"] <= found[3], outline
 
 
+def compare(page, path, subject):
+    with Image.open(path) as source:
+        photo = source.convert("RGBA")
+    photo = photo.resize((416, 416))
+    return page.evaluate("""({data, subject}) => {
+        const {buffer} = Uint8ClampedArray.from(atob(data), ch => ch.charCodeAt(0));
+        const content = {x: 0, y: 0, width: 416, height: 416};
+        return window.sendDetectorFixture({type: "compare", buffer, content, subject, waitsForModels: true}, [buffer]);
+    }""", {"data": base64.b64encode(photo.tobytes()).decode("ascii"), "subject": subject})
+
+
 def verify_outlines(browser, url):
     labels = {label["file"]: label["box"] for label in json.loads((EVALUATION / "labels.json").read_text())}
     context = browser.new_context()
@@ -148,6 +159,12 @@ def verify_outlines(browser, url):
     assert not detect(page, person, outline={"clear": True})["outlineChecked"]
     result = detect(page, person, outline={"besides": ["goods"]})
     assert result["outlineChecked"] and result["outline"] is None, result
+
+    # A subject in front of its surroundings: both sides are measured, along a clear outline.
+    left, top, right, bottom = labels[first]
+    answer = compare(page, EVALUATION / first, {"left": left, "top": top, "width": right - left, "height": bottom - top})
+    assert answer["type"] == "compared" and answer["sides"]["unclear"] < 0.5, answer
+    assert all(answer["sides"][part] is not None for part in ("lightest", "around", "edgeGap", "shared")), answer
 
     # A chosen subject needs only its outline, and no known kinds.
     start_worker(page)
@@ -169,6 +186,9 @@ def verify_outlines(browser, url):
     for _ in range(3):
         result = detect(page, EVALUATION / first, outline={"clear": True})
         assert result["type"] == "result" and not result["outlineChecked"], result
+    # Null tells the app to decide by the frame alone.
+    whole = {"left": 0.25, "top": 0.25, "width": 0.5, "height": 0.5}
+    assert compare(page, EVALUATION / first, whole) == {"type": "compared", "sides": None}
     context.close()
 
 

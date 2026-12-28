@@ -158,6 +158,7 @@ let faceModel = null;
 let faceModelRequest = null;
 let outlineModel = null;
 let outlineModelRequest = null;
+let outlineModelSettled = false;
 let slowOutlines = 0;
 
 async function fetchRuntime() {
@@ -188,7 +189,8 @@ async function findFaces(pixels, content, waits) {
 }
 
 function requestOutlineModel() {
-  outlineModelRequest ??= createOutlineModel(ort).then((model) => { outlineModel = model; }, () => {});
+  outlineModelRequest ??= createOutlineModel(ort).then((model) => { outlineModel = model; }, () => {})
+    .then(() => { outlineModelSettled = true; });
   return outlineModelRequest;
 }
 
@@ -205,17 +207,22 @@ function holdsAnother(outline, subjects) {
   });
 }
 
+// On a phone that needs too long for this, go on with the detector and the manual marker.
+async function timeOutline(look) {
+  const startedAt = performance.now();
+  const result = await look(outlineModel);
+  slowOutlines = performance.now() - startedAt > slowestOutline ? slowOutlines + 1 : 0;
+  if (slowOutlines === 3) outlineModel = null;
+  return result;
+}
+
 // Undefined means that the model could not look, and null that nothing stands out.
 async function findOutline(pixels, content, wanted, subjects, waits) {
   const request = requestOutlineModel();
   if (waits) await request;
   if (!outlineModel) return undefined;
   try {
-    const startedAt = performance.now();
-    const outline = await outlineModel.find(pixels, modelSize, content, wanted);
-    // On a phone that needs too long for this, go on with the detector and the manual marker.
-    slowOutlines = performance.now() - startedAt > slowestOutline ? slowOutlines + 1 : 0;
-    if (slowOutlines === 3) outlineModel = null;
+    const outline = await timeOutline((model) => model.find(pixels, modelSize, content, wanted));
     if (outline && wanted.alone && holdsAnother(outline, subjects)) return null;
     const isPerson = !wanted.point && outline
       && subjects.some((subject) => subject.kind === "person" && overlap(subject, outline) > 0.5);
@@ -223,6 +230,19 @@ async function findOutline(pixels, content, wanted, subjects, waits) {
   } catch {
     outlineModel = null;
     return undefined;
+  }
+}
+
+// Compare one subject with its surroundings. Undefined means that the model is still loading, and null that it cannot run here.
+async function compareSubject({ buffer, content, subject, waitsForModels }) {
+  const request = requestOutlineModel();
+  if (waitsForModels) await request;
+  if (!outlineModel) return outlineModelSettled ? null : undefined;
+  try {
+    return await timeOutline((model) => model.compare(new Uint8ClampedArray(buffer), modelSize, content, subject));
+  } catch {
+    outlineModel = null;
+    return null;
   }
 }
 
@@ -256,9 +276,13 @@ self.addEventListener("message", async (event) => {
     return;
   }
 
-  if (event.data.type !== "frame" || processing) return;
+  if (!["frame", "compare"].includes(event.data.type) || processing) return;
   processing = true;
   try {
+    if (event.data.type === "compare") {
+      self.postMessage({ type: "compared", sides: await compareSubject(event.data) });
+      return;
+    }
     const { buffer, content, findsFaces, findsPlush, findsGuesses, outline: wanted, waitsForModels } = event.data;
     const pixels = new Uint8ClampedArray(buffer);
     const { subjects, guesses } = runtime && !wanted?.point

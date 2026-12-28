@@ -738,8 +738,8 @@ def main():
             // The app still runs the real guidance logic. Only detector results are simulated.
             window.Worker = class extends EventTarget {
                 postMessage({type, outline}) {
-                    if (type !== "init") window.sentOutline = outline;
-                    const data = type === "init" ? {type: "ready"}
+                    if (type === "frame") window.sentOutline = outline;
+                    const data = type === "init" ? {type: "ready"} : type === "compare" ? {type: "compared", sides: null}
                         : {type: "result", subjects: window.testSubjects, faces: window.testFaces, outline: window.testOutline};
                     queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", {data})));
                 }

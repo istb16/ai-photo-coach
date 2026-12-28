@@ -1,3 +1,5 @@
+import { compareSides } from "./outline-comparison.js";
+
 // Outline whatever stands out in the picture, without naming it. This finds subjects the detector has no class for.
 const size = 160;
 const gridSize = 80;
@@ -8,12 +10,13 @@ const deviations = [0.229, 0.224, 0.225];
 const smallestShare = 0.01;
 const largestShare = 0.8;
 const largestRival = 0.5;
+// How much around a subject to compare it with, as a share of its frame.
+const surroundings = 0.4;
 
-// Shrink one area of the square frame to the model's input, averaging the pixels that fall together.
-function readPixels(ort, pixels, frameSize, area) {
+// Shrink one area of the square frame to the model's size, averaging the pixels that fall together.
+function shrinkArea(pixels, frameSize, area) {
   const count = size * size;
   const channels = new Float32Array(count * 3);
-  let brightest = 1;
   for (let y = 0; y < size; y += 1) {
     const top = Math.floor(area.y + y * area.height / size);
     const bottom = Math.max(top + 1, Math.floor(area.y + (y + 1) * area.height / size));
@@ -26,15 +29,20 @@ function readPixels(ort, pixels, frameSize, area) {
         for (let row = top; row < bottom; row += 1) {
           for (let column = left; column < right; column += 1) sum += pixels[(row * frameSize + column) * 4 + channel];
         }
-        const value = sum / total;
-        channels[channel * count + y * size + x] = value;
-        brightest = Math.max(brightest, value);
+        channels[channel * count + y * size + x] = sum / total;
       }
     }
   }
+  return channels;
+}
+
+function modelInput(ort, colors) {
+  const count = size * size;
+  const channels = new Float32Array(colors.length);
+  const brightest = colors.reduce((most, value) => Math.max(most, value), 1);
   for (let i = 0; i < channels.length; i += 1) {
     const channel = Math.floor(i / count);
-    channels[i] = (channels[i] / brightest - means[channel]) / deviations[channel];
+    channels[i] = (colors[i] / brightest - means[channel]) / deviations[channel];
   }
   return new ort.Tensor("float32", channels, [1, 3, size, size]);
 }
@@ -114,8 +122,10 @@ export async function createOutlineModel(ort) {
   const url = new URL("./models/u2netp-160.919dd292.onnx", import.meta.url).href;
   const runtime = await ort.InferenceSession.create(url, { executionProviders: ["wasm"] });
 
-  async function run(pixels, frameSize, area) {
-    const input = readPixels(ort, pixels, frameSize, area);
+  const run = (pixels, frameSize, area) => outline(shrinkArea(pixels, frameSize, area));
+
+  async function outline(colors) {
+    const input = modelInput(ort, colors);
     let outputs;
     try {
       outputs = await runtime.run({ [runtime.inputNames[0]]: input });
@@ -156,10 +166,31 @@ export async function createOutlineModel(ort) {
     if (point) return findAt(pixels, frameSize, content, point);
     const main = mainRegion(await run(pixels, frameSize, content), clear ? 0.8 : 1.5);
     if (!main) return null;
-    const outline = describe(main);
+    const found = describe(main);
     // Something that spans the picture is more likely a wall, a table or a view.
-    return clear && (outline.width === 1 || outline.height === 1) ? null : outline;
+    return clear && (found.width === 1 || found.height === 1) ? null : found;
   }
 
-  return { find };
+  // Look closely at one subject, and compare it with what is right around it.
+  async function compare(pixels, frameSize, content, subject) {
+    const left = Math.max(0, subject.left - subject.width * surroundings);
+    const top = Math.max(0, subject.top - subject.height * surroundings);
+    const width = Math.min(1, subject.left + subject.width * (1 + surroundings)) - left;
+    const height = Math.min(1, subject.top + subject.height * (1 + surroundings)) - top;
+    const colors = shrinkArea(pixels, frameSize, {
+      x: content.x + left * content.width, y: content.y + top * content.height,
+      width: width * content.width, height: height * content.height,
+    });
+    const grid = await outline(colors);
+    const count = size * size;
+    const channels = [0, 1, 2].map((channel) => shrink(colors.subarray(channel * count, (channel + 1) * count)));
+    const across = (x) => (x - left) / width * gridSize;
+    const down = (y) => (y - top) / height * gridSize;
+    return compareSides(grid, channels, {
+      left: across(subject.left), top: down(subject.top),
+      right: across(subject.left + subject.width), bottom: down(subject.top + subject.height),
+    }, gridSize);
+  }
+
+  return { find, compare };
 }

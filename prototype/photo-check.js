@@ -250,6 +250,28 @@ const photoCheck = (() => {
     return { subjects, faces: facesOfPeople(faces, subjects) };
   }
 
+  // Read what the camera reads from a small sample of one area.
+  function sampleArea(picture, area) {
+    const sample = document.createElement("canvas");
+    [sample.width, sample.height] = [48, 64];
+    const drawing = sample.getContext("2d", { willReadFrequently: true });
+    drawing.drawImage(picture, area.left * picture.width, area.top * picture.height,
+      area.width * picture.width, area.height * picture.height, 0, 0, 48, 64);
+    return drawing.getImageData(0, 0, 48, 64).data;
+  }
+
+  // Compare the subject with its surroundings, when a suggestion may depend on it.
+  async function compareSubject(image, size, small, { genre, intent, exposureChanged = false }, { subjects, faces }, detector) {
+    const subject = mainSubject(subjects, genre, intent);
+    if (!subject) return undefined;
+    const pixels = sampleArea(small, wholePhoto);
+    const scene = {
+      genre, subject, faces: subject.kind === "person" ? faces : [], light: measureLight(pixels, 48, 64),
+      comparison: measureSubject(pixels, 48, 64, subject), exposureChanged,
+    };
+    return needsOutline(scene) ? detector.compare(image, [0, 0, size.width, size.height], subject) : undefined;
+  }
+
   // Close the worker that the camera left for this photo, when the photo is not going to use it.
   function dropHandover(context) {
     context.handover?.worker.terminate();
@@ -278,19 +300,22 @@ const photoCheck = (() => {
       await nextStep();
       const half = drawn(picture, picture, 512);
       const lean = measureLean(lumaOf(half), half.width, half.height);
+      const small = drawn(picture, picture, 256);
       let seen = null;
+      let sides;
       if (context.findsSubjects) {
         try {
           job.detector = createPhotoDetector(context.handover);
           context.handover = null;
           seen = await findSubjects(image, size, context, job.detector);
+          sides = await compareSubject(image, size, small, context, seen, job.detector);
         } catch {
           // Without detection, light, tilt and sharpness still count.
         } finally {
           job.detector?.close();
         }
       }
-      return { context, size, blocks, streaks, brightest, lean, seen, small: drawn(picture, picture, 256) };
+      return { context, size, blocks, streaks, brightest, lean, seen, sides, small };
     } finally {
       dropHandover(context);
       releaseImage(resource);
@@ -358,15 +383,10 @@ const photoCheck = (() => {
   }
 
   // Everything the suggestions read, for the part of the photo that the chosen format shows.
-  function describe({ context, size, blocks, streaks, brightest, lean, seen, small }, framing, adjustments) {
+  function describe({ context, size, blocks, streaks, brightest, lean, seen, sides, small }, framing, adjustments) {
     const { genre, intent, tilt = null, exposureChanged = false } = context;
     const view = visibleArea(size, framing);
-    const sample = document.createElement("canvas");
-    [sample.width, sample.height] = [48, 64];
-    const drawing = sample.getContext("2d", { willReadFrequently: true });
-    drawing.drawImage(small, view.left * small.width, view.top * small.height,
-      view.width * small.width, view.height * small.height, 0, 0, 48, 64);
-    const pixels = drawing.getImageData(0, 0, 48, 64).data;
+    const pixels = sampleArea(small, view);
     const main = seen && mainSubject(seen.subjects, genre, intent);
     const subject = main && withinArea(main, view);
     const people = !main || main.kind === "person";
@@ -387,6 +407,7 @@ const photoCheck = (() => {
         genre, intent, preset: compositionPresets[genre]?.[intent], subject, faces,
         light: measureLight(pixels, 48, 64),
         comparison: subject && measureSubject(pixels, 48, 64, visiblePart(subject)),
+        sides,
         tilt: null, shake: null, exposureChanged: exposureChanged || adjustments.brightness !== 0,
       },
     };
