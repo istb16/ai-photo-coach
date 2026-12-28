@@ -123,7 +123,7 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
     receivedAt = -Infinity;
   }
 
-  function queue(now, crop, { findsFaces, findsPlush, outline: wanted }) {
+  function queue(now, crop, { findsFaces, findsFood, findsPlush, outline: wanted }) {
     if (!ready || busy || now - sentAt < 800) return;
     const content = drawDetectorInput(context, video, crop);
     const { data } = context.getImageData(0, 0, detectorInput, detectorInput);
@@ -133,7 +133,8 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
     timeout = setTimeout(() => {
       closeWith(t("検出に時間がかかっています。枠を見ながら撮影できます。"));
     }, 5000);
-    worker.postMessage({ type: "frame", buffer: data.buffer, content, findsFaces, findsPlush, outline: wanted }, [data.buffer]);
+    const message = { type: "frame", buffer: data.buffer, content, findsFaces, findsFood, findsPlush, outline: wanted };
+    worker.postMessage(message, [data.buffer]);
   }
 
   function isCurrent(now) {
@@ -197,10 +198,11 @@ function createPhotoDetector(handover) {
 
   return {
     start,
-    find(picture, crop, { findsFaces = false, findsGuesses = false, outline = null } = {}) {
+    find(picture, crop, { findsFaces = false, findsFood = false, findsGuesses = false, outline = null } = {}) {
       const content = drawDetectorInput(context, picture, crop);
       const { data } = context.getImageData(0, 0, detectorInput, detectorInput);
-      worker.postMessage({ type: "frame", buffer: data.buffer, content, findsFaces, findsGuesses, outline, waitsForModels: true }, [data.buffer]);
+      const message = { type: "frame", buffer: data.buffer, content, findsFaces, findsFood, findsGuesses, outline, waitsForModels: true };
+      worker.postMessage(message, [data.buffer]);
       return receive("result");
     },
     close() {
