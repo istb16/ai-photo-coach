@@ -27,6 +27,9 @@ const targetClasses = new Map([
 const bowlClass = 45;
 const tableClass = 60;
 const wholeDish = { bowlAndTable: 0.45, food: 0.04, area: 0.2, clearFood: 0.6 };
+// A lunch box or a long plate of sushi often lacks that trace. Food found on it, and an outline of the same place,
+// tell it from a table.
+const outlinedDish = { bowlAndTable: 0.4, area: 0.1, overlap: 0.6 };
 // With plush toys chosen, a less certain teddy bear counts too. Toys shaped like people score lower.
 const chosenPlushMinimum = 0.35;
 const sampleCount = modelSize * modelSize;
@@ -75,10 +78,14 @@ function overlap(a, b) {
   return intersection / (a.width * a.height + b.width * b.height - intersection);
 }
 
+function isMostlyOn(subject, place) {
+  return sharedArea(subject, place) >= subject.width * subject.height * 0.6;
+}
+
 // Show a whole dish as one subject, in place of the food and tableware found on it.
 function withWholeDish(subjects, dish) {
   if (!dish) return subjects;
-  const onDish = subjects.filter((subject) => sharedArea(subject, dish) >= subject.width * subject.height * 0.6);
+  const onDish = subjects.filter((subject) => isMostlyOn(subject, dish));
   const parts = onDish.filter(({ kind }) => ["food", "dish"].includes(kind));
   // A cup on its saucer, or a bag on a table, looks like a dish too.
   if (!parts.length && onDish.some(({ kind }) => kind !== "person")) return subjects;
@@ -92,6 +99,7 @@ function withWholeDish(subjects, dish) {
 // Each row holds 80 class scores, then 8 distance bins for each side of the box.
 // Rows cover the grid of every stride in turn, from the finest to the coarsest.
 // `share` lowers the confidence each kind needs, to collect guesses for a closer look.
+// `servings` are places with food on them that may each be a whole dish, for the outline model to decide.
 function decode(output, content, { findsPlush = false, share = 1 } = {}) {
   const rowSize = 112;
   const grids = strides.map((stride) => Math.ceil(modelSize / stride));
@@ -99,6 +107,7 @@ function decode(output, content, { findsPlush = false, share = 1 } = {}) {
   if (output.dims.at(-1) !== rowSize || output.dims.at(-2) !== rowCount) throw new Error("Unexpected NanoDet output");
   const { data } = output;
   const hits = [];
+  const servings = [];
   let dish = null;
   let dishScore = wholeDish.bowlAndTable;
   const clip = (value) => Math.max(0, Math.min(1, value));
@@ -122,7 +131,8 @@ function decode(output, content, { findsPlush = false, share = 1 } = {}) {
       const bowl = data[offset + bowlClass];
       const table = data[offset + tableClass];
       const mayBeDish = bowl + table >= dishScore && foodClasses.some((label) => data[offset + label] >= wholeDish.food);
-      if (!isHit && !mayBeDish) continue;
+      const mayBeServing = bowl + table >= outlinedDish.bowlAndTable;
+      if (!isHit && !mayBeDish && !mayBeServing) continue;
 
       const x = (point % grid) * stride;
       const y = Math.floor(point / grid) * stride;
@@ -139,6 +149,9 @@ function decode(output, content, { findsPlush = false, share = 1 } = {}) {
         dish = { left, top, width, height, confidence: Math.max(bowl, table), kind: "food" };
         dishScore = bowl + table;
       }
+      if (mayBeServing && width * height >= outlinedDish.area) {
+        servings.push({ left, top, width, height, confidence: Math.max(bowl, table), score: bowl + table });
+      }
     }
   }
 
@@ -149,7 +162,11 @@ function decode(output, content, { findsPlush = false, share = 1 } = {}) {
     picked.push(hit);
     if (picked.length === 12) break;
   }
-  return withWholeDish(picked, dish);
+  const foods = picked.filter(({ kind }) => kind === "food");
+  return {
+    subjects: withWholeDish(picked, dish),
+    servings: dish ? [] : servings.filter((serving) => foods.some((food) => isMostlyOn(food, serving))),
+  };
 }
 
 let runtime;
@@ -206,7 +223,7 @@ function holdsAnother(outline, subjects) {
 }
 
 // Undefined means that the model could not look, and null that nothing stands out.
-async function findOutline(pixels, content, wanted, subjects, waits) {
+async function runOutline(pixels, content, wanted, waits) {
   const request = requestOutlineModel();
   if (waits) await request;
   if (!outlineModel) return undefined;
@@ -216,14 +233,31 @@ async function findOutline(pixels, content, wanted, subjects, waits) {
     // On a phone that needs too long for this, go on with the detector and the manual marker.
     slowOutlines = performance.now() - startedAt > slowestOutline ? slowOutlines + 1 : 0;
     if (slowOutlines === 3) outlineModel = null;
-    if (outline && wanted.alone && holdsAnother(outline, subjects)) return null;
-    const isPerson = !wanted.point && outline
-      && subjects.some((subject) => subject.kind === "person" && overlap(subject, outline) > 0.5);
-    return isPerson ? null : outline;
+    return outline;
   } catch {
     outlineModel = null;
     return undefined;
   }
+}
+
+async function findOutline(pixels, content, wanted, subjects, waits) {
+  const outline = await runOutline(pixels, content, wanted, waits);
+  if (!outline) return outline;
+  if (wanted.alone && holdsAnother(outline, subjects)) return null;
+  const isPerson = !wanted.point && subjects.some((subject) => subject.kind === "person" && overlap(subject, outline) > 0.5);
+  return isPerson ? null : outline;
+}
+
+// The outline follows the edge of a dish more closely than the detector, which only says that a dish may be there.
+async function outlineDish(pixels, content, subjects, servings, waits) {
+  const outline = await runOutline(pixels, content, { clear: true, fills: true }, waits);
+  if (!outline) return subjects;
+  const { left, top, width, height } = outline;
+  const [serving] = servings.filter((place) => overlap(place, outline) >= outlinedDish.overlap)
+    .sort((first, second) => second.score - first.score);
+  const isLarge = width * height >= outlinedDish.area;
+  return serving && isLarge
+    ? withWholeDish(subjects, { left, top, width, height, confidence: serving.confidence, kind: "food" }) : subjects;
 }
 
 async function detect(pixels, content, { findsPlush, findsGuesses }) {
@@ -232,8 +266,9 @@ async function detect(pixels, content, { findsPlush, findsGuesses }) {
   try {
     outputs = await runtime.run({ [runtime.inputNames[0]]: input });
     const output = outputs[runtime.outputNames[0]];
-    const subjects = decode(output, content, { findsPlush });
-    return { subjects, guesses: findsGuesses && !subjects.length ? decode(output, content, { share: 0.5 }) : [] };
+    const { subjects, servings } = decode(output, content, { findsPlush });
+    const guesses = findsGuesses && !subjects.length ? decode(output, content, { share: 0.5 }).subjects : [];
+    return { subjects, servings, guesses };
   } finally {
     input.dispose();
     if (outputs) {
@@ -261,8 +296,11 @@ self.addEventListener("message", async (event) => {
   try {
     const { buffer, content, findsFaces, findsPlush, findsGuesses, outline: wanted, waitsForModels } = event.data;
     const pixels = new Uint8ClampedArray(buffer);
-    const { subjects, guesses } = runtime && !wanted?.point
-      ? await detect(pixels, content, { findsPlush, findsGuesses }) : { subjects: [], guesses: [] };
+    const { subjects: found, servings, guesses } = runtime && !wanted?.point
+      ? await detect(pixels, content, { findsPlush, findsGuesses }) : { subjects: [], servings: [], guesses: [] };
+    // With objects or toys chosen, food is not the subject.
+    const subjects = servings.length && !wanted?.besides
+      ? await outlineDish(pixels, content, found, servings, waitsForModels) : found;
     const faces = findsFaces && subjects.some(({ kind }) => kind === "person")
       ? await findFaces(pixels, content, waitsForModels) : [];
     const outline = wanted && isNeeded(wanted, subjects)

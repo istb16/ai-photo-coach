@@ -16,6 +16,8 @@ EVALUATION = Path(__file__).with_name("fixtures") / "evaluation"
 OUTLINED_PHOTOS = ("flower-01.jpg", "object-09.jpg")
 # Full dishes, framed as one subject instead of by their toppings.
 WHOLE_DISHES = ("food-03.jpg", "food-12.jpg")
+# Dishes that also need their outline, with the place of the whole plate. The labels only mark the food on it.
+OUTLINED_DISHES = {"food-06.jpg": (0.02, 0.18, 0.98, 0.88), "food-10.jpg": (0.09, 0, 1, 1)}
 
 
 def verify_photo_detection(page):
@@ -46,14 +48,13 @@ def verify_photo_detection(page):
             assert face["top"] < 0.3 and 0 < face["light"]["face"] < 255, face
 
 
-def verify_whole_dishes(page):
-    labels = {label["file"]: label["box"] for label in json.loads((EVALUATION / "labels.json").read_text())}
-    for name in WHOLE_DISHES:
+def verify_whole_dishes(page, boxes):
+    for name, box in boxes.items():
         foods = [subject for subject in detect(page, EVALUATION / name)["subjects"] if subject["kind"] == "food"]
         assert len(foods) == 1, (name, foods)
         [dish] = foods
         found = (dish["left"], dish["top"], dish["left"] + dish["width"], dish["top"] + dish["height"])
-        assert all(abs(first - second) < 0.12 for first, second in zip(found, labels[name])), (name, found)
+        assert all(abs(first - second) < 0.12 for first, second in zip(found, box)), (name, found)
 
 
 def start_worker(page):
@@ -143,7 +144,8 @@ def verify_outlines(browser, url):
         result = detect(page, EVALUATION / name, outline={"clear": True})
         assert not result["subjects"] and result["outline"], (name, result)
         check_outline(result["outline"], labels[name])
-    # Known kinds need no outline, and a person is not an object to photograph.
+    verify_whole_dishes(page, OUTLINED_DISHES)
+    # Other known kinds need no outline, and a person is not an object to photograph.
     person = EVALUATION.parent / "composition" / "full-body.jpg"
     assert not detect(page, person, outline={"clear": True})["outlineChecked"]
     result = detect(page, person, outline={"besides": ["goods"]})
@@ -169,6 +171,8 @@ def verify_outlines(browser, url):
     for _ in range(3):
         result = detect(page, EVALUATION / first, outline={"clear": True})
         assert result["type"] == "result" and not result["outlineChecked"], result
+    # Without the outline model, the food on a dish is still found.
+    assert any(subject["kind"] == "food" for subject in detect(page, EVALUATION / "food-06.jpg")["subjects"])
     context.close()
 
 
@@ -214,7 +218,8 @@ def verify_runtime(browser, url, check_photos):
 
     if check_photos:
         verify_photo_detection(page)
-        verify_whole_dishes(page)
+        labels = {label["file"]: label["box"] for label in json.loads((EVALUATION / "labels.json").read_text())}
+        verify_whole_dishes(page, {name: labels[name] for name in WHOLE_DISHES})
     assert len(requests) == requests_before_offline, requests[requests_before_offline:]
     assert all(urlsplit(request).netloc == urlsplit(url).netloc for request in requests), requests
     page.evaluate("window.detectorFixture.terminate()")
