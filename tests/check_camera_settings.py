@@ -60,7 +60,7 @@ CAMERA = """
     window.Worker = class extends EventTarget {
         postMessage({type}) {
             const subject = {left: 0.37, top: 0.3, width: 0.25, height: 0.4, kind: "person", confidence: 0.95};
-            const data = type === "init" ? {type: "ready"} : {type: "result", subjects: [subject], faces: []};
+            const data = type === "init" ? {type: "ready"} : type === "compare" ? {type: "compared", sides: null} : {type: "result", subjects: [subject], faces: []};
             queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", {data})));
         }
         terminate() {}

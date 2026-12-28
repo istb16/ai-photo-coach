@@ -86,7 +86,8 @@ def check_hosting(origin):
     for path in CACHED_FILES:
         assert head(origin, path)["Cache-Control"] == LONG_CACHE, path
     # These keep their names when they change, so browsers must ask again.
-    for path in ("/detector-worker.js", "/face-model.js", "/outline-model.js", "/plush-finder.js", "/models/missing-model.onnx"):
+    for path in ("/detector-worker.js", "/face-model.js", "/outline-model.js", "/outline-comparison.js", "/plush-finder.js",
+                 "/models/missing-model.onnx"):
         assert cache_control(origin, path) == "no-cache", path
 
     head(origin, "/models/LICENSE.txt")
