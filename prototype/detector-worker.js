@@ -1,4 +1,4 @@
-import * as ort from "./vendor/onnxruntime/1.26.0/ort.wasm.min.mjs";
+import * as ort from "./vendor/onnxruntime/1.31.1/ort.wasm.min.mjs";
 import { overlap } from "./boxes.js";
 import { createFaceModel } from "./face-model.js";
 import { createObjectModel, modelSize, withOutlinedDish } from "./object-model.js";
@@ -10,7 +10,7 @@ const slowestOutline = 1500;
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.proxy = false;
 ort.env.logLevel = "error";
-const runtimeFolder = new URL("./vendor/onnxruntime/1.26.0/", import.meta.url).href;
+const runtimeFolder = new URL("./vendor/onnxruntime/1.31.1/", import.meta.url).href;
 ort.env.wasm.wasmPaths = runtimeFolder;
 // The runtime is split by scripts/split_runtime.py, so that a browser that drops one part keeps the others.
 const runtimeParts = [1, 2, 3].map((part) => `${runtimeFolder}ort-wasm-simd-threaded.${part}.bin`);
