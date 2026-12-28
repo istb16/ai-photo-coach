@@ -26,7 +26,7 @@ PAGE_ASSETS = {
     "/photo-practice.js", "/receipt-design.js", "/memory-receipt.js",
 }
 DETECTOR_ASSETS = {
-    "/detector-worker.js", "/face-model.js", "/outline-model.js", "/models/nanodet-plus-416.56eaa98f.onnx",
+    "/detector-worker.js", "/face-model.js", "/outline-model.js", "/plush-finder.js", "/models/nanodet-plus-416.56eaa98f.onnx",
     "/models/u2netp-160.919dd292.onnx",
     "/vendor/onnxruntime/1.26.0/ort.wasm.min.mjs",
     "/vendor/onnxruntime/1.26.0/ort-wasm-simd-threaded.mjs",

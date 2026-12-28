@@ -546,16 +546,12 @@ def check_outlines(page):
     wait_for_search(None)
     expect(marker).to_be_hidden()
 
-    # A plush toy without a known kind is framed by its outline, until another one is tapped.
+    # Whatever stands out is not taken for a plush toy, until it is tapped.
     outline(0.35)
     keep_controls(page)
     subjects.get_by_text("ぬい撮り", exact=True).click()
-    expect(overlay).to_have_attribute("data-label", "ぬい")
-    expect(overlay).to_be_visible()
-    assert requested() == {"besides": ["plush", "person"], "clear": True, "alone": True}, requested()
-    page.evaluate("window.testOutline = null")
+    page.wait_for_function("() => window.sentOutline === null")
     expect(overlay).to_be_hidden()
-    outline(0.35)
     page.get_by_role("button", name="ぬいの目印を置く").tap(position={"x": 180, "y": 240})
     expect(overlay).to_have_attribute("data-label", "ぬい")
     expect(overlay).to_be_visible()
@@ -587,14 +583,15 @@ def check_plush_guides(page):
     overlay = page.locator("#subject-frame")
     expect(advice).to_contain_text("ぬいの目の高さ")
     expect(target).to_be_visible()
-    # Toys shaped like people are often taken for people, and toys side by side get one frame.
-    expect(overlay).to_have_attribute("data-label", "ぬい")
+    # A person is not framed as a plush toy, and toys side by side get one frame.
+    expect(overlay).to_be_hidden()
     toy = {"left": 0.2, "top": 0.5, "width": 0.2, "height": 0.2, "kind": "plush", "confidence": 0.4}
     page.evaluate("(toys) => { window.testSubjects.push(...toys); }", [toy, {**toy, "left": 0.5}])
     page.wait_for_function("""() => {
         const {left, width} = document.querySelector("#subject-frame").style;
         return Math.abs(parseFloat(left) - 20) < 1 && Math.abs(parseFloat(width) - 50) < 1;
     }""")
+    expect(overlay).to_have_attribute("data-label", "ぬい")
     page.evaluate("window.testSubjects = []")
     expect(overlay).to_be_hidden()
 
@@ -740,7 +737,7 @@ def main():
                 postMessage({type, outline}) {
                     if (type !== "init") window.sentOutline = outline;
                     const data = type === "init" ? {type: "ready"}
-                        : {type: "result", subjects: window.testSubjects, faces: window.testFaces, outline: window.testOutline};
+                        : {type: "result", subjects: window.testSubjects, faces: window.testFaces, outline: outline ? window.testOutline : undefined};
                     queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", {data})));
                 }
                 terminate() {}
