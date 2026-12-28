@@ -30,7 +30,7 @@ const views = {
   receipt: { section: receiptView, button: receiptMode },
 };
 
-function showView(view, { mission = null, retaking = false } = {}) {
+function showView(view, { mission = null, retaking = false, holdCamera = false } = {}) {
   startOpen = false;
   setCameraMission(mission);
   retakeCancel.hidden = !retaking;
@@ -48,14 +48,20 @@ function showView(view, { mission = null, retaking = false } = {}) {
       syncCameraFormat();
     }
   } else {
-    stopCamera();
+    stopCamera(undefined, holdCamera);
   }
   syncEditorEntry();
   const title = view === "editor" && !activeSource() ? "#start-title" : `#${view}-title`;
   document.querySelector(title).focus();
 }
 
-for (const [name, { button }] of Object.entries(views)) button.addEventListener("click", () => showView(name));
+for (const [name, { button }] of Object.entries(views)) {
+  button.addEventListener("click", () => {
+    showView(name);
+    // A camera that kept running for its locked color continues right away.
+    if (name === "camera" && heldStream) startCamera();
+  });
+}
 document.querySelector("#start-camera").addEventListener("click", () => {
   showView("camera");
   startCamera();
