@@ -62,6 +62,7 @@ lightSample.width = sampleWidth;
 lightSample.height = sampleHeight;
 const lightContext = lightSample.getContext("2d", { willReadFrequently: true });
 
+const openCameraKey = "ai-photo-coach-open-camera";
 let cameraSession = 0;
 let cameraMission = null;
 let cameraStream = null;
@@ -80,8 +81,6 @@ let shownCue = "";
 let shownGuide = "";
 let shownHelp = "";
 let problemUntil = 0;
-let helpOpenedAt = -Infinity;
-let resumeOnReturn = false;
 let lastSubject = null;
 let subjectChecks = 0;
 let currentCrop;
@@ -599,25 +598,31 @@ async function syncCameraSwitch() {
   switchButton.hidden = devices.filter(({ kind }) => kind === "videoinput").length < 2;
 }
 
-// Phones run one camera at a time, so the running one stops first. The screen stays as it is meanwhile.
-async function switchCamera() {
-  if (capturing || !cameraStream) return;
-  const session = ++cameraSession;
-  const previous = facing;
-  facing = mirrored ? "environment" : "user";
+// Stop the camera but leave the camera screen as it is, for connecting again soon.
+function disconnectCamera(message) {
+  cameraSession += 1;
   clearInterval(lightTimer);
   cameraTools.cancelCountdown();
-  cameraTools.resetZoom();
   shutter.disabled = true;
   switchButton.disabled = true;
-  stopStream(cameraStream);
+  if (cameraStream) stopStream(cameraStream);
   cameraStream = null;
   video.srcObject = null;
   currentCrop = null;
   setObjectPoint(null);
   resetGuidance();
   advisor.restart();
-  setAdvice(t("カメラを切り替えています。"));
+  setAdvice(message);
+}
+
+// Phones run one camera at a time, so the running one stops first.
+async function switchCamera() {
+  if (capturing || !cameraStream) return;
+  const previous = facing;
+  facing = mirrored ? "environment" : "user";
+  cameraTools.resetZoom();
+  disconnectCamera(t("カメラを切り替えています。"));
+  const session = cameraSession;
   try {
     if (!await connectCamera(session)) return;
     switchButton.disabled = false;
@@ -629,6 +634,65 @@ async function switchCamera() {
     stopCamera();
     showCameraProblem(t("カメラを切り替えられませんでした。もう一度開始できます。"));
   }
+}
+
+// The browser may drop the page while another app is open. Remember which camera to open again when it reloads.
+function rememberOpenCamera() {
+  try {
+    sessionStorage.setItem(openCameraKey, facing);
+  } catch {
+    // Without storage, the camera still comes back as long as the page stays in memory.
+  }
+}
+
+function takeOpenCamera() {
+  try {
+    const remembered = sessionStorage.getItem(openCameraKey);
+    sessionStorage.removeItem(openCameraKey);
+    return remembered;
+  } catch {
+    return null;
+  }
+}
+
+// Another app may need the camera, and the picture is of no use meanwhile. Only the screen stays.
+function leaveCamera() {
+  rememberOpenCamera();
+  nightPhoto.close();
+  subjectDetector.close();
+  setCapturing(false);
+  disconnectCamera(t("カメラを再開しています。"));
+  // The light and the color lock belong to the stopped camera. Zoom, timer and brightness stay as chosen.
+  cameraTools.sync(null);
+  cameraLevel.sync(false);
+}
+
+async function returnToCamera() {
+  const remembered = takeOpenCamera();
+  if (cameraStop.hidden) {
+    if (!remembered) return;
+    // The page was reloaded, so open the camera screen again without the splash in front.
+    closeSplash();
+    facing = remembered === "user" ? "user" : "environment";
+    showView("camera");
+    startCamera();
+    return;
+  }
+  const session = ++cameraSession;
+  try {
+    if (!await connectCamera(session)) return;
+    switchButton.disabled = false;
+    guideCamera();
+  } catch (error) {
+    if (session === cameraSession) failToStart(error);
+  }
+}
+
+function failToStart(error) {
+  stopCamera();
+  showCameraProblem(error.name === "NotAllowedError"
+    ? t("カメラへのアクセスが許可されませんでした。設定を確認するか、既存の写真を選んでください。")
+    : t("カメラを開始できませんでした。もう一度試すか、既存の写真を選んでください。"));
 }
 
 async function startCamera() {
@@ -659,12 +723,7 @@ async function startCamera() {
     guideCamera();
     (shutter.disabled ? cameraStop : shutter).focus({ preventScroll: true });
   } catch (error) {
-    if (session !== cameraSession) return;
-    const message = error.name === "NotAllowedError"
-      ? t("カメラへのアクセスが許可されませんでした。設定を確認するか、既存の写真を選んでください。")
-      : t("カメラを開始できませんでした。もう一度試すか、既存の写真を選んでください。");
-    stopCamera();
-    showCameraProblem(message);
+    if (session === cameraSession) failToStart(error);
   }
 }
 
@@ -827,7 +886,6 @@ settingsButton.addEventListener("click", () => {
   cameraTools.cancelCountdown();
   cameraSettings.open();
 });
-cameraHelp.addEventListener("click", () => { helpOpenedAt = performance.now(); });
 cameraSettings.onChange(applyCameraOptions);
 cameraSettings.onClose(showCameraControls);
 shutter.addEventListener("click", pressShutter);
@@ -877,15 +935,9 @@ clearObjectMarker.addEventListener("click", () => {
 });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && heldStream) releaseHeldCamera(t("カメラが止まり、色味の固定が外れました。"));
-  if (cameraView.hidden) return;
-  if (document.hidden) {
-    // The guide hides this page right after the tap. Any other reason to leave keeps the camera off.
-    resumeOnReturn = !cameraStop.hidden && performance.now() - helpOpenedAt < 2000;
-    stopCamera(t("カメラを停止しました。続けるには再開してください。"));
-  } else if (resumeOnReturn) {
-    resumeOnReturn = false;
-    startCamera();
-  }
+  if (!document.hidden) returnToCamera();
+  else if (!cameraStop.hidden) leaveCamera();
+  else if (!cameraView.hidden) stopCamera(t("カメラを停止しました。続けるには再開してください。"));
 });
 window.addEventListener("pagehide", () => stopCamera());
 
@@ -897,3 +949,4 @@ syncCompositionOptions();
 applyCameraOptions();
 
 if (window.location.hash === "#camera") showView("camera");
+if (!document.hidden) returnToCamera();
