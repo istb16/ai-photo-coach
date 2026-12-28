@@ -14,6 +14,8 @@ OUTLINE_MODEL = "/models/u2netp-160.onnx"
 EVALUATION = Path(__file__).with_name("fixtures") / "evaluation"
 # Photos in which the detector finds no known kind, but one thing stands out.
 OUTLINED_PHOTOS = ("flower-01.jpg", "object-09.jpg")
+# Full dishes, framed as one subject instead of by their toppings.
+WHOLE_DISHES = ("food-03.jpg", "food-12.jpg")
 
 
 def verify_photo_detection(page):
@@ -42,6 +44,16 @@ def verify_photo_detection(page):
             right_eye, left_eye, nose, *mouth = face["points"]
             assert max(right_eye["y"], left_eye["y"]) < nose["y"] < min(point["y"] for point in mouth), face
             assert face["top"] < 0.3 and 0 < face["light"]["face"] < 255, face
+
+
+def verify_whole_dishes(page):
+    labels = {label["file"]: label["box"] for label in json.loads((EVALUATION / "labels.json").read_text())}
+    for name in WHOLE_DISHES:
+        foods = [subject for subject in detect(page, EVALUATION / name)["subjects"] if subject["kind"] == "food"]
+        assert len(foods) == 1, (name, foods)
+        [dish] = foods
+        found = (dish["left"], dish["top"], dish["left"] + dish["width"], dish["top"] + dish["height"])
+        assert all(abs(first - second) < 0.12 for first, second in zip(found, labels[name])), (name, found)
 
 
 def start_worker(page, outline_only=False):
@@ -201,6 +213,7 @@ def verify_runtime(browser, url, check_photos):
 
     if check_photos:
         verify_photo_detection(page)
+        verify_whole_dishes(page)
     assert len(requests) == requests_before_offline, requests[requests_before_offline:]
     assert all(urlsplit(request).netloc == urlsplit(url).netloc for request in requests), requests
     page.evaluate("window.detectorFixture.terminate()")
