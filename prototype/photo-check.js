@@ -218,19 +218,23 @@ const photoCheck = (() => {
   async function examine(job) {
     const { source, context } = job;
     const resource = openImage(source);
+    // Let taps and drawing go first between the longer steps, and give up once the camera or a newer photo takes over.
+    const nextStep = async () => {
+      await new Promise((resolve) => { setTimeout(resolve); });
+      if (current !== job) throw new Error("Stopped");
+    };
     try {
       await resource.image.decode();
+      await nextStep();
       const { image } = resource;
       const size = { width: image.naturalWidth, height: image.naturalHeight };
       const picture = drawn(image, size, 1024);
       const luma = lumaOf(picture);
       const blocks = measureSharpness(luma, picture.width, picture.height);
       const brightest = luma.slice().sort()[Math.floor(luma.length * 0.995)];
-      // Let taps and drawing go first between the longer steps.
-      const letOthersRun = () => new Promise((resolve) => { setTimeout(resolve); });
-      await letOthersRun();
+      await nextStep();
       const streaks = measureStreaks(luma, picture.width, picture.height);
-      await letOthersRun();
+      await nextStep();
       const half = drawn(picture, picture, 512);
       const lean = measureLean(lumaOf(half), half.width, half.height);
       let seen = null;

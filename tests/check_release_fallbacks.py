@@ -125,6 +125,22 @@ def check_camera_recovery(browser, url):
     assert page.evaluate("window.testCameraStream.getVideoTracks()[0].readyState") == "ended"
     assert video.evaluate("video => video.srcObject === null")
     start.click()
+
+    # When a photo cannot be made, the reason stays long enough to read, and the next try works.
+    page.evaluate("""() => {
+        const {toBlob} = HTMLCanvasElement.prototype;
+        HTMLCanvasElement.prototype.toBlob = function (use) {
+            HTMLCanvasElement.prototype.toBlob = toBlob;
+            use(null);
+        };
+    }""")
+    page.get_by_role("button", name="撮影する").click()
+    advice = page.locator("#camera-advice")
+    expect(advice).to_contain_text("画像にできませんでした")
+    page.wait_for_timeout(1500)
+    expect(advice).to_contain_text("画像にできませんでした")
+    expect(advice).not_to_contain_text("画像にできませんでした")
+
     capture_and_edit(page)
     check_jpeg(download(page, "JPEGを保存"), (1080, 1920))
     assert page.evaluate("window.testCameraStream.getVideoTracks()[0].readyState") == "ended"

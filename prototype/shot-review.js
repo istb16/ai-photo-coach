@@ -107,7 +107,7 @@ const shotReview = (() => {
   }
 
   function draw(output) {
-    if (!shown || !drawing) return;
+    if (!shown || !drawing || !dialog.open) return;
     Object.assign(picture, limitedSize(output.width, output.height, 1600));
     drawing.drawImage(output, 0, 0, picture.width, picture.height);
     picture.hidden = false;
@@ -128,6 +128,8 @@ const shotReview = (() => {
   function open() {
     if (!shown || dialog.open) return;
     dialog.showModal();
+    // The editor may have changed the photo while this was closed. A photo that is still loading is drawn once it is ready.
+    if (!canvas.hidden) draw(canvas);
     title.focus();
     list.querySelector("input:checked").closest("label").scrollIntoView({ block: "nearest", inline: "nearest" });
   }

@@ -75,6 +75,7 @@ const shakeMeter = createShakeMeter();
 let shownCue = "";
 let shownGuide = "";
 let shownHelp = "";
+let problemUntil = 0;
 let helpOpenedAt = -Infinity;
 let resumeOnReturn = false;
 let lastSubject = null;
@@ -123,6 +124,7 @@ function resetGuidance() {
   shownCue = "";
   shownGuide = "";
   shownHelp = "";
+  problemUntil = 0;
   lastSubject = null;
   subjectChecks = 0;
   lastBoundary = null;
@@ -473,7 +475,7 @@ function checkFrame() {
     };
     const resting = restingCue(scene);
     const advised = advisor.next(scene, resting, now);
-    if (advised) showCue(advised, resting, scene);
+    if (advised && now >= problemUntil) showCue(advised, resting, scene);
   } catch {
     resetGuidance();
     setGuidance(messages.ready);
@@ -688,6 +690,8 @@ async function takePhoto() {
     setCapturing(false);
     checkFrame();
     setAdvice(t("画像にできませんでした。映像が表示されてからもう一度押してください。"));
+    // The next check would replace the reason before anyone can read it.
+    problemUntil = performance.now() + 4000;
     return;
   }
 

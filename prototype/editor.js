@@ -74,15 +74,15 @@ function showStatus(message, error = false) {
   shotReview.showMessage(message, error);
 }
 
-function singleFraming() {
-  return takeFramings.get(singleSource) ?? standardFraming;
+function singleFraming(source = singleSource) {
+  return takeFramings.get(source) ?? standardFraming;
 }
 
-function settings() {
+function settings(source = singleSource) {
   if (mode === "carousel") return selectedEntry;
-  if (mode === "story") return singleFraming().story;
+  if (mode === "story") return singleFraming(source).story;
   if (mode === "original") return originalSettings;
-  const { feed } = singleFraming();
+  const { feed } = singleFraming(source);
   if (!feed.has(feedFormat)) feed.set(feedFormat, defaultFraming("cover"));
   return feed.get(feedFormat);
 }
@@ -122,6 +122,7 @@ function openTool(name) {
     document.querySelector(`#tool-${tab.dataset.tool}`).hidden = !active;
   }
   photoAdjustments.refreshObservation();
+  photoAdvice.refresh();
 }
 
 function syncToolTabs() {

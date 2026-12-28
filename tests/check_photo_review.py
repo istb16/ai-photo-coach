@@ -18,8 +18,9 @@ SIMULATED_DETECTOR = """
     window.testOutline = undefined;
     window.detectorDelay = 0;
     window.openWorkers = 0;
+    window.createdWorkers = 0;
     window.Worker = class extends EventTarget {
-        constructor() { super(); window.openWorkers += 1; }
+        constructor() { super(); window.openWorkers += 1; window.createdWorkers += 1; }
         postMessage({type, outline, waitsForModels}) {
             if (waitsForModels) window.photoOutline = outline;
             const data = type === "init" ? {type: "ready"}
@@ -348,6 +349,48 @@ def check_retake(browser, url):
     page.get_by_role("button", name="撮り直しをやめる").click()
     expect(progress).not_to_have_text("写真を詳しく調べています。")
     assert page.evaluate("window.openWorkers") == 0
+
+    # The same while the photo is still being measured: only the camera opens a detector.
+    created = page.evaluate("""async () => {
+        const measure = window.measureStreaks;
+        const measuring = new Promise((resolve) => {
+            window.measureStreaks = (...values) => { resolve(); return measure(...values); };
+        });
+        document.querySelector("#shot-retake").click();
+        await new Promise((resolve) => { setTimeout(resolve, 600); });
+        document.querySelector("#shutter").click();
+        await measuring;
+        window.measureStreaks = measure;
+        const before = window.createdWorkers;
+        document.querySelector("#shot-retake").click();
+        await new Promise((resolve) => { setTimeout(resolve, 1000); });
+        return window.createdWorkers - before;
+    }""")
+    assert created == 1, created
+    page.get_by_role("button", name="撮り直しをやめる").click()
+    expect(progress).not_to_have_text("写真を詳しく調べています。")
+
+    # Moving the frame of this photo changes its own result, not what the photo before it was told.
+    shot.get_by_role("button", name="調整する").click()
+    select_format(page, "original")
+    select_format(page, "feed")
+    page.locator("#feed-formats").get_by_text("1:1", exact=True).click()
+    framings = """() => [singleSource, singleSource.take.previous].map((source) => {
+        const {fit, position} = settings(source);
+        return [fit, position];
+    })"""
+    page.evaluate("changeFraming({fit: 'cover', position: 0})")
+    assert page.evaluate(framings) == [["cover", 0], ["cover", 50]]
+
+    # The large picture follows changes made while it was closed.
+    page.evaluate("photoAdjustments.suggest({brightness: 30})")
+    page.get_by_role("button", name="撮った写真の確認に戻る").click()
+    expect(shot).to_be_visible()
+    same = page.evaluate("""() => {
+        const [first, second] = ["#preview", "#shot-picture"].map((name) => samplePixels(document.querySelector(name), 8));
+        return first.every((value, index) => Math.abs(value - second[index]) <= 3);
+    }""")
+    assert same, "The reviewed picture is out of date"
 
     # An object without a known kind is found again in the photo, where the person tapped it.
     page.evaluate("""() => {
