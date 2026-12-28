@@ -10,6 +10,9 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 LONG_CACHE = "public, max-age=31536000, immutable"
+LARGEST_CACHED_FILE = 5_000_000
+# The WASM file in the npm package of ONNX Runtime Web 1.26.0, before it is split.
+RUNTIME_SHA256 = "040d52ce5066707a10d45cb9500c35e70a9c2fb33c4fb63428da9ae45b956b97"
 CACHED_FILES = [
     rule["source"] for rule in json.loads((ROOT / "firebase.json").read_text(encoding="utf-8"))["hosting"]["headers"]
     if {"key": "Cache-Control", "value": LONG_CACHE} in rule["headers"]
@@ -22,6 +25,9 @@ def check_cached_names():
     models = {f"/models/{path.name}" for path in (site / "models").glob("*.onnx")}
     runtime = {f"/{path.relative_to(site)}" for path in (site / "vendor/onnxruntime").glob("*/*")}
     assert set(CACHED_FILES) == models | runtime, set(CACHED_FILES) ^ (models | runtime)
+    for path in CACHED_FILES:
+        size = (site / path[1:]).stat().st_size
+        assert size <= LARGEST_CACHED_FILE, f"{path} has {size} bytes; scripts/split_runtime.py splits large files"
     for path in models:
         digest = hashlib.sha256((site / path[1:]).read_bytes()).hexdigest()
         assert path.endswith(f".{digest[:8]}.onnx"), f"{path} must carry {digest[:8]}, the start of its SHA-256"
@@ -30,6 +36,9 @@ def check_cached_names():
     version = versions.pop()
     script = (site / f"vendor/onnxruntime/{version}/ort.wasm.min.mjs").read_text(encoding="utf-8")
     assert f"ONNX Runtime Web v{version}\n" in script, f"The runtime is not version {version}"
+    parts = sorted((site / f"vendor/onnxruntime/{version}").glob("*.bin"))
+    digest = hashlib.sha256(b"".join(part.read_bytes() for part in parts)).hexdigest()
+    assert digest == RUNTIME_SHA256, f"The parts of the runtime join to {digest}"
 
 
 def head(origin, path):
@@ -76,8 +85,6 @@ def check_hosting(origin):
     assert "default-src 'none'" in head(origin, "/night-worker.js")["Content-Security-Policy"]
     for path in CACHED_FILES:
         assert head(origin, path)["Cache-Control"] == LONG_CACHE, path
-    wasm = head(origin, "/vendor/onnxruntime/1.26.0/ort-wasm-simd-threaded.wasm")
-    assert wasm.get_content_type() == "application/wasm"
     # These keep their names when they change, so browsers must ask again.
     for path in ("/detector-worker.js", "/face-model.js", "/outline-model.js", "/models/missing-model.onnx"):
         assert cache_control(origin, path) == "no-cache", path

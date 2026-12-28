@@ -3,4 +3,4 @@
 *.jpg binary
 *.png binary
 *.onnx binary
-*.wasm binary
+*.bin binary
