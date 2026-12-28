@@ -75,9 +75,17 @@ const photoSuggestions = {
   },
   shake: {
     aim: "sharpness", effect: 1.9, help: "steady",
-    when: ({ whole }) => whole.sharpest === null ? null : certainty(0.5 - whole.sharpest, 0.05, 0.25),
-    text: () => bilingual("全体がぼけているか、ぶれています。撮り直すなら、脇を締めて、主役がはっきり見えてから撮りましょう。",
-      "The whole photo looks blurry. To retake, tuck in your elbows and wait until your subject looks sharp."),
+    when({ whole }) {
+      const { sharpest, streaks } = whole;
+      const streaked = streaks === null ? 0 : certainty(0.8 - streaks, 0, 0.25);
+      if (sharpest === null) return streaked || null;
+      return Math.max(streaked, certainty(0.5 - sharpest, 0.05, 0.25));
+    },
+    text: ({ whole }) => whole.streaks !== null && whole.streaks <= 0.8
+      ? bilingual("カメラが動いて、全体がぶれています。撮り直すなら、脇を締めて、スマホを動かさずに撮りましょう。",
+        "The camera moved and the whole photo is blurred. To retake, tuck in your elbows and keep the phone still.")
+      : bilingual("全体がぼけているか、ぶれています。撮り直すなら、脇を締めて、主役がはっきり見えてから撮りましょう。",
+        "The whole photo looks blurry. To retake, tuck in your elbows and wait until your subject looks sharp."),
     fixed: bilingual("はっきり写りました", "The photo is sharp now"),
   },
   focus: {
@@ -219,7 +227,10 @@ const photoCheck = (() => {
       const blocks = measureSharpness(luma, picture.width, picture.height);
       const brightest = luma.slice().sort()[Math.floor(luma.length * 0.995)];
       // Let taps and drawing go first between the longer steps.
-      await new Promise((resolve) => { setTimeout(resolve); });
+      const letOthersRun = () => new Promise((resolve) => { setTimeout(resolve); });
+      await letOthersRun();
+      const streaks = measureStreaks(luma, picture.width, picture.height);
+      await letOthersRun();
       const half = drawn(picture, picture, 512);
       const lean = measureLean(lumaOf(half), half.width, half.height);
       let seen = null;
@@ -234,7 +245,7 @@ const photoCheck = (() => {
           job.detector?.close();
         }
       }
-      return { context, size, blocks, brightest, lean, seen, small: drawn(picture, picture, 256) };
+      return { context, size, blocks, streaks, brightest, lean, seen, small: drawn(picture, picture, 256) };
     } finally {
       dropHandover(context);
       releaseImage(resource);
@@ -302,7 +313,7 @@ const photoCheck = (() => {
   }
 
   // Everything the suggestions read, for the part of the photo that the chosen format shows.
-  function describe({ context, size, blocks, brightest, lean, seen, small }, framing, adjustments) {
+  function describe({ context, size, blocks, streaks, brightest, lean, seen, small }, framing, adjustments) {
     const { genre, intent, tilt = null, exposureChanged = false } = context;
     const view = visibleArea(size, framing);
     const sample = document.createElement("canvas");
@@ -323,7 +334,9 @@ const photoCheck = (() => {
     return {
       size, view, ratio: framing.ratio, angle: adjustments.angle,
       lean: leaning === null ? null : leaning + adjustments.angle,
-      whole: { main, brightest, sharpest: sharpestPart(blocks), subjectSharpest: main ? sharpestPart(blocks.filter(inMain)) : null },
+      whole: {
+        main, brightest, streaks, sharpest: sharpestPart(blocks), subjectSharpest: main ? sharpestPart(blocks.filter(inMain)) : null,
+      },
       stray: subject && strayAtEdge({ main: subject, subjects }),
       scene: {
         genre, intent, preset: compositionPresets[genre]?.[intent], subject, faces,
