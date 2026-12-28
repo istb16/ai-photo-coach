@@ -1,0 +1,56 @@
+"""Check that only the first visit downloads the models and runtime, by counting the requests that reach the server."""
+from functools import partial
+from http.server import ThreadingHTTPServer
+import os
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+from threading import Thread
+
+from playwright.sync_api import sync_playwright
+
+from check_hosting import CACHED_FILES
+from verify_detector_runtime import EVALUATION, detect, start_worker
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from serve import SITE, SiteHandler
+
+
+# A person needs the face model, and a flower needs the outline model.
+PHOTOS = (("faces", EVALUATION.parent / "composition" / "full-body.jpg"), ("outline", EVALUATION / "flower-01.jpg"))
+
+
+def visit(playwright, profile, url):
+    """Open the browser, use every model once, and close the browser again."""
+    context = playwright.chromium.launch_persistent_context(profile, executable_path=os.environ.get("CHROMIUM_PATH"))
+    page = context.new_page()
+    assert page.goto(url, wait_until="load").ok
+    start_worker(page)
+    for answer, photo in PHOTOS:
+        assert any(detect(page, photo, outline={"clear": True}).get(answer) for _ in range(40)), f"No {answer}"
+    context.close()
+
+
+def main():
+    requested = []
+
+    class RecordingHandler(SiteHandler):
+        def log_request(self, *_):
+            requested.append(self.path)
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(RecordingHandler, directory=SITE)) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        with TemporaryDirectory() as profile, sync_playwright() as playwright:
+            url = f"http://127.0.0.1:{server.server_port}/"
+            visit(playwright, profile, url)
+            assert set(CACHED_FILES) <= set(requested), set(CACHED_FILES) - set(requested)
+            requested.clear()
+            visit(playwright, profile, url)
+        server.shutdown()
+    assert "/detector-worker.js" in requested, "Scripts must be checked again on every visit"
+    assert not set(CACHED_FILES) & set(requested), set(CACHED_FILES) & set(requested)
+
+
+if __name__ == "__main__":
+    main()
+    print("Passed: the second visit loads the models and runtime from the browser's cache.")

@@ -1,4 +1,4 @@
-import * as ort from "./vendor/onnxruntime/ort.wasm.min.mjs";
+import * as ort from "./vendor/onnxruntime/1.26.0/ort.wasm.min.mjs";
 import { createFaceModel } from "./face-model.js";
 import { createOutlineModel } from "./outline-model.js";
 
@@ -30,7 +30,7 @@ const slowestOutline = 1500;
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.proxy = false;
 ort.env.logLevel = "error";
-ort.env.wasm.wasmPaths = new URL("./vendor/onnxruntime/", import.meta.url).href;
+ort.env.wasm.wasmPaths = new URL("./vendor/onnxruntime/1.26.0/", import.meta.url).href;
 
 function normalize(pixels) {
   // NanoDet was trained on images read by OpenCV, so the channels go in as blue, green, red.
@@ -197,7 +197,7 @@ self.addEventListener("message", async (event) => {
   if (event.data.type === "init") {
     if (runtime) return;
     try {
-      const url = new URL("./models/nanodet-plus-416.onnx", import.meta.url).href;
+      const url = new URL("./models/nanodet-plus-416.56eaa98f.onnx", import.meta.url).href;
       runtime = await ort.InferenceSession.create(url, { executionProviders: ["wasm"] });
       self.postMessage({ type: "ready" });
     } catch {

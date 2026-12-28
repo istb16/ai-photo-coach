@@ -77,7 +77,7 @@ function faceLight(pixels, size, content, face) {
 }
 
 export async function createFaceModel(ort) {
-  const url = new URL("./models/yunet-2026may.onnx", import.meta.url).href;
+  const url = new URL("./models/yunet-2026may.ebafce4e.onnx", import.meta.url).href;
   const runtime = await ort.InferenceSession.create(url, { executionProviders: ["wasm"] });
 
   // Positions are returned as shares of the photo area inside the square frame.

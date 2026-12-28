@@ -111,7 +111,7 @@ function regionAt(grid, point) {
 }
 
 export async function createOutlineModel(ort) {
-  const url = new URL("./models/u2netp-160.onnx", import.meta.url).href;
+  const url = new URL("./models/u2netp-160.919dd292.onnx", import.meta.url).href;
   const runtime = await ort.InferenceSession.create(url, { executionProviders: ["wasm"] });
 
   async function run(pixels, frameSize, area) {
