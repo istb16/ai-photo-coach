@@ -13,7 +13,7 @@ HELPERS = """
             genre: "auto", intent: undefined, preset: undefined,
             subject: {left: 0.3, top: 0.25, width: 0.4, height: 0.5, kind: "person", confidence: 0.9},
             light: {mean: 125, center: 125, surroundings: 125, brightShare: 0, clipped: null},
-            comparison: {highlights: 180, around: 120, colorGap: 60, spreadGap: 20, detail: 0.1, variety: 0.1},
+            comparison: {highlights: 180, lightest: 180, around: 120, colorGap: 60, colorsAround: 0.2, colorsInside: 0.2, detail: 0.1, variety: 0.1},
             faces: [], tilt: 0, shake: 0, exposureChanged: false, lightOnly: false,
         };
         const {subject, light, comparison, ...rest} = changes;
@@ -43,6 +43,8 @@ UPPER = {"genre": "person", "intent": "upper"}
 GAZE = {"genre": "person", "intent": "gaze"}
 DARK_FACE = face(0.4, 0.25, light={"face": 45, "around": 180})
 BUSY = {"detail": 0.6, "variety": 0.3}
+SHADED = {"lightest": 25, "around": 150}
+ALIKE = {"colorGap": 8, "colorsAround": 0.95, "colorsInside": 0.9}
 ROW = [face(left, 0.3, height=0.12) for left in (0.3, 0.45, 0.6)]
 
 # For each suggestion: scenes that show it, scenes with nothing to improve, and scenes where the camera cannot tell.
@@ -148,14 +150,14 @@ CASES = {
         [{}, {"faces": [DARK_FACE], "exposureChanged": True}],
     ),
     "shade": (
-        [{"comparison": {"highlights": 70, "around": 170}},
-         {"comparison": {"highlights": 60, "around": 150}, "subject": {"kind": "food"}}],
-        # Dark clothes with a lit face, and a person who is as dark as an evening scene.
-        [{}, {"comparison": {"highlights": 130, "around": 200}}, {"comparison": {"highlights": 60, "around": 80}}],
-        [{"comparison": {"highlights": 40, "around": 200}, "subject": {"kind": "phone"}},
-         {"comparison": {"highlights": 40, "around": 200}, "subject": {"kind": None}},
-         {"comparison": {"highlights": 70, "around": 170}, "exposureChanged": True}, {"comparison": None},
-         {"comparison": {"highlights": 70, "around": 170}, "faces": [face(0.4, 0.25)]}],
+        [{"comparison": SHADED}, {"comparison": SHADED, "subject": {"people": 3}}],
+        # Dark clothes with lit skin, and a person who is as dark as an evening scene.
+        [{}, {"comparison": {"lightest": 90, "around": 200}}, {"comparison": {"lightest": 30, "around": 60}}],
+        [{"comparison": SHADED, "subject": {"kind": "food"}}, {"comparison": SHADED, "subject": {"kind": "phone"}},
+         {"comparison": SHADED, "subject": {"kind": None}}, {"comparison": {**SHADED, "lightest": None}},
+         {"comparison": SHADED, "exposureChanged": True}, {"comparison": None},
+         # Dark clothes without a head, and a face that shows the light itself.
+         {"comparison": SHADED, "subject": {"top": 0}}, {"comparison": SHADED, "faces": [face(0.4, 0.25)]}],
     ),
     "backlit": (
         [{"subject": None, "light": {"center": 60, "surroundings": 160}}],
@@ -187,10 +189,11 @@ CASES = {
         [{"shake": None}],
     ),
     "blend": (
-        [{"comparison": {"colorGap": 8, "spreadGap": 3}}],
-        [{}, {"comparison": {"colorGap": 8}}, {"comparison": {"spreadGap": 3}}],
-        [{"subject": None, "comparison": None}, {"comparison": {"colorGap": 8, "spreadGap": 3}, "light": {"mean": 60}},
-         {"subject": {"people": 2}, "comparison": {"colorGap": 8, "spreadGap": 3}}],
+        [{"comparison": ALIKE}],
+        [{}, {"comparison": {**ALIKE, "colorsAround": 0.5}}, {"comparison": {**ALIKE, "colorsInside": 0.5}},
+         {"comparison": {**ALIKE, "colorGap": 30}}],
+        [{"subject": None, "comparison": None}, {"comparison": ALIKE, "light": {"mean": 60}},
+         {"subject": {"people": 2}, "comparison": ALIKE}, {"subject": {"kind": "main"}, "comparison": ALIKE}],
     ),
     "clutter": (
         [{"comparison": BUSY}, {"comparison": BUSY, "subject": {"kind": "main"}, "genre": "object"}],
@@ -225,16 +228,21 @@ def check_measurements(page):
         const subject = {left: 0.3, top: 0.25, width: 0.4, height: 0.5, kind: "person", confidence: 0.9};
         const inside = (x, y) => x >= 0.3 && x < 0.7 && y >= 0.25 && y < 0.75;
         const gray = (level) => [level, level, level];
-        const shown = (color) => {
+        const shown = (color, kind = "person") => {
             const pixels = testPixels(color);
-            const scene = {...testScene(), light: measureLight(pixels, 48, 64), comparison: measureSubject(pixels, 48, 64, subject)};
+            const scene = {...testScene({subject: {kind}}), light: measureLight(pixels, 48, 64), comparison: measureSubject(pixels, 48, 64, subject)};
             return Object.keys(suggestions).filter((name) => testCertainty(name, scene));
         };
         return {
             plain: shown((x, y) => inside(x, y) ? [190, 130, 90] : gray(110)),
-            shade: shown((x, y) => inside(x, y) ? gray(45) : gray(190)),
-            lit_face_dark_clothes: shown((x, y) => inside(x, y) ? gray(y < 0.38 ? 170 : 30) : gray(190)),
+            shade: shown((x, y) => inside(x, y) ? gray(35) : gray(190)),
+            // A dark person whose frame is mostly bright sky, and a dish that is simply dark.
+            silhouette: shown((x, y) => Math.abs(x - 0.5) < 0.1 && y >= 0.25 && y < 0.75 ? gray(12) : gray(200)),
+            dark_food: shown((x, y) => inside(x, y) ? gray(30) : gray(200), "food"),
+            lit_face_dark_clothes: shown((x, y) => inside(x, y) ? (y < 0.38 ? [215, 170, 140] : gray(30)) : gray(190)),
             blend: shown((x, y) => inside(x, y) ? [130, 126, 120] : gray(126)),
+            // Red and white against gray: the averages are alike, the colors are not.
+            two_colors: shown((x, y) => inside(x, y) ? (y < 0.5 ? [200, 90, 90] : [60, 160, 160]) : gray(126)),
             // Shelves of different things, and gravel or grass: both are finely detailed.
             clutter: shown((x, y, column, row) => inside(x, y) ? [190, 130, 90]
                 : gray(((column >> 3) + (row >> 3) & 1 ? 40 : 140) + ((column >> 1) + (row >> 1) & 1 ? 60 : 0))),
@@ -246,7 +254,7 @@ def check_measurements(page):
         };
     }""")
     assert measured == {
-        "plain": [], "shade": ["shade"], "lit_face_dark_clothes": [], "blend": ["blend"], "clutter": ["clutter"], "texture": [],
+        "plain": [], "shade": ["shade"], "silhouette": ["shade"], "dark_food": [], "lit_face_dark_clothes": [], "blend": ["blend"], "two_colors": [], "clutter": ["clutter"], "texture": [],
         "window": ["blown"], "tabletop": [], "night_lamp": [], "too_close": None,
     }, measured
 

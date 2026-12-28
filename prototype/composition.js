@@ -197,10 +197,14 @@ function steadySubject(previous, subject) {
 // Detected kinds that count as an object to photograph.
 const objectKinds = ["phone", "goods", "drink", "plant"];
 
+// The detector takes many toys shaped like people for a person.
+const plushKinds = ["plush", "person"];
+
 // Which outline to look for: the chosen subject, or whatever stands out when no known kind is found.
 function outlineRequest(genre, point) {
   if (point) return { point };
   if (genre === "object") return { besides: objectKinds };
+  if (genre === "plush") return { besides: plushKinds, clear: true, alone: true };
   return genre === "auto" ? { clear: true } : null;
 }
 
@@ -225,6 +229,18 @@ function withoutBystanders(subjects) {
   return subjects.filter((subject) => subject.kind !== "person" || !isBystander(subject, main));
 }
 
+function frameAround(group) {
+  const left = Math.min(...group.map((subject) => subject.left));
+  const top = Math.min(...group.map((subject) => subject.top));
+  return {
+    confidence: Math.max(...group.map(({ confidence }) => confidence)),
+    left,
+    top,
+    width: Math.max(...group.map((subject) => subject.left + subject.width)) - left,
+    height: Math.max(...group.map((subject) => subject.top + subject.height)) - top,
+  };
+}
+
 // People of about the same size are photographed together, so one frame around all of them is the subject.
 // Much smaller people are passers-by.
 function groupPeople(detected) {
@@ -233,22 +249,21 @@ function groupPeople(detected) {
   const tallest = Math.max(...people.map(({ height }) => height));
   const group = people.filter(({ height }) => height >= tallest * groupShare);
   if (group.length < 2) return subjects;
-  const left = Math.min(...group.map((person) => person.left));
-  const top = Math.min(...group.map((person) => person.top));
-  const everyone = {
-    kind: "person",
-    people: group.length,
-    confidence: Math.max(...group.map(({ confidence }) => confidence)),
-    left,
-    top,
-    width: Math.max(...group.map((person) => person.left + person.width)) - left,
-    height: Math.max(...group.map((person) => person.top + person.height)) - top,
-  };
+  const everyone = { ...frameAround(group), kind: "person", people: group.length };
   return [everyone, ...subjects.filter(({ kind }) => kind !== "person")];
+}
+
+// Toys photographed together get one frame. A person counts only without a toy, and is then taken for one.
+function plushSubject(subjects) {
+  const toys = plushKinds.map((kind) => subjects.filter((subject) => subject.kind === kind)).find(({ length }) => length);
+  if (!toys) return null;
+  const tallest = Math.max(...toys.map(({ height }) => height));
+  return { ...frameAround(toys.filter(({ height }) => height >= tallest * groupShare)), kind: "plush" };
 }
 
 // Pick one detected candidate, or one group of people, for the chosen genre. None when two are equally likely.
 function mainSubject(subjects, genre, intent) {
+  if (genre === "plush") return plushSubject(subjects);
   let relevant = groupPeople(subjects).filter(({ kind }) => genre === "auto" || ({
     person: kind === "person",
     food: ["food", "dish", "drink"].includes(kind),
@@ -283,12 +298,6 @@ function lumaValues(pixels) {
     luma[i] = luminance(pixels[4 * i], pixels[4 * i + 1], pixels[4 * i + 2]);
   }
   return luma;
-}
-
-function meanAndSpread(values) {
-  const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
-  const variance = values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length;
-  return { mean, spread: Math.sqrt(variance) };
 }
 
 // Provisional display-space values for the video preview, not exposure measurements.
@@ -365,6 +374,31 @@ function measureVariety(pixels, width, height, points) {
   return pairs ? different / pairs : 0;
 }
 
+// Whether at least `share` of the points have nearly the color of one pixel.
+function isColorAmong(pixels, point, points, reach, share) {
+  const [red, green, blue] = [pixels[4 * point], pixels[4 * point + 1], pixels[4 * point + 2]];
+  let missing = points.length * share;
+  for (const other of points) {
+    if (Math.abs(pixels[4 * other] - red) < reach && Math.abs(pixels[4 * other + 1] - green) < reach
+      && Math.abs(pixels[4 * other + 2] - blue) < reach) {
+      missing -= 1;
+      if (missing <= 0) return true;
+    }
+  }
+  return false;
+}
+
+// How light the lightest parts of the subject itself are. Its frame also shows the background, such as the sky
+// behind a person, so leave out the light pixels that look like the surroundings, and the blurred edge next to them.
+// Null when too little is left to tell.
+function lightestPart(pixels, luma, width, inside, around, aroundMean) {
+  const background = new Set(inside.filter((point) =>
+    luma[point] > aroundMean * 0.6 && isColorAmong(pixels, point, around, 24, 0.03)));
+  const own = inside.filter((point) => ![point, point - 1, point + 1, point - width, point + width]
+    .some((near) => background.has(near))).map((point) => luma[point]).sort((first, second) => first - second);
+  return own.length <= inside.length * 0.15 ? null : own[Math.floor(own.length * 0.9)];
+}
+
 // Compare the subject's frame with the area right around it.
 function measureSubject(pixels, width, height, subject) {
   const luma = lumaValues(pixels);
@@ -384,7 +418,7 @@ function measureSubject(pixels, width, height, subject) {
     for (let x = 0; x < width; x += 1) {
       const point = y * width + x;
       if (within(x, y, 0, 0)) {
-        inside.push(luma[point]);
+        inside.push(point);
         // The corners of the frame usually show the background.
         if (within(x, y, -(right - left) / 5, -(bottom - top) / 5)) core.push(point);
       } else if (!within(x, y, 1.5, 1.5) && within(x, y, marginX + 1.5, marginY + 1.5)) {
@@ -399,16 +433,19 @@ function measureSubject(pixels, width, height, subject) {
   if (core.length < 20 || around.length < 120) return null;
 
   const channelMean = (points, channel) => points.reduce((sum, point) => sum + pixels[4 * point + channel], 0) / points.length;
-  const coreLight = meanAndSpread(core.map((point) => luma[point]));
-  const aroundLight = meanAndSpread(around.map((point) => luma[point]));
-  inside.sort((first, second) => first - second);
+  const aroundMean = around.reduce((sum, point) => sum + luma[point], 0) / around.length;
+  const levels = inside.map((point) => luma[point]).sort((first, second) => first - second);
+  const shareAmong = (points, others) => points.filter((point) => isColorAmong(pixels, point, others, 16, 0.05)).length / points.length;
   return {
     // The lighter parts: dark clothes or hair alone do not make a subject dark.
-    highlights: inside[Math.floor(inside.length * 0.85)],
-    around: aroundLight.mean,
+    highlights: levels[Math.floor(levels.length * 0.85)],
+    lightest: lightestPart(pixels, luma, width, inside, around, aroundMean),
+    around: aroundMean,
     colorGap: Math.max(...[0, 1, 2].map((channel) =>
       Math.abs(channelMean(core, channel) - channelMean(around, channel)))),
-    spreadGap: Math.abs(coreLight.spread - aroundLight.spread),
+    // How much of the subject has colors that are also around it, and the other way round.
+    colorsAround: shareAmong(core, around),
+    colorsInside: shareAmong(around, core),
     detail: edges / around.length,
     variety: measureVariety(pixels, width, height, around),
   };

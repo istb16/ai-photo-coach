@@ -56,8 +56,8 @@ def verify_whole_dishes(page):
         assert all(abs(first - second) < 0.12 for first, second in zip(found, labels[name])), (name, found)
 
 
-def start_worker(page, outline_only=False):
-    ready = page.evaluate("""async (outlineOnly) => {
+def start_worker(page):
+    ready = page.evaluate("""async () => {
         const worker = new Worker("detector-worker.js", {type: "module"});
         window.detectorFixture = worker;
         window.sendDetectorFixture = (message, transfer = []) => new Promise((resolve, reject) => {
@@ -72,26 +72,27 @@ def start_worker(page, outline_only=False):
             };
             worker.postMessage(message, transfer);
         });
-        return window.sendDetectorFixture({type: "init", outlineOnly});
-    }""", outline_only)
+        return window.sendDetectorFixture({type: "init"});
+    }""")
     assert ready == {"type": "ready"}, ready
 
 
-def detect(page, path, finds_faces=True, outline=None):
+def detect(page, path, finds_faces=True, outline=None, finds_plush=False):
     with Image.open(path) as source:
         photo = source.convert("RGBA")
     photo.thumbnail((416, 416))
     x, y = (416 - photo.width) // 2, (416 - photo.height) // 2
     frame = Image.new("RGBA", (416, 416), (0, 0, 0, 255))
     frame.paste(photo, (x, y))
-    return page.evaluate("""async ({data, content, findsFaces, outline}) => {
+    return page.evaluate("""async ({data, content, findsFaces, findsPlush, outline}) => {
         const {buffer} = Uint8ClampedArray.from(atob(data), ch => ch.charCodeAt(0));
-        const answer = await window.sendDetectorFixture({type: "frame", buffer, content, findsFaces, outline}, [buffer]);
+        const answer = await window.sendDetectorFixture({type: "frame", buffer, content, findsFaces, findsPlush, outline}, [buffer]);
         return {...answer, outlineChecked: answer.outline !== undefined};
     }""", {
         "data": base64.b64encode(frame.tobytes()).decode("ascii"),
         "content": {"x": x, "y": y, "width": photo.width, "height": photo.height},
         "findsFaces": finds_faces,
+        "findsPlush": finds_plush,
         "outline": outline,
     })
 
@@ -148,8 +149,8 @@ def verify_outlines(browser, url):
     result = detect(page, person, outline={"besides": ["goods"]})
     assert result["outlineChecked"] and result["outline"] is None, result
 
-    # A chosen subject needs only the outline model, and no known kinds.
-    start_worker(page, outline_only=True)
+    # A chosen subject needs only its outline, and no known kinds.
+    start_worker(page)
     left, top, right, bottom = labels[first]
     point = {"x": (left + right) / 2, "y": (top + bottom) / 2}
     for _ in range(40):
