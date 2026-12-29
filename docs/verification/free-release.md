@@ -40,6 +40,12 @@ Linux版Playwright WebKitでも、合成写真の読み込み、トリミング�
 2. GitHubで環境 `production` を作る。配信元を制限する場合は手動確認用の `main` ブランチと、公開に使うリリースタグを許可する。環境のSecretsに `FIREBASE_PROJECT_ID` と `FIREBASE_SERVICE_ACCOUNT`（サービスアカウントのJSON）を登録する。認証情報をリポジトリ、ログ、配信ファイルへ含めない。 [GitHubの環境設定](https://github.com/istb16/ai-photo-coach/settings/environments)
 3. `main` の **Deploy Firebase Hosting** を手動実行する。Firebaseへ読み取り専用で認証し、指定したプロジェクトの既定のHostingサイトを取得できることを確認する。手動実行は配信処理をスキップする。 [Firebase Hostingのサイト取得API](https://firebase.google.com/docs/reference/hosting/rest/v1beta1/projects.sites/get)
 
+### 公開前の版をiPhoneで試す
+
+`main` で **Preview on Firebase Hosting** を手動実行し、試したいブランチ名を入力すると、そのブランチを一時的なURLに配信する。URLは実行結果のSummaryに出る。GitHubはSecretsの値を隠すので、`***` の部分をFirebaseのプロジェクトIDに読み替える。本番の `aipc.tk3.biz` は変わらない。URLは7日で消え、次に実行すると同じ場所が新しい内容に置き換わる。URLを知っている人は誰でも開ける。 [Firebaseのプレビュー チャンネル](https://firebase.google.com/docs/hosting/test-preview-deploy)
+
+ブランチの `tests/device/` に測定用のページがあれば、`/device/` で一緒に配信する。本番には含まれない。
+
 ### 最終確認を通過した版を公開する
 
 1. 正式リリースを出すときに、前回の正式版からの変更をまとめて次のバージョンを決める。互換性を壊す変更はMAJOR、互換性を保つ機能追加はMINOR、互換性を保つ修正はPATCHを上げる。開発中のPRごとにバージョンは上げない。 [Semantic Versioning 2.0.0](https://semver.org/lang/ja/)

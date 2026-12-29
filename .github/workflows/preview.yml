@@ -1,0 +1,48 @@
+name: Preview on Firebase Hosting
+
+# Puts one branch of this repository on a temporary address, to try it on a real phone. The released site stays as it is.
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch to try
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    if: github.repository == 'istb16/ai-photo-coach' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: refs/heads/${{ inputs.branch }}
+          path: preview
+      - name: Add the pages that measure on a phone
+        run: python3 scripts/prepare_preview.py preview
+      - id: deploy
+        uses: FirebaseExtended/action-hosting-deploy@29553fc0f0df023a63adbadd02d89f8e4011932a # v0.12.0
+        with:
+          channelId: trial
+          expires: 7d
+          entryPoint: preview
+          projectId: ${{ secrets.FIREBASE_PROJECT_ID }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          firebaseToolsVersion: 16.0.1
+      - name: Show the address
+        env:
+          ADDRESS: ${{ steps.deploy.outputs.details_url }}
+        run: echo "$ADDRESS" | tee -a "$GITHUB_STEP_SUMMARY"
