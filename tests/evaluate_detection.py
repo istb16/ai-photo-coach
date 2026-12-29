@@ -113,7 +113,8 @@ def score(label, result):
         "found": any(map(matches, filter(None, candidates))) if named else None,
         # The app put its frame around the main subject, whatever it calls it.
         "framed": bool(result["main"]) and overlap(edges(result["main"]), label["box"]) >= 0.5 if named else None,
-        "wrong": sorted({subject["kind"] for subject in result["subjects"]} - set(label["present"])),
+        # A subject of the kind "main" has no name, so it cannot have a wrong one.
+        "wrong": sorted({subject["kind"] for subject in result["subjects"]} - {*label["present"], "main"}),
         "advice": advice,
         "expected": expected,
     }
