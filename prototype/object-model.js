@@ -4,6 +4,7 @@ import { asSubject, confirmGuesses, pickGuesses, pickToys, rateToys, strengthAt 
 
 // Find the kinds of subjects that the camera guides understand, with NanoDet-Plus trained on COCO.
 // scripts/train_subject_head.py added an output for the kinds that COCO lacks: flowers, small things, and more food.
+// It also added one that weighs all scores of a place, to check the name of what was found there.
 export const modelSize = 416;
 const strides = [8, 16, 32, 64];
 const foodClasses = [46, 47, 48, 49, 50, 51, 52, 53, 54, 55];
@@ -41,11 +42,15 @@ const lookalikes = {
 };
 // The added output has a score for fruit and vegetables, flowers, small things and other food, in this order.
 const addedKinds = ["food", "plant", "goods", "food"];
-const addedMinimum = 0.5;
+const addedMinimum = 0.45;
 // How large the best score of another kind may be, as a share. Many flowers and shoes also look a little like food.
 const largestRival = { food: 0.3, plant: 1, goods: 1 };
 // COCO classes that flowers are taken for.
 const flowerGuises = ["food", "animal", "goods", "drink", "dish"];
+// The output for names has the likelihood of each of these kinds, then that of none of them.
+const namedKinds = ["person", "food", "dish", "phone", "animal", "vehicle", "drink", "plant", "plush", "goods"];
+const nameMinimum = 0.4;
+const newNameMinimum = 0.5;
 const sampleCount = modelSize * modelSize;
 const channels = new Float32Array(sampleCount * 3);
 
@@ -169,7 +174,7 @@ function decode(output, content, { findsFood = false, share = 1 } = {}) {
       if (!box) continue;
       if (isHit) hits.push({ ...box, offset, confidence, kind: target.kind });
       if (mayBeDish && box.width * box.height >= wholeDish.area) {
-        dish = { ...box, offset, confidence: Math.max(bowl, table), kind: "food" };
+        dish = { ...box, offset, confidence: Math.max(bowl, table), kind: "food", isWholeDish: true };
         dishScore = bowl + table;
       }
       if (mayBeServing && box.width * box.height >= outlinedDish.area) {
@@ -190,7 +195,7 @@ function decode(output, content, { findsFood = false, share = 1 } = {}) {
   if (dish && !isTrusted(dish)) dish = null;
   const foods = trusted.filter(({ kind }) => kind === "food");
   return {
-    subjects: withWholeDish(trusted, dish).map(({ offset, ...subject }) => subject),
+    subjects: withWholeDish(trusted, dish).map(({ offset, ...subject }) => ({ ...subject, row: offset / rowSize })),
     servings: dish ? [] : servings.filter((serving) => foods.some((food) => isMostlyOn(food, serving))),
   };
 }
@@ -213,7 +218,7 @@ function decodeAdded(output, content) {
       const rival = Math.max(...scores.filter((_, index) => addedKinds[index] !== kind));
       if (rival > confidence * largestRival[kind]) continue;
       const box = readBox(data, offset + addedKinds.length, (point % grid) * stride, Math.floor(point / grid) * stride, stride, content);
-      if (box) hits.push({ ...box, confidence, kind });
+      if (box) hits.push({ ...box, confidence, kind, row });
     }
   }
   const picked = [];
@@ -231,6 +236,24 @@ function withAdded(subjects, added, findsFood) {
   const kept = subjects.filter((subject) => !isFlower(subject));
   const isKnown = (hit) => kept.some((subject) => isSamePlace(subject, hit) && (hit.kind !== "food" || subject.kind === "food"));
   return [...kept, ...added.filter((hit) => !isKnown(hit))];
+}
+
+const withoutNotes = ({ row, isWholeDish, isRenamed, ...subject }) => subject;
+
+// The place is often right where the name is wrong. So a subject gets the likelier name, or none, and keeps its place.
+function withCheckedNames(subjects, output) {
+  const size = namedKinds.length + 1;
+  const data = readRows(output, size);
+  const checked = subjects.map((subject) => {
+    const likelihoods = namedKinds.map((_, index) => data[subject.row * size + index]);
+    // The scores at the middle of a whole dish speak for the bowl, and its rule has already asked for food.
+    if (subject.isWholeDish || likelihoods[namedKinds.indexOf(subject.kind)] >= nameMinimum) return subject;
+    const best = Math.max(...likelihoods);
+    return { ...subject, kind: best >= newNameMinimum ? namedKinds[likelihoods.indexOf(best)] : "main", isRenamed: true };
+  });
+  // What got another name may be part of something found under that name.
+  return checked.filter((subject, index) => !subject.isRenamed
+    || !checked.some((other, place) => (!other.isRenamed || place < index) && isSamePlace(other, subject)));
 }
 
 function decodeToys(output, content) {
@@ -270,16 +293,18 @@ function withoutSurroundings(pixels, content, box) {
 }
 
 export async function createObjectModel(ort) {
-  const run = await loadModel(ort, "nanodet-plus-416.32998c7c.onnx");
+  const run = await loadModel(ort, "nanodet-plus-416.59034478.onnx");
   const look = (pixels, read) => run(normalize(ort, pixels), read);
 
   // `guesses` are less certain, and include the subjects.
   function find(pixels, content, { findsFood, findsGuesses }) {
-    return look(pixels, ({ output, added }) => {
+    return look(pixels, ({ output, added, names }) => {
       const { subjects: known, servings } = decode(output, content, { findsFood });
-      const subjects = withAdded(known, decodeAdded(added, content), findsFood);
+      const found = withAdded(known, decodeAdded(added, content), findsFood);
+      // With food chosen, the person has already said what it is.
+      const subjects = findsFood ? found : withCheckedNames(found, names);
       const guesses = findsGuesses ? decode(output, content, { share: 0.5 }).subjects : [];
-      return { subjects, servings, guesses };
+      return { subjects: subjects.map(withoutNotes), servings, guesses: guesses.map(withoutNotes) };
     });
   }
 

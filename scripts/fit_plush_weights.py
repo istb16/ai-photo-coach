@@ -25,7 +25,7 @@ from PIL import Image
 import onnxruntime
 from scipy.optimize import minimize
 
-MODEL = Path(__file__).resolve().parents[1] / "prototype/models/nanodet-plus-416.32998c7c.onnx"
+MODEL = Path(__file__).resolve().parents[1] / "prototype/models/nanodet-plus-416.59034478.onnx"
 BOXES = "https://storage.googleapis.com/openimages/v6/oidv6-train-annotations-bbox.csv"
 IMAGES = "https://open-images-dataset.s3.amazonaws.com/train"
 TOYS = {"/m/0167gd", "/m/0kmg4"}  # doll, teddy bear
