@@ -13,7 +13,7 @@ const runtimeFolder = new URL("./vendor/onnxruntime/1.31.1/", import.meta.url).h
 const runtimeParts = [1, 2, 3].map((part) => `${runtimeFolder}ort-wasm-simd-threaded.${part}.bin`);
 
 // Browsers share memory between threads only on a page that firebase.json isolates from other origins.
-// Two threads take about half the time for a tenth more work. More of them mostly add work, and with it heat.
+// Two threads take about half the time for 10 to 20% more work. More of them mostly add work, and with it heat.
 const mostThreads = self.crossOriginIsolated ? Math.min(2, navigator.hardwareConcurrency || 1) : 1;
 
 let ort = null;
