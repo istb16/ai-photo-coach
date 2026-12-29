@@ -28,7 +28,7 @@ PAGE_ASSETS = {
     "/photo-practice.js", "/receipt-design.js", "/memory-receipt.js",
 }
 DETECTOR_ASSETS = {
-    "/detector-worker.js", "/boxes.js", "/model-session.js", "/object-model.js", "/face-model.js", "/outline-model.js", "/outline-comparison.js", "/plush-finder.js",
+    "/detector-worker.js", "/blur-model.js", "/boxes.js", "/model-session.js", "/object-model.js", "/face-model.js", "/outline-model.js", "/outline-comparison.js", "/plush-finder.js",
     "/models/nanodet-plus-416.32998c7c.onnx",
     "/models/u2netp-160.919dd292.onnx",
     "/vendor/onnxruntime/1.31.1/ort.wasm.min.mjs",
@@ -38,8 +38,9 @@ DETECTOR_ASSETS = {
     "/vendor/onnxruntime/1.31.1/ort-wasm-simd-threaded.3.bin",
 }
 
-# The face model loads only when a person is in the picture, which the browser's test camera never shows.
+# The browser's test camera never shows a person, which the face model needs, or a dark photo, which the blur model needs.
 PERSON_ASSETS = {"/models/yunet-2026may.ebafce4e.onnx"}
+DARK_ASSETS = {"/models/blur.0833b340.onnx"}
 
 
 def check_privacy(browser, url):
@@ -148,7 +149,7 @@ def check_privacy(browser, url):
         target = urlsplit(request.url)
         assert request.method == "GET" and request.post_data is None, request.method
         assert target.netloc == origin and not target.query, request.url
-        assert target.path in PAGE_ASSETS | DETECTOR_ASSETS | PERSON_ASSETS, request.url
+        assert target.path in PAGE_ASSETS | DETECTOR_ASSETS | PERSON_ASSETS | DARK_ASSETS, request.url
         loaded_assets.add(target.path)
     assert DETECTOR_ASSETS <= loaded_assets, DETECTOR_ASSETS - loaded_assets
     assert worker_headers, "No detector worker response"

@@ -20,6 +20,8 @@ SIMULATED_DETECTOR = """
     window.testGuesses = [];
     window.testLooks = [];
     window.closerLooks = 0;
+    window.testBlur = null;
+    window.blurLooks = 0;
 """ + simulated_detector("""{
     frame: ({outline, waitsForModels, findsGuesses}) => {
         if (waitsForModels) window.photoOutline = outline;
@@ -27,6 +29,11 @@ SIMULATED_DETECTOR = """
         const closer = waitsForModels && findsGuesses && !outline;
         if (closer) return window.testLooks[window.closerLooks++] ?? {};
         return {subjects: window.testSubjects, guesses: window.testGuesses, outline: window.testOutline};
+    },
+    blur: ({luma, width, height}) => {
+        if (luma.length !== width * height) throw new Error("Wrong size");
+        window.blurLooks += 1;
+        return window.testBlur;
     },
 }""")
 PERSON = {"left": 0.3, "top": 0.2, "width": 0.4, "height": 0.6, "kind": "person", "confidence": 0.9}
@@ -130,7 +137,7 @@ def check_conditions(page):
             const view = rest.view ?? wholePhoto;
             return {
                 size, view, ratio: 0.75, angle: 0, lean: 0, stray: null, ...rest,
-                whole: {main, brightest: 240, sharpest: 0.8, subjectSharpest: 0.75, streaks: 1.2, ...whole},
+                whole: {main, brightest: 240, sharpest: 0.8, subjectSharpest: 0.75, streaks: 1.2, blur: null, ...whole},
                 scene: {subject: withinArea(main, view), light: {mean: 120, ...light}, comparison: {highlights: 60, around: 40}, exposureChanged: false, ...scene},
             };
         };
@@ -143,8 +150,10 @@ def check_conditions(page):
             ["{view: middle, subject: {left: 0}}", "{whole: {main: null}}"],
         ),
         "shake": (
-            ["{whole: {sharpest: 0.4}}", "{whole: {streaks: 0.7}}", "{whole: {sharpest: null, streaks: 0.7}}"],
-            ["{}", "{whole: {sharpest: 0.55}}", "{whole: {streaks: 1}}", "{whole: {streaks: null}}"], ["{whole: {sharpest: null}}"],
+            ["{whole: {sharpest: 0.4}}", "{whole: {streaks: 0.7}}", "{whole: {sharpest: null, streaks: 0.7}}",
+             "{whole: {blur: 0.2}}", "{whole: {sharpest: null, blur: 0.2}}"],
+            ["{}", "{whole: {sharpest: 0.55}}", "{whole: {streaks: 1}}", "{whole: {streaks: null}}", "{whole: {blur: -0.2}}"],
+            ["{whole: {sharpest: null}}", "{whole: {sharpest: null, blur: -0.2}}"],
         ),
         "focus": (
             ["{whole: {subjectSharpest: 0.4}}"], ["{}", "{whole: {sharpest: 0.6, subjectSharpest: 0.45}}"],
@@ -307,6 +316,16 @@ def check_chosen_photo(browser, url):
         choose(intended)
         expect(status).to_have_text("気になる点は見つかりませんでした。")
         expect(findings).to_be_empty()
+    # Only a dark photo gets the look that finds blur the edges do not show.
+    for image, looks in ((street(), 0), (street(brightness=0.3), 1)):
+        page.evaluate("() => { window.testBlur = 0.5; window.blurLooks = 0; }")
+        choose(image)
+        if looks:
+            expect(findings).to_contain_text("全体がぼけているか、ぶれています")
+        else:
+            expect(status).to_have_text("気になる点は見つかりませんでした。")
+        assert page.evaluate("window.blurLooks") == looks
+    page.evaluate("() => { window.testBlur = null; }")
     # Close pictures cut the subject on purpose, and a small one can show the place.
     for subject in ({"left": 0.25, "top": 0, "width": 0.5, "height": 1, "kind": "animal"},
                     {"left": 0.4, "top": 0.4, "width": 0.1, "height": 0.2}):

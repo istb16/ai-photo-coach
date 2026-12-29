@@ -254,6 +254,11 @@ function createPhotoDetector(handover) {
       worker.postMessage({ type: "compare", buffer: data.buffer, content, subject, waitsForModels: true }, [data.buffer]);
       return (await receive("compared")).sides;
     },
+    // Above 0 when the photo looks blurred, and null when that is unclear.
+    async measureBlur(luma, width, height) {
+      worker.postMessage({ type: "blur", luma, width, height }, [luma.buffer]);
+      return (await receive("blur")).blur;
+    },
     close() {
       worker.terminate();
       settle?.();

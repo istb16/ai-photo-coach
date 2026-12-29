@@ -75,10 +75,11 @@ const photoSuggestions = {
   shake: {
     aim: "sharpness", effect: 1.9, help: "steady",
     when({ whole }) {
-      const { sharpest, streaks } = whole;
+      const { sharpest, streaks, blur } = whole;
       const streaked = streaks === null || streaks >= 1 ? 0 : certainty(1 - streaks, 0, 0.3);
-      if (sharpest === null) return streaked || null;
-      return Math.max(streaked, certainty(0.5 - sharpest, 0.05, 0.25));
+      const blurred = blur === null ? 0 : certainty(blur, 0, 3);
+      if (sharpest === null) return Math.max(streaked, blurred) || null;
+      return Math.max(streaked, blurred, certainty(0.5 - sharpest, 0.05, 0.25));
     },
     text: ({ whole }) => whole.streaks !== null && whole.streaks < 1
       ? bilingual("カメラが動いて、全体がぶれています。撮り直すなら、脇を締めて、スマホを動かさずに撮りましょう。",
