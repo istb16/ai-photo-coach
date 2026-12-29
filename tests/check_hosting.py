@@ -13,6 +13,10 @@ LONG_CACHE = "public, max-age=31536000, immutable"
 LARGEST_CACHED_FILE = 5_000_000
 # The WASM file in the npm package of ONNX Runtime Web 1.31.1, before it is split.
 RUNTIME_SHA256 = "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"
+WORKER_MODULES = (
+    "/blur-model.js", "/boxes.js", "/model-session.js", "/object-model.js", "/face-model.js", "/outline-model.js",
+    "/outline-comparison.js", "/plush-finder.js",
+)
 CACHED_FILES = [
     rule["source"] for rule in json.loads((ROOT / "firebase.json").read_text(encoding="utf-8"))["hosting"]["headers"]
     if {"key": "Cache-Control", "value": LONG_CACHE} in rule["headers"]
@@ -34,7 +38,7 @@ def check_cached_names():
     versions = {path.split("/")[3] for path in runtime}
     assert len(versions) == 1, versions
     version = versions.pop()
-    script = (site / f"vendor/onnxruntime/{version}/ort.wasm.min.mjs").read_text(encoding="utf-8")
+    script = (site / f"vendor/onnxruntime/{version}/ort.wasm.min.isolated.mjs").read_text(encoding="utf-8")
     assert f"ONNX Runtime Web v{version}\n" in script, f"The runtime is not version {version}"
     parts = sorted((site / f"vendor/onnxruntime/{version}").glob("*.bin"))
     digest = hashlib.sha256(b"".join(part.read_bytes() for part in parts)).hexdigest()
@@ -78,9 +82,12 @@ def check_hosting(origin):
         assert page["Content-Security-Policy"] == "frame-ancestors 'none'", path
         assert page["Cross-Origin-Opener-Policy"] == "same-origin", path
         assert page["Cross-Origin-Embedder-Policy"] == "require-corp", path
-    threads = next(path for path in CACHED_FILES if path.endswith(".isolated.mjs"))
-    for path in ("/detector-worker.js", "/night-worker.js", threads):
+    # Safari also asks for the header on every module that a worker imports.
+    runtime = [path for path in CACHED_FILES if path.endswith(".mjs")]
+    for path in ("/detector-worker.js", "/night-worker.js", *WORKER_MODULES, *runtime):
         assert head(origin, path)["Cross-Origin-Embedder-Policy"] == "require-corp", path
+    threads = next(path for path in runtime if "threaded" in path)
+    for path in ("/night-worker.js", threads):
         assert "default-src 'none'" in head(origin, path)["Content-Security-Policy"], path
     metrics = head(origin, "/guides/metrics.html")
     assert metrics["Content-Security-Policy"] == "frame-ancestors https://aipc.tk3.biz"
@@ -93,8 +100,7 @@ def check_hosting(origin):
     for path in CACHED_FILES:
         assert head(origin, path)["Cache-Control"] == LONG_CACHE, path
     # These keep their names when they change, so browsers must ask again.
-    for path in ("/detector-worker.js", "/blur-model.js", "/boxes.js", "/model-session.js", "/object-model.js", "/face-model.js", "/outline-model.js",
-                 "/outline-comparison.js", "/plush-finder.js", "/models/missing-model.onnx"):
+    for path in ("/detector-worker.js", *WORKER_MODULES, "/models/missing-model.onnx"):
         assert cache_control(origin, path) == "no-cache", path
 
     head(origin, "/models/LICENSE.txt")

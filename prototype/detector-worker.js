@@ -1,4 +1,4 @@
-import * as threadedRuntime from "./vendor/onnxruntime/1.31.1/ort.wasm.min.mjs";
+import * as threadedRuntime from "./vendor/onnxruntime/1.31.1/ort.wasm.min.isolated.mjs";
 import { createBlurModel } from "./blur-model.js";
 import { overlap } from "./boxes.js";
 import { createFaceModel } from "./face-model.js";
@@ -138,8 +138,8 @@ async function prepare(runtime, wasmBinary, threads) {
     numThreads: threads,
     proxy: false,
     wasmBinary,
-    // The name says that the server sends the file with the headers that threads need. An older copy without them
-    // may stay in browsers for a year.
+    // The names with "isolated" say that the server sends the files with the headers that threads need. Older copies
+    // without them may stay in browsers for a year.
     wasmPaths: { mjs: `${runtimeFolder}ort-wasm-simd-threaded.isolated.mjs` },
     // A thread that never starts would otherwise hold up detection for good.
     initTimeout: threads > 1 ? 10000 : 0,
@@ -151,7 +151,7 @@ async function prepare(runtime, wasmBinary, threads) {
 
 // A runtime that failed to start cannot start again, so going on without threads takes a second copy of it.
 async function prepareWithoutThreads(wasmBinary) {
-  await prepare(await import(`${runtimeFolder}ort.wasm.min.mjs?threads=1`), wasmBinary, 1);
+  await prepare(await import(`${runtimeFolder}ort.wasm.min.isolated.mjs?threads=1`), wasmBinary, 1);
 }
 
 async function start() {

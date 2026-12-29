@@ -1,5 +1,5 @@
 // Run the app's own detection worker with the number of threads in this worker's address, and report what it uses.
-import * as ort from "../vendor/onnxruntime/1.31.1/ort.wasm.min.mjs";
+import * as ort from "../vendor/onnxruntime/1.31.1/ort.wasm.min.isolated.mjs";
 
 const threads = Number(new URL(self.location.href).searchParams.get("threads"));
 Object.defineProperty(ort.env.wasm, "numThreads", { get: () => threads, set() {} });
