@@ -72,8 +72,16 @@ def check_hosting(origin):
     assert root["X-Content-Type-Options"] == "nosniff"
     assert "no-cache" in {value.strip() for value in root.get("Cache-Control", "").split(",")}
 
-    assert root["Content-Security-Policy"] == "frame-ancestors 'none'"
-    assert head(origin, "/index.html")["Content-Security-Policy"] == "frame-ancestors 'none'"
+    # The browser gives the detector several CPU cores only when the page and all its workers carry these headers.
+    for path in ("/", "/index.html"):
+        page = head(origin, path)
+        assert page["Content-Security-Policy"] == "frame-ancestors 'none'", path
+        assert page["Cross-Origin-Opener-Policy"] == "same-origin", path
+        assert page["Cross-Origin-Embedder-Policy"] == "require-corp", path
+    threads = next(path for path in CACHED_FILES if path.endswith(".isolated.mjs"))
+    for path in ("/detector-worker.js", "/night-worker.js", threads):
+        assert head(origin, path)["Cross-Origin-Embedder-Policy"] == "require-corp", path
+        assert "default-src 'none'" in head(origin, path)["Content-Security-Policy"], path
     metrics = head(origin, "/guides/metrics.html")
     assert metrics["Content-Security-Policy"] == "frame-ancestors https://aipc.tk3.biz"
     assert "noindex" in metrics["X-Robots-Tag"]
@@ -82,7 +90,6 @@ def check_hosting(origin):
     worker = head(origin, "/detector-worker.js")
     policy = {directive.strip() for directive in worker["Content-Security-Policy"].split(";")}
     assert {"default-src 'none'", "connect-src 'self'", "script-src 'self' 'wasm-unsafe-eval'"} <= policy
-    assert "default-src 'none'" in head(origin, "/night-worker.js")["Content-Security-Policy"]
     for path in CACHED_FILES:
         assert head(origin, path)["Cache-Control"] == LONG_CACHE, path
     # These keep their names when they change, so browsers must ask again.

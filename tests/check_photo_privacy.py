@@ -32,7 +32,7 @@ DETECTOR_ASSETS = {
     "/models/nanodet-plus-416.32998c7c.onnx",
     "/models/u2netp-160.919dd292.onnx",
     "/vendor/onnxruntime/1.31.1/ort.wasm.min.mjs",
-    "/vendor/onnxruntime/1.31.1/ort-wasm-simd-threaded.mjs",
+    "/vendor/onnxruntime/1.31.1/ort-wasm-simd-threaded.isolated.mjs",
     "/vendor/onnxruntime/1.31.1/ort-wasm-simd-threaded.1.bin",
     "/vendor/onnxruntime/1.31.1/ort-wasm-simd-threaded.2.bin",
     "/vendor/onnxruntime/1.31.1/ort-wasm-simd-threaded.3.bin",

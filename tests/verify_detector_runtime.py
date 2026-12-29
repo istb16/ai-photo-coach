@@ -280,6 +280,43 @@ def verify_missing_face_model(browser, url):
     context.close()
 
 
+def put_before(script):
+    """Route handler that runs `script` ahead of the requested one."""
+    def handle(route):
+        response = route.fetch()
+        route.fulfill(response=response, body=script + response.text())
+    return handle
+
+
+def verify_threads(browser, url):
+    """The models use a second CPU core, and go on with one when the browser cannot start another thread."""
+    photo = EVALUATION.parent / "composition" / "dog.jpg"
+    count_threads = """
+        self.addEventListener("message", ({data}) => { if (data.type === "threads") self.postMessage(threads); });
+        let threads = 1;
+        self.Worker = class extends self.Worker {
+            constructor(...args) {
+                super(...args);
+                threads += 1;
+            }
+        };
+    """
+    no_threads = "self.Worker = class { constructor() { throw new Error('No threads'); } };"
+    found = []
+    for script in (count_threads, no_threads):
+        context = browser.new_context()
+        context.route("**/detector-worker.js", put_before(script))
+        page = context.new_page()
+        assert page.goto(url, wait_until="load").ok
+        assert page.evaluate("crossOriginIsolated && navigator.hardwareConcurrency > 1"), "This browser has no threads"
+        start_worker(page)
+        found.append(detect(page, photo)["subjects"])
+        if script is count_threads:
+            assert page.evaluate("window.sendDetectorFixture({type: 'threads'})") == 2
+        context.close()
+    assert found[0] and found[0] == found[1], found
+
+
 def verify_runtime(browser, url, check_photos):
     context = browser.new_context()
     requests = []
@@ -325,6 +362,7 @@ if __name__ == "__main__":
     with open_browser(args.browser) as browser:
         verify_runtime(browser, args.url, args.browser == "chromium")
         verify_blur(browser, args.url)
+        verify_threads(browser, args.url)
         if args.browser == "chromium":
             verify_missing_face_model(browser, args.url)
             verify_outlines(browser, args.url)

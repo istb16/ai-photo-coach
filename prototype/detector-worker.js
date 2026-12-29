@@ -1,4 +1,4 @@
-import * as ort from "./vendor/onnxruntime/1.31.1/ort.wasm.min.mjs";
+import * as threadedRuntime from "./vendor/onnxruntime/1.31.1/ort.wasm.min.mjs";
 import { createBlurModel } from "./blur-model.js";
 import { overlap } from "./boxes.js";
 import { createFaceModel } from "./face-model.js";
@@ -8,14 +8,15 @@ import { createOutlineModel } from "./outline-model.js";
 // Answer the page's messages about one picture at a time, with the models that the picture needs.
 const slowestOutline = 1500;
 
-ort.env.wasm.numThreads = 1;
-ort.env.wasm.proxy = false;
-ort.env.logLevel = "error";
 const runtimeFolder = new URL("./vendor/onnxruntime/1.31.1/", import.meta.url).href;
-ort.env.wasm.wasmPaths = runtimeFolder;
 // The runtime is split by scripts/split_runtime.py, so that a browser that drops one part keeps the others.
 const runtimeParts = [1, 2, 3].map((part) => `${runtimeFolder}ort-wasm-simd-threaded.${part}.bin`);
 
+// Browsers share memory between threads only on a page that firebase.json isolates from other origins.
+// Two threads take about half the time for a tenth more work. More of them mostly add work, and with it heat.
+const mostThreads = self.crossOriginIsolated ? Math.min(2, navigator.hardwareConcurrency || 1) : 1;
+
+let ort = null;
 let objectModel = null;
 let processing = false;
 const faces = optionalModel(createFaceModel);
@@ -132,11 +133,37 @@ const answers = {
   blur: async (message) => ({ type: "blur", blur: await measureBlur(message) }),
 };
 
+async function prepare(runtime, wasmBinary, threads) {
+  Object.assign(runtime.env.wasm, {
+    numThreads: threads,
+    proxy: false,
+    wasmBinary,
+    // The name says that the server sends the file with the headers that threads need. An older copy without them
+    // may stay in browsers for a year.
+    wasmPaths: { mjs: `${runtimeFolder}ort-wasm-simd-threaded.isolated.mjs` },
+    // A thread that never starts would otherwise hold up detection for good.
+    initTimeout: threads > 1 ? 10000 : 0,
+  });
+  runtime.env.logLevel = "error";
+  objectModel = await createObjectModel(runtime);
+  ort = runtime;
+}
+
+// A runtime that failed to start cannot start again, so going on without threads takes a second copy of it.
+async function prepareWithoutThreads(wasmBinary) {
+  await prepare(await import(`${runtimeFolder}ort.wasm.min.mjs?threads=1`), wasmBinary, 1);
+}
+
 async function start() {
   if (objectModel) return;
   try {
-    ort.env.wasm.wasmBinary = await fetchRuntime();
-    objectModel = await createObjectModel(ort);
+    const wasmBinary = await fetchRuntime();
+    try {
+      await prepare(threadedRuntime, wasmBinary, mostThreads);
+    } catch (error) {
+      if (mostThreads === 1) throw error;
+      await prepareWithoutThreads(wasmBinary);
+    }
     self.postMessage({ type: "ready" });
   } catch {
     self.postMessage({ type: "unavailable" });
