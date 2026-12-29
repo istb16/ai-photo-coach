@@ -2,7 +2,7 @@ import argparse
 from functools import partial
 import json
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
 
@@ -17,7 +17,7 @@ class SiteHandler(SimpleHTTPRequestHandler):
         # As on Firebase Hosting, a later rule replaces an earlier value of the same header.
         headers = {}
         for rule in HOSTING["headers"]:
-            if rule["source"] in ("**", path):
+            if rule["source"] in ("**", path) or PurePosixPath(path).match(rule["source"]):
                 headers.update({header["key"]: header["value"] for header in rule["headers"]})
         for key, value in headers.items():
             self.send_header(key, value)
