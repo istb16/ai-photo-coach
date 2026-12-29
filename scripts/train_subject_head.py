@@ -5,14 +5,19 @@ and learns these kinds from Open Images. The rest of the model stays as it is, a
 output `added` has a row for each place, like the first one: the scores for fruit and vegetables, flowers, small things
 and other food, then the 8 distance bins for each side of the box.
 
+The head also learns to score people, animals and the other kinds that COCO knows. A second output, `names`, weighs
+those scores and the 80 of COCO at each place, and tells how likely each kind of the app is there, and last that none
+of them is. The app checks the name of what it found with it. Its weights are fitted on photos that the head did not see.
+
 The photos come from the training part of Open Images: about half show these kinds, and the others keep the head from
 finding them in people, animals, vehicles and views. They are only read here, and stay outside the repository.
+Photos listed in the --skip file, one ID per line, are left out, to keep them for checking the result.
 
     python3 -m pip install numpy pandas pillow onnx onnxruntime torch
     python3 scripts/build_detection_model.py /tmp/base.onnx
     python3 scripts/train_subject_head.py /tmp/base.onnx /tmp/subject-photos
 
-This takes about 45 minutes on four cores, and 20 GB of disk space. The new file has the start of its SHA-256 in its
+This takes about 50 minutes on four cores, and 40 GB of disk space. The new file has the start of its SHA-256 in its
 name, which also stands in object-model.js, firebase.json, THIRD-PARTY.md and the tests.
 """
 import argparse
@@ -50,13 +55,37 @@ GOODS = GROUPS["goods"] | {
     "Kettle", "Earrings", "Jug", "Box", "Umbrella", "Luggage and bags", "Suitcase", "Perfume", "Pen", "Scissors",
     "Wall clock", "Alarm clock", "Microphone"}
 FOOD = GROUPS["food"] - FRUIT
-KINDS = (FRUIT, FLOWER, GOODS, FOOD)
+# The app gets the first four from the added head. The others only help to tell the kinds apart.
+ADDED = 4
+ANIMALS = GROUPS["animal"] | {
+    "Animal", "Sheep", "Cattle", "Goat", "Bull", "Elephant", "Bear", "Deer", "Fox", "Monkey", "Lion", "Tiger", "Squirrel",
+    "Duck", "Goose", "Chicken", "Swan", "Owl", "Parrot", "Eagle", "Penguin", "Sparrow", "Butterfly", "Insect", "Lizard",
+    "Turtle", "Frog", "Fish"}
+VEHICLES = GROUPS["vehicle"] | {"Truck", "Van", "Airplane", "Canoe", "Land vehicle", "Vehicle", "Helicopter"}
+KINDS = (FRUIT, FLOWER, GOODS, FOOD, PERSON, ANIMALS, VEHICLES, GROUPS["drink"], GROUPS["dish"], GROUPS["phone"])
 # Where one of these is marked, the kind with this number may be there without being marked.
 UNCLEAR = {"Plant": 1, "Flowerpot": 1, "Tree": 1, "Doll": 2, "Teddy bear": 2, "Clothing": 2}
 # How many photos to use, by what their largest marked thing is.
-COUNTS = ((FRUIT, 4000), (FLOWER, 3500), (GOODS, 3000), (FOOD, 900), (GROUPS["dish"], 400), (GROUPS["phone"], 300),
-          (GROUPS["drink"], 500), (GROUPS["plush"], 200), (GROUPS["animal"], 900), (PERSON, 900),
-          (GROUPS["vehicle"], 500), (SCENE, 1000))
+COUNTS = ((FRUIT, 7000), (FLOWER, 7000), (GOODS, 6000), (FOOD, 1400), (GROUPS["dish"], 900), (GROUPS["phone"], 800),
+          (GROUPS["drink"], 1000), (GROUPS["plush"], 450), (GROUPS["animal"], 1400), (PERSON, 1400),
+          (GROUPS["vehicle"], 1000), (SCENE, 7000))
+# How many of them to keep for the weights of the names.
+NAMING = 6500
+# The kinds of the app, in the order of the output `names`, with the COCO classes that the app takes for them.
+# These match object-model.js.
+NAMES = {
+    "person": (PERSON, (0,)),
+    "food": (FRUIT | FOOD, range(46, 56)),
+    "dish": (GROUPS["dish"], (45,)),
+    "phone": (GROUPS["phone"], (67,)),
+    "animal": (ANIMALS, range(14, 24)),
+    "vehicle": (VEHICLES, range(1, 9)),
+    "drink": (GROUPS["drink"], (39, 40, 41)),
+    "plant": (FLOWER | {"Plant", "Flowerpot"}, (58,)),
+    "plush": (GROUPS["plush"] | {"Doll"}, (77,)),
+    "goods": (GOODS, (25, 28, 63, 74, 75)),
+}
+SMALLEST_SCORE = 0.4
 SIZE = 416
 STRIDES = (8, 16, 32, 64)
 GRIDS = [-(-SIZE // stride) for stride in STRIDES]
@@ -69,12 +98,13 @@ BINS = 8
 LEVELS = (("1367", (1802, 1805, 1808, 1811)), ("1391", (1814, 1817, 1820, 1823)),
           ("1415", (1826, 1829, 1832, 1835)), ("1428", (1838, 1841, 1844, 1847)))
 # The COCO classes that the scores of the new head start from.
-STARTS = ((46, 47, 49, 50, 51), (58,), (28, 74, 75, 67, 73), (48, 53, 54, 55, 45))
-STEPS = 4000
+STARTS = ((46, 47, 49, 50, 51), (58,), (28, 74, 75, 67, 73), (48, 53, 54, 55, 45),
+          (0,), range(14, 24), range(1, 9), (39, 40, 41), (45,), (67,))
+STEPS = 7000
 BATCH = 24
 
 
-def choose_photos(folder):
+def choose_photos(folder, skipped=()):
     """Photos with their marked things, as names, boxes and whether a box holds more than can be counted."""
     table = folder / "boxes.csv"
     if not table.exists():
@@ -88,7 +118,7 @@ def choose_photos(folder):
     boxes = boxes[~boxes.ImageID.isin(set(boxes.ImageID[boxes.IsDepiction == 1]))]
     views = boxes.name.isin(SCENE).groupby(boxes.ImageID).all()
     pick = random.Random(7)
-    used = set()
+    used = set(skipped)
     for kinds, count in COUNTS:
         if kinds is SCENE:
             photos = set(views.index[views])
@@ -97,37 +127,41 @@ def choose_photos(folder):
             photos = set(largest.ImageID[(largest.IsGroupOf == 0) & (largest.area > 0.06) & (largest.area < 0.8)])
         photos = sorted(photos - used)
         used.update(pick.sample(photos, min(count, len(photos))))
-    rows = boxes[boxes.ImageID.isin(used)]
+    rows = boxes[boxes.ImageID.isin(used - set(skipped))]
     return {photo: list(zip(marked.name, marked[sides].to_numpy(float).tolist()))
             for photo, marked in rows.groupby("ImageID")}
 
 
 def prepare(path):
-    """Place a photo as the app does, and return its pixels and its place."""
+    """Place a photo as the app does, and return the input of the model and the place."""
     with Image.open(path) as source:
         photo = source.convert("RGB")
     photo.thumbnail((SIZE, SIZE))
     x, y = (SIZE - photo.width) // 2, (SIZE - photo.height) // 2
     frame = np.zeros((SIZE, SIZE, 3), np.float32)
     frame[y:y + photo.height, x:x + photo.width] = np.asarray(photo)
-    return frame, (x, y, photo.width, photo.height)
+    pixels = (frame[:, :, ::-1] - np.float32([103.53, 116.28, 123.675])) / np.float32([57.375, 57.12, 58.395])
+    return pixels.transpose(2, 0, 1)[None], (x, y, photo.width, photo.height)
+
+
+def open_model(model, names):
+    """Open the model with these inner results as more outputs, for one of several processes."""
+    model.graph.output.extend(helper.make_tensor_value_info(name, TensorProto.FLOAT, None) for name in names)
+    options = onnxruntime.SessionOptions()
+    options.intra_op_num_threads = 1
+    return onnxruntime.InferenceSession(model.SerializeToString(), options)
 
 
 def store_features(job):
     """Look at every fourth photo, starting from `part`, and keep on disk what the head starts from."""
     part, base, store, paths = job
-    model = onnx.load(base)
     names = [name for name, _ in LEVELS]
-    model.graph.output.extend(helper.make_tensor_value_info(name, TensorProto.FLOAT, None) for name in names)
-    options = onnxruntime.SessionOptions()
-    options.intra_op_num_threads = 1
-    session = onnxruntime.InferenceSession(model.SerializeToString(), options)
+    session = open_model(onnx.load(base), names)
     features = np.load(store, mmap_mode="r+")
     places = {}
     for index in range(part, len(paths), 4):
-        frame, places[index] = prepare(paths[index])
-        pixels = (frame[:, :, ::-1] - np.float32([103.53, 116.28, 123.675])) / np.float32([57.375, 57.12, 58.395])
-        levels = session.run(names, {session.get_inputs()[0].name: pixels.transpose(2, 0, 1)[None]})
+        pixels, places[index] = prepare(paths[index])
+        levels = session.run(names, {session.get_inputs()[0].name: pixels})
         features[index] = np.concatenate([level[0].reshape(CHANNELS, -1).T for level in levels])
     return places
 
@@ -308,26 +342,129 @@ def add_head(model, head):
         name = convolve(head.ends[level], f"added.{level}.end", name)
         nodes.append(helper.make_node("Reshape", [name, "added.shape"], [f"{name}.rows"]))
         rows.append(f"{name}.rows")
-    weights.append(numpy_helper.from_array(np.int64([len(KINDS), 4 * BINS]), "added.parts"))
+    parts = [ADDED, len(KINDS) - ADDED, 4 * BINS]
+    weights.append(numpy_helper.from_array(np.int64(parts), "added.parts"))
     nodes += [
         helper.make_node("Concat", rows, ["added.all"], axis=2),
-        helper.make_node("Split", ["added.all", "added.parts"], ["added.logits", "added.bins"], axis=1),
+        helper.make_node("Split", ["added.all", "added.parts"], ["added.logits", "added.others", "added.bins"], axis=1),
         helper.make_node("Sigmoid", ["added.logits"], ["added.scores"]),
+        helper.make_node("Sigmoid", ["added.others"], ["added.hints"]),
         helper.make_node("Concat", ["added.scores", "added.bins"], ["added.columns"], axis=1),
         helper.make_node("Transpose", ["added.columns"], ["added"], perm=[0, 2, 1]),
     ]
     if model.opset_import[0].version < 13:  # The sizes of the parts were an attribute then.
         split = next(node for node in nodes if node.op_type == "Split")
         del split.input[1:]
-        split.attribute.append(helper.make_attribute("split", [len(KINDS), 4 * BINS]))
+        split.attribute.append(helper.make_attribute("split", parts))
         weights.pop()
     graph = model.graph
     graph.initializer.extend(weights)
     own = list(graph.node)
     del graph.node[:]
     graph.node.extend([*casts, *own, *nodes])
-    shape = [1, len(PLACES), len(KINDS) + 4 * BINS]
+    shape = [1, len(PLACES), ADDED + 4 * BINS]
     graph.output.append(helper.make_tensor_value_info("added", TensorProto.FLOAT, shape))
+    return model
+
+
+def pick_places(scores, boxes):
+    """Places where the app may find something, as rows and kinds. Of several around the same thing, keep the likeliest."""
+    names = list(NAMES)
+    kinds = {number: names.index(name) for name, (_, classes) in NAMES.items() for number in classes}
+    sure = scores[:, :80].max(1), scores[:, 80:80 + ADDED].max(1)
+    hits = [(sure[0][row], row, kinds.get(scores[row, :80].argmax())) for row in np.flatnonzero(sure[0] >= SMALLEST_SCORE)]
+    added = [names.index(name) for name in ("food", "plant", "goods", "food")]
+    hits += [(sure[1][row], row, added[scores[row, 80:80 + ADDED].argmax()]) for row in np.flatnonzero(sure[1] >= SMALLEST_SCORE)]
+    picked = []
+    for _, row, kind in sorted((hit for hit in hits if hit[2] is not None), reverse=True):
+        if not any(kind == other and overlap(boxes[row], boxes[place]) > 0.5 for place, other in picked):
+            picked.append((row, kind))
+    return picked[:12]
+
+
+def find_name(box, kind, marked):
+    """What is really in a box where the app sees `kind`: the number of a name, or of none, or nothing when unclear."""
+    best, most = None, 0.5
+    for name, corners in marked:
+        there = [number for number, (words, _) in enumerate(NAMES.values()) if name in words]
+        thing = torch.tensor(corners)
+        shared = (torch.min(box[2:], thing[2:]) - torch.max(box[:2], thing[:2])).clamp(0).prod()
+        smaller = min((box[2:] - box[:2]).prod(), (thing[2:] - thing[:2]).prod())
+        if kind in there and shared > smaller / 2:
+            return kind
+        if there and overlap(box, thing) >= most:
+            best, most = there[0], overlap(box, thing)
+    if best is not None:
+        return best
+    names, words = list(NAMES), list(NAMES.values())[kind][0]
+    # People are often not marked.
+    return None if names[kind] == "person" or any(name in words for name, _ in marked) else len(NAMES)
+
+
+def collect_names(job):
+    """What the finished head and COCO say at the places that the app may choose, and what is there."""
+    part, model, photos = job
+    torch.set_num_threads(1)
+    session = open_model(onnx.load(model), ["added.hints"])
+    rows = []
+    for path, marked in photos[part::4]:
+        pixels, (x, y, width, height) = prepare(path)
+        output, added, hints = session.run(["output", "added", "added.hints"], {session.get_inputs()[0].name: pixels})
+        scores = np.concatenate([output[0, :, :80], added[0, :, :ADDED], hints[0].T], 1)
+        near = torch.tensor(output[0, :, 80:]), torch.tensor(added[0, :, ADDED:])
+        corner, size = torch.tensor([x, y] * 2), torch.tensor([width, height] * 2)
+        boxes = [((to_boxes(bins, PLACES) - corner) / size).clamp(0, 1) for bins in near]
+        own = torch.where(torch.tensor(scores[:, :80].max(1) >= scores[:, 80:80 + ADDED].max(1))[:, None], *boxes)
+        for row, kind in pick_places(scores, own):
+            name = find_name(own[row], kind, marked)
+            if name is not None:
+                rows.append((scores[row], name))
+    return rows
+
+
+def fit_names(rows):
+    """Weights that turn the logarithms of the scores into the likelihood of each name."""
+    scores, names = (np.stack(column) for column in zip(*rows))
+    traces = torch.tensor(np.log(scores + 0.01), dtype=torch.float32)
+    middle, spread = traces.mean(0), traces.std(0) + 0.001
+    traces, names = (traces - middle) / spread, torch.tensor(names)
+    layer = nn.Linear(traces.shape[1], len(NAMES) + 1)
+    nn.init.zeros_(layer.weight)
+    nn.init.zeros_(layer.bias)
+    optimizer = torch.optim.LBFGS(layer.parameters(), max_iter=300, line_search_fn="strong_wolfe")
+
+    def measure():
+        optimizer.zero_grad()
+        total = functional.cross_entropy(layer(traces), names) + 0.003 * layer.weight.square().sum()
+        total.backward()
+        return total
+
+    optimizer.step(measure)
+    print(f"names: {len(names)} places, {(layer(traces).argmax(1) == names).float().mean():.3f} right")
+    weights = layer.weight.detach() / spread
+    return weights.T, layer.bias.detach() - weights @ middle
+
+
+def add_names(model, weights, bias):
+    """Add the output `names`, calculated from the scores of COCO and of the added head."""
+    graph = model.graph
+    values = {"names.weight": weights.numpy(), "names.bias": bias.numpy(), "names.trace": np.float32(0.01)}
+    graph.initializer.extend(numpy_helper.from_array(value.astype(np.float32), name) for name, value in values.items())
+    graph.initializer.extend(numpy_helper.from_array(np.int64([value]), f"names.{name}")
+                             for name, value in (("start", 0), ("end", 80), ("axis", 2)))
+    graph.node.extend([
+        helper.make_node("Slice", ["output", "names.start", "names.end", "names.axis"], ["names.known"]),
+        helper.make_node("Concat", ["added.scores", "added.hints"], ["names.columns"], axis=1),
+        helper.make_node("Transpose", ["names.columns"], ["names.new"], perm=[0, 2, 1]),
+        helper.make_node("Concat", ["names.known", "names.new"], ["names.scores"], axis=2),
+        helper.make_node("Add", ["names.scores", "names.trace"], ["names.shifted"]),
+        helper.make_node("Log", ["names.shifted"], ["names.logs"]),
+        helper.make_node("MatMul", ["names.logs", "names.weight"], ["names.weighed"]),
+        helper.make_node("Add", ["names.weighed", "names.bias"], ["names.sums"]),
+        helper.make_node("Softmax", ["names.sums"], ["names"], axis=2),
+    ])
+    shape = [1, len(PLACES), len(NAMES) + 1]
+    graph.output.append(helper.make_tensor_value_info("names", TensorProto.FLOAT, shape))
     onnx.checker.check_model(model)
     return model
 
@@ -344,25 +481,45 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("base", type=Path, help="the file written by scripts/build_detection_model.py")
     parser.add_argument("folder", type=Path, help="where to keep the photos, outside the repository")
+    parser.add_argument("--skip", type=Path, help="a file with the IDs of photos to leave out, one per line")
     args = parser.parse_args()
     args.folder.mkdir(parents=True, exist_ok=True)
-    photos = choose_photos(args.folder)
+    photos = choose_photos(args.folder, args.skip.read_text().split() if args.skip else ())
     paths = [args.folder / f"{photo}.jpg" for photo in photos]
 
-    def download(path):
-        if not path.exists():
-            urlretrieve(f"{IMAGES}/{path.name}", path)
+    def download(path, attempts=4):
+        if path.exists():
+            return
+        part = path.with_suffix(".part")
+        try:
+            urlretrieve(f"{IMAGES}/{path.name}", part)
+        except OSError:
+            if attempts == 1:
+                raise
+            download(path, attempts - 1)
+        else:
+            part.rename(path)
 
     with ThreadPoolExecutor(24) as pool:
         list(pool.map(download, paths))
+    marks = list(photos.values())
+    order = random.Random(3).sample(range(len(paths)), len(paths))
+    naming = [(paths[index], marks[index]) for index in order[:NAMING]]
+    learned = [marks[index] for index in order[NAMING:]]
+    sources = [paths[index] for index in order[NAMING:]]
     store = args.folder / "features.npy"
-    np.lib.format.open_memmap(store, "w+", np.float16, (len(paths), len(PLACES), CHANNELS))
+    np.lib.format.open_memmap(store, "w+", np.float16, (len(sources), len(PLACES), CHANNELS))
     with ProcessPoolExecutor(4) as pool:
-        parts = pool.map(store_features, [(part, args.base, store, paths) for part in range(4)])
+        parts = pool.map(store_features, [(part, args.base, store, sources) for part in range(4)])
         places = {index: place for part in parts for index, place in part.items()}
-    answers = [read_answers(marked, places[index]) for index, marked in enumerate(photos.values())]
-    model = onnx.load(args.base)
-    save(add_head(model, train(read_weights(model), store, answers)))
+        answers = [read_answers(marked, places[index]) for index, marked in enumerate(learned)]
+        model = onnx.load(args.base)
+        add_head(model, train(read_weights(model), store, answers))
+        finished = args.folder / "head.onnx"
+        onnx.save(model, finished)
+        parts = pool.map(collect_names, [(part, finished, naming) for part in range(4)])
+        rows = [row for part in parts for row in part]
+    save(add_names(model, *fit_names(rows)))
 
 
 if __name__ == "__main__":

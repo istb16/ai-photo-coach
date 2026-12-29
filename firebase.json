@@ -41,7 +41,7 @@
         ]
       },
       {
-        "source": "/models/nanodet-plus-416.32998c7c.onnx",
+        "source": "/models/nanodet-plus-416.59034478.onnx",
         "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
       },
       {
