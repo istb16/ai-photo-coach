@@ -33,6 +33,13 @@ jobs:
           path: preview
       - name: Add the pages that measure on a phone
         run: python3 scripts/prepare_preview.py preview
+      - name: Publish the models on Cloudflare Pages
+        uses: ./.github/actions/publish-models
+        with:
+          checkout: preview
+          branch: trial
+          api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - id: deploy
         uses: FirebaseExtended/action-hosting-deploy@29553fc0f0df023a63adbadd02d89f8e4011932a # v0.12.0
         with:

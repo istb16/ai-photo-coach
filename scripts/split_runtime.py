@@ -1,7 +1,7 @@
 """Split the ONNX Runtime WASM file into parts that browsers cache separately, each at most 5 MB.
 
 prototype/detector-worker.js joins them again. Run this after updating ONNX Runtime, with the file from the
-npm package, then list the parts in detector-worker.js, firebase.json and tests/check_photo_privacy.py. Copy the two .mjs
+npm package, then list the parts in detector-worker.js, firebase.json (scripts/model_host.py uploads what is listed there) and tests/check_photo_privacy.py. Copy the two .mjs
 files beside them, with names that end in .isolated.mjs. prototype/THIRD-PARTY.md says why.
 
     python3 scripts/split_runtime.py ort-wasm-simd-threaded.wasm 1.31.1

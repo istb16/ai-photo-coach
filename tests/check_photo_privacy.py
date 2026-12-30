@@ -8,6 +8,7 @@ from zipfile import ZipFile
 from PIL import Image
 from playwright.sync_api import expect
 
+from check_hosting import models_origin
 from browser_support import (
     FIXTURES, GPS_PHOTO, PHONE, check_jpeg, download, load_photo, open_browser, open_camera, open_tool,
     parse_arguments, record_errors, save_shot, select_format,
@@ -21,7 +22,7 @@ PAGE_ASSETS = {
     "/vendor/noto-sans-jp/noto-sans-jp-ui.css", "/vendor/noto-sans-jp/noto-sans-jp-ui.woff2",
 } | {f"/{name}" for name in re.findall(r'<script src="/?([\w-]+\.js)"', INDEX)}
 DETECTOR_ASSETS = {
-    "/detector-worker.js", "/blur-model.js", "/boxes.js", "/model-session.js", "/object-model.js", "/face-model.js", "/face-points.js", "/outline-model.js", "/people-model.js", "/outline-comparison.js", "/plush-finder.js",
+    "/detector-worker.js", "/blur-model.js", "/boxes.js", "/model-files.js", "/model-session.js", "/object-model.js", "/face-model.js", "/face-points.js", "/outline-model.js", "/people-model.js", "/outline-comparison.js", "/plush-finder.js",
     "/models/nanodet-plus-416.e15efa1c.onnx",
     "/models/u2netp-160.919dd292.onnx",
     "/vendor/onnxruntime/1.31.1/ort.wasm.min.isolated.mjs",
@@ -137,18 +138,21 @@ def check_privacy(browser, url):
     assert len(requests) == loaded_requests, [r.url for r in requests[loaded_requests:]]
 
     origin = urlsplit(url).netloc
+    models = urlsplit(models_origin(f"{urlsplit(url).scheme}://{origin}")).netloc
     loaded_assets = set()
     for request in requests:
         target = urlsplit(request.url)
         assert request.method == "GET" and request.post_data is None, request.method
-        assert target.netloc == origin and not target.query, request.url
+        is_large = target.path.endswith((".onnx", ".bin"))
+        assert target.netloc == (models if models and is_large else origin) and not target.query, request.url
         assert target.path in PAGE_ASSETS | DETECTOR_ASSETS | PERSON_ASSETS | DARK_ASSETS, request.url
         loaded_assets.add(target.path)
     assert DETECTOR_ASSETS <= loaded_assets, DETECTOR_ASSETS - loaded_assets
     assert worker_headers, "No detector worker response"
     policy = worker_headers[-1].get("content-security-policy", "")
     directives = {directive.strip() for directive in policy.split(";")}
-    assert {"default-src 'none'", "connect-src 'self'"} <= directives, policy
+    sources = " ".join(filter(None, ["connect-src 'self'", models and f"https://{models}"]))
+    assert {"default-src 'none'", sources} <= directives, policy
     assert not errors and not sockets, (errors, sockets)
     context.close()
 
@@ -157,7 +161,7 @@ def main():
     args = parse_arguments(__doc__)
     with open_browser(fake_camera=True) as browser:
         check_privacy(browser, args.url)
-    print("Passed: same-origin asset GETs only, clean JPEGs, offline inference and manual capture.")
+    print("Passed: GETs of the app's own files only, clean JPEGs, offline inference and manual capture.")
 
 
 if __name__ == "__main__":

@@ -4,18 +4,22 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import sys
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import model_host
+
 LONG_CACHE = "public, max-age=31536000, immutable"
 LARGEST_CACHED_FILE = 5_000_000
 # The WASM file in the npm package of ONNX Runtime Web 1.31.1, before it is split.
 RUNTIME_SHA256 = "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"
 WORKER_MODULES = (
-    "/blur-model.js", "/boxes.js", "/model-session.js", "/object-model.js", "/face-model.js", "/face-points.js", "/outline-model.js",
+    "/blur-model.js", "/boxes.js", "/model-files.js", "/model-session.js", "/object-model.js", "/face-model.js", "/face-points.js", "/outline-model.js",
     "/people-model.js",
     "/outline-comparison.js", "/plush-finder.js",
 )
@@ -67,6 +71,12 @@ def head(origin, path):
         return response.headers
 
 
+def models_origin(origin):
+    """Where the app at this address loads its large files from. Empty when they are beside the app."""
+    with urlopen(origin + "/model-files.js", timeout=15) as response:
+        return model_host.configured_host(response.read().decode())
+
+
 def cache_control(origin, path):
     try:
         return head(origin, path)["Cache-Control"]
@@ -110,14 +120,19 @@ def check_hosting(origin):
 
     worker = head(origin, "/detector-worker.js")
     policy = {directive.strip() for directive in worker["Content-Security-Policy"].split(";")}
-    assert {"default-src 'none'", "connect-src 'self'", "script-src 'self' 'wasm-unsafe-eval'"} <= policy
+    models = models_origin(origin)
+    sources = f"connect-src 'self' {models}".strip()
+    assert {"default-src 'none'", sources, "script-src 'self' 'wasm-unsafe-eval'"} <= policy
     detail = head(origin, "/detail-worker.js")["Content-Security-Policy"]
-    assert "default-src 'none'" in detail and "connect-src 'self'" in detail and "eval" not in detail, detail
+    assert "default-src 'none'" in detail and f"{sources};" in detail and "eval" not in detail, detail
     for path in CACHED_FILES:
         assert head(origin, path)["Cache-Control"] == LONG_CACHE, path
     # These keep their names when they change, so browsers must ask again.
     for path in ("/detector-worker.js", "/detail-worker.js", "/gpu-network.js", *WORKER_MODULES, "/models/missing-model.onnx"):
         assert cache_control(origin, path) == "no-cache", path
+
+    if models:
+        model_host.check(ROOT, models)
 
     head(origin, "/models/LICENSE.txt")
     head(origin, "/models/LICENSE-yunet.txt")

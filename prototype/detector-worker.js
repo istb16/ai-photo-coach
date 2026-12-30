@@ -3,6 +3,7 @@ import { createBlurModel } from "./blur-model.js";
 import { overlap } from "./boxes.js";
 import { createFaceModel } from "./face-model.js";
 import { createFacePointsModel } from "./face-points.js";
+import { fetchModelFile } from "./model-files.js";
 import { createObjectModel, modelSize, withOutlinedDish } from "./object-model.js";
 import { createOutlineModel } from "./outline-model.js";
 import { createPeopleModel } from "./people-model.js";
@@ -12,7 +13,7 @@ const slowestOutline = 1500;
 
 const runtimeFolder = new URL("./vendor/onnxruntime/1.31.1/", import.meta.url).href;
 // The runtime is split by scripts/split_runtime.py, so that a browser that drops one part keeps the others.
-const runtimeParts = [1, 2, 3].map((part) => `${runtimeFolder}ort-wasm-simd-threaded.${part}.bin`);
+const runtimeParts = [1, 2, 3].map((part) => `/vendor/onnxruntime/1.31.1/ort-wasm-simd-threaded.${part}.bin`);
 
 // Browsers share memory between threads only on a page that firebase.json isolates from other origins.
 // Two threads take about half the time for 10 to 20% more work. More of them mostly add work, and with it heat.
@@ -29,12 +30,7 @@ const blurs = optionalModel(createBlurModel);
 let slowOutlines = 0;
 
 async function fetchRuntime() {
-  const parts = await Promise.all(runtimeParts.map(async (url) => {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error("Runtime unavailable");
-    return response.arrayBuffer();
-  }));
-  return new Blob(parts).arrayBuffer();
+  return new Blob(await Promise.all(runtimeParts.map(fetchModelFile))).arrayBuffer();
 }
 
 // Only some pictures need these models. They load beside detection, which goes on without a model that fails.

@@ -10,7 +10,7 @@ TESTS = Path(__file__).resolve().parent
 # These run in Chromium with the others, and once more in WebKit.
 ALSO_IN_WEBKIT = (
     "check_instagram_outputs.py", "check_photo_detail.py", "check_photo_look.py", "check_photo_face.py", "check_background_blur.py",
-    "check_exposure_drawing.py", "verify_detector_runtime.py",
+    "check_exposure_drawing.py", "verify_detector_runtime.py", "check_model_host.py",
 )
 # Rough seconds on GitHub. The longest start first and are spread over the shards, so a stale number only costs time.
 SECONDS = {
