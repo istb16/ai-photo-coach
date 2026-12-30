@@ -167,19 +167,21 @@ function isRiding(person, ride) {
 }
 
 // In a saved photo, settle between equally likely subjects where the picture tells: a person and what they ride
-// are one subject, and among things of one kind, the one twice as large as the others is meant.
+// are one subject, and among things of one kind, the one twice as large as the others is meant. The others stay, because
+// the suggestions keep them in the picture.
 function settleTie(subjects) {
   const ranked = rankSubjects(subjects, "auto");
   const tied = findTied(ranked);
   if (tied.length < 2 || tied.some(({ people }) => people > 1)) return subjects;
   const [largest, next] = tied.sort((first, second) => second.width * second.height - first.width * first.height);
-  const others = subjects.filter((subject) => !tied.includes(subject));
   if (tied.every(({ kind }) => kind === largest.kind)) {
     const isClear = largest.width * largest.height >= next.width * next.height * 2 && Math.min(...Object.values(edgeSpace(largest))) >= 0.01;
-    return isClear ? [largest, ...others] : subjects;
+    // All of them rank within one lead of the first, so two put this one clearly ahead.
+    const chosen = { ...largest, confidence: largest.confidence + 2 * clearLead };
+    return isClear ? subjects.map((subject) => subject === largest ? chosen : subject) : subjects;
   }
   const person = tied.find(({ kind }) => kind === "person");
   const ride = tied.find(({ kind }) => ["vehicle", "animal"].includes(kind));
   return tied.length === 2 && person && ride && isRiding(person, ride)
-    ? [{ ...frameAround(tied), kind: largest.kind }, ...others] : subjects;
+    ? [{ ...frameAround(tied), kind: largest.kind }, ...subjects.filter((subject) => !tied.includes(subject))] : subjects;
 }
