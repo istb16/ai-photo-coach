@@ -11,7 +11,7 @@ from PIL import Image
 from playwright.sync_api import sync_playwright
 
 from check_hosting import CACHED_FILES
-from verify_detector_runtime import EVALUATION, detect, measure_blur, start_worker
+from verify_detector_runtime import EVALUATION, detect, find_face_points, measure_blur, start_worker
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from serve import SITE, SiteHandler
@@ -29,6 +29,7 @@ def visit(playwright, profile, url):
     start_worker(page)
     for answer, photo in PHOTOS:
         assert any(detect(page, photo, outline={"clear": True}).get(answer) for _ in range(40)), f"No {answer}"
+    assert find_face_points(page, PHOTOS[0][1])["type"] == "facePoints"
     with Image.open(PHOTOS[0][1]) as photo:
         assert measure_blur(page, photo)["blur"] is not None
     context.close()

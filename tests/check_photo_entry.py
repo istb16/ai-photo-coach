@@ -222,7 +222,7 @@ def check_script_names(browser, url):
 def check_format_tools(browser, url):
     """Each format shows only the tools it can use, also after a visit that ended in another format."""
     page = browser.new_page(**PHONE)
-    shared = ["写真", "形", "補正", "水平", "提案"]
+    shared = ["写真", "形", "補正", "顔", "背景", "水平", "提案"]
 
     def check(mode, names):
         select_format(page, mode)

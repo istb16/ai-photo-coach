@@ -254,6 +254,24 @@ function createPhotoDetector(handover) {
       worker.postMessage({ type: "compare", buffer: data.buffer, content, subject, waitsForModels: true }, [data.buffer]);
       return (await receive("compared")).sides;
     },
+    // How much each part of one area belongs to a subject, as a square of values. Null when that is unknown.
+    async matte(picture, crop) {
+      const content = drawDetectorInput(context, picture, crop);
+      const { data } = context.getImageData(0, 0, detectorInput, detectorInput);
+      worker.postMessage({ type: "matte", buffer: data.buffer, content }, [data.buffer]);
+      return (await receive("matte")).matte;
+    },
+    async findFaces(picture, crop) {
+      const content = drawDetectorInput(context, picture, crop);
+      const { data } = context.getImageData(0, 0, detectorInput, detectorInput);
+      worker.postMessage({ type: "faces", buffer: data.buffer, content }, [data.buffer]);
+      return (await receive("faces")).faces;
+    },
+    // `pixels` show one upright face in a square of 256 pixels.
+    findFacePoints(pixels) {
+      worker.postMessage({ type: "facePoints", buffer: pixels.buffer }, [pixels.buffer]);
+      return receive("facePoints");
+    },
     // Above 0 when the photo looks blurred, and null when that is unclear.
     async measureBlur(luma, width, height) {
       worker.postMessage({ type: "blur", luma, width, height }, [luma.buffer]);

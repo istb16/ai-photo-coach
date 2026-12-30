@@ -23,7 +23,7 @@ def main():
     args = parser.parse_args()
     checks = [[str(path)] for path in sorted(TESTS.glob("check_*.py"))]
     checks += [[str(TESTS / "verify_detector_runtime.py"), "--browser", name] for name in ("chromium", "webkit")]
-    checks += [[str(TESTS / name), "--browser", "webkit"] for name in ("check_instagram_outputs.py", "check_photo_look.py")]
+    checks += [[str(TESTS / name), "--browser", "webkit"] for name in ("check_instagram_outputs.py", "check_photo_look.py", "check_photo_face.py", "check_background_blur.py")]
     checks = [check for check in checks if not args.names or any(name in Path(check[0]).name for name in args.names)]
     failed = []
     with ThreadPoolExecutor(args.jobs) as pool:
