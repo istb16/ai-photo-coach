@@ -478,8 +478,9 @@ def check_retake(browser, url):
             window.measureStreaks = (...values) => { resolve(); return measure(...values); };
         });
         document.querySelector("#shot-retake").click();
-        await new Promise((resolve) => { setTimeout(resolve, 600); });
-        document.querySelector("#shutter").click();
+        const shutter = document.querySelector("#shutter");
+        while (shutter.disabled) await new Promise((resolve) => { setTimeout(resolve, 50); });
+        shutter.click();
         await measuring;
         window.measureStreaks = measure;
         const before = window.createdWorkers;
