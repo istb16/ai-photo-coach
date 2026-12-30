@@ -1127,9 +1127,9 @@ body:has(.camera-live) { overflow: hidden; }
 .button-row label { flex: none; }
 .button-row span { white-space: nowrap; }
 .button-row output:empty { display: none; }
-#face-status { margin-top: 12px; }
+:is(#face-status, #background-status) { margin-top: 12px; }
 #tool-format fieldset { margin-block: 0; }
-.tool-panel :is(#bundle, #reset-brightness, #reset-face) { margin-top: 12px; }
+.tool-panel :is(#bundle, #reset-brightness, #reset-face, #reset-background) { margin-top: 12px; }
 .tool-panel .comparison-card { margin-top: 14px; }
 #editor-description, #tool-format #open-photos { margin-top: 8px; }
 /* Joined choices keep the format settings compact beside the picture. */
@@ -1189,10 +1189,10 @@ body:has(.camera-live) { overflow: hidden; }
   .editing .tool-panel { min-height: 0; padding: 10px 16px; overflow-y: auto; }
   .editing .tool-panel .button-row { margin-inline: -16px; padding-inline: 16px; }
   /* The picture keeps its size while these tools show and hide controls and messages. The rest scrolls. */
-  .editing .editor-controls:has(> :is(#tool-brightness, #tool-face):not([hidden])) {
+  .editing .editor-controls:has(> :is(#tool-brightness, #tool-face, #tool-background):not([hidden])) {
     height: calc(min(336px, 42dvh) + 58px + max(4px, env(safe-area-inset-bottom)));
   }
-  .editing :is(#tool-brightness, #tool-face) { flex: 1; }
+  .editing :is(#tool-brightness, #tool-face, #tool-background) { flex: 1; }
   .editing #position-hint, .editing #editor-description { display: none; }
   .editing .tool-tabs {
     flex: none;
@@ -1209,7 +1209,7 @@ body:has(.camera-live) { overflow: hidden; }
 @media (orientation: landscape) and (max-height: 560px) {
   .editing .workspace { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(320px, 42%); }
   .editing .editor-controls { max-height: none; }
-  .editing .editor-controls:has(> :is(#tool-brightness, #tool-face):not([hidden])) { height: auto; }
+  .editing .editor-controls:has(> :is(#tool-brightness, #tool-face, #tool-background):not([hidden])) { height: auto; }
   .editing .tool-panel { flex: 1; }
 }
 

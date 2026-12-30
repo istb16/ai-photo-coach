@@ -10,7 +10,7 @@ const comparisonCard = (() => {
   const preview = document.querySelector("#card-preview");
   const save = document.querySelector("#save-card");
   const share = document.querySelector("#share-card");
-  const original = { brightness: 0, angle: 0, look: "none", face: faceRetouch.none };
+  const original = { brightness: 0, angle: 0, look: "none", face: faceRetouch.none, background: 0 };
 
   let key = null;
   let source = null;

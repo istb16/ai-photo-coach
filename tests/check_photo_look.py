@@ -152,6 +152,10 @@ def check_steady_size(browser, url):
         for part in ("シワ", "赤目", "美肌"):
             page.locator("#face-parts").get_by_text(part).click()
             assert stage.bounding_box() == shown, (width, height, part)
+        open_tool(page, "背景")
+        for amount in ("50", "0"):
+            page.locator("#background-amount").fill(amount)
+            assert stage.bounding_box() == shown, (width, height, "background", amount)
 
     select_format(page, "original")
     open_tool(page, "補正")

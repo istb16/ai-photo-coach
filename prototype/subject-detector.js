@@ -254,6 +254,13 @@ function createPhotoDetector(handover) {
       worker.postMessage({ type: "compare", buffer: data.buffer, content, subject, waitsForModels: true }, [data.buffer]);
       return (await receive("compared")).sides;
     },
+    // How much each part of one area belongs to a subject, as a square of values. Null when that is unknown.
+    async matte(picture, crop) {
+      const content = drawDetectorInput(context, picture, crop);
+      const { data } = context.getImageData(0, 0, detectorInput, detectorInput);
+      worker.postMessage({ type: "matte", buffer: data.buffer, content }, [data.buffer]);
+      return (await receive("matte")).matte;
+    },
     async findFaces(picture, crop) {
       const content = drawDetectorInput(context, picture, crop);
       const { data } = context.getImageData(0, 0, detectorInput, detectorInput);

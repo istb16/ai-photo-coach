@@ -78,7 +78,7 @@ def simulated_detector(answers="{}"):
 
     `answers` is a JavaScript object with a function for each message type to answer differently: "frame" returns
     parts of a result, "compare" returns the sides, "blur" its value, "faces" the faces and "facePoints" the score and
-    points of one. All get the message. Answers wait `detectorDelay` milliseconds.
+    points of one, and "matte" the outline. All get the message. Answers wait `detectorDelay` milliseconds.
     """
     return """
         window.detectorDelay = 0;
@@ -91,11 +91,12 @@ def simulated_detector(answers="{}"):
                 window.createdWorkers += 1;
             }
             postMessage(message) {
-                const answers = {frame: () => ({}), compare: () => null, blur: () => null, faces: () => [], facePoints: () => ({score: -9, points: []}), ...(%s)};
+                const answers = {frame: () => ({}), compare: () => null, blur: () => null, matte: () => null, faces: () => [], facePoints: () => ({score: -9, points: []}), ...(%s)};
                 const respond = {
                     init: () => ({type: "ready"}),
                     compare: () => ({type: "compared", sides: answers.compare(message)}),
                     blur: () => ({type: "blur", blur: answers.blur(message)}),
+                    matte: () => ({type: "matte", matte: answers.matte(message)}),
                     faces: () => ({type: "faces", faces: answers.faces(message)}),
                     facePoints: () => ({type: "facePoints", ...answers.facePoints(message)}),
                     frame: () => ({type: "result", subjects: [], guesses: [], faces: [], ...answers.frame(message)}),

@@ -21,7 +21,7 @@ const photoAdjustments = (() => {
   const lookStrength = document.querySelector("#look-strength");
   const lookAmount = document.querySelector("#look-amount");
   const lookValue = document.querySelector("#look-value");
-  const defaults = { brightness: 0, angle: 0, look: "none", amount: 100, face: faceRetouch.none };
+  const defaults = { brightness: 0, angle: 0, look: "none", amount: 100, face: faceRetouch.none, background: 0 };
   const finished = {
     person: t("人物に合わせて整えました。"), animal: t("動物に合わせて整えました。"), plant: t("植物に合わせて整えました。"),
     food: t("料理に合わせて整えました。"), dish: t("料理に合わせて整えました。"), drink: t("飲み物に合わせて整えました。"),
@@ -43,6 +43,7 @@ const photoAdjustments = (() => {
     return {
       ...choices, content: choices.look === "none" ? null : photoCheck.content(item),
       faces: faceRetouch.changes(choices.face) ? faceFinder.faces(item) : null,
+      outline: choices.background ? backgroundTools.outline(item) : null,
     };
   }
 
@@ -67,7 +68,7 @@ const photoAdjustments = (() => {
   }
 
   function draw(context, photo, crop, destination, adjustments) {
-    const { angle, brightness, look = "none", amount, face, faces } = adjustments;
+    const { angle, brightness, look = "none", amount, face, faces, background, outline } = adjustments;
     if (angle) drawTurned(context, photo, crop, destination, angle, () => context.drawImage(photo, 0, 0));
     else context.drawImage(photo, ...crop, ...destination);
     const patches = faceRetouch.patches(photo, faces, face, destination[2] / crop[2]);
@@ -76,7 +77,14 @@ const photoAdjustments = (() => {
         for (const { canvas, area } of patches) context.drawImage(canvas, ...area);
       });
     }
-    if (look !== "none" && amount) photoLook.draw(context, photo, destination, adjustments, [crop, angle, patches.length ? face : null]);
+    const frame = [crop, angle, patches.length ? face : null];
+    if (background && outline) {
+      backgroundBlur.draw(context, photo, destination, background, frame, (mask) => {
+        drawTurned(mask, photo, crop, destination, angle, () => mask.drawImage(outline, 0, 0, photo.naturalWidth, photo.naturalHeight));
+      });
+      frame.push(background);
+    }
+    if (look !== "none" && amount) photoLook.draw(context, photo, destination, adjustments, frame);
     if (!brightness) return;
     // Tint the photo pixels only, keeping transparent areas, padding and captions intact.
     context.save();
@@ -138,6 +146,7 @@ const photoAdjustments = (() => {
 
   function refresh(item, original) {
     faceTools.refresh(original ? item : null, chosen(item).face);
+    backgroundTools.refresh(original ? item : null, chosen(item).background);
     if (item !== source) {
       setPicker(false);
       observation.textContent = "";
@@ -145,6 +154,7 @@ const photoAdjustments = (() => {
     }
     if (!original || chosen(item).look === "none") photoLook.release();
     if (!original || !faceRetouch.changes(chosen(item).face)) faceRetouch.release();
+    if (!original || !chosen(item).background) backgroundBlur.release();
     source = item;
     image = original;
     brightness.disabled = straighten.disabled = looks.disabled = lookAmount.disabled = !image;

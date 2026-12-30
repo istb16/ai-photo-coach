@@ -310,6 +310,26 @@ def verify_face_points(browser, url):
     context.close()
 
 
+def verify_matte(browser, url):
+    """The background blur keeps the detected animals and leaves the grass around them."""
+    page = browser.new_page()
+    assert page.goto(url, wait_until="load").ok
+    photo = base64.b64encode((EVALUATION / "animal-07.jpg").read_bytes()).decode("ascii")
+    inside, outside = page.evaluate("""async data => {
+        const image = new Image();
+        image.src = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), ch => ch.charCodeAt(0))]));
+        await image.decode();
+        const detector = createPhotoDetector();
+        const outline = await backgroundBlur.find(image, detector);
+        detector.close();
+        const pixels = outline.getContext("2d").getImageData(0, 0, outline.width, outline.height).data;
+        const at = (x, y) => pixels[4 * (Math.floor(y * outline.height) * outline.width + Math.floor(x * outline.width)) + 3];
+        return [[at(0.75, 0.35), at(0.4, 0.75)], [at(0.2, 0.3), at(0.1, 0.95), at(0.95, 0.5)]];
+    }""", photo)
+    assert min(inside) > 230 and max(outside) < 25, (inside, outside)
+    page.close()
+
+
 def verify_missing_face_model(browser, url):
     context = browser.new_context()
     context.route("**" + FACE_MODEL, lambda route: route.abort())
@@ -410,4 +430,5 @@ if __name__ == "__main__":
             verify_missing_face_model(browser, args.url)
             verify_face_points(browser, args.url)
             verify_outlines(browser, args.url)
+            verify_matte(browser, args.url)
     print(f"{args.browser}: real detector initialization and offline inference passed.")
