@@ -73,7 +73,7 @@ def spread(image, box):
 def check_blur(browser, url):
     page, errors = open_page(browser, url)
     status = page.locator("#background-status")
-    expect(status).to_contain_text("約20 MB")
+    expect(status).to_contain_text("約24 MB")
     assert page.evaluate("window.createdWorkers") == 0
     original_file = download(page, "JPEGを保存").read_bytes()
     original = saved(page)
@@ -141,6 +141,26 @@ def check_person(browser, url):
     assert spread(blurred, (40, 40, 260, 1200)) < 8 and abs(spread(blurred, (380, 480, 580, 880)) - spread(original, (380, 480, 580, 880))) < 1
     assert not errors, errors
     page.close()
+
+
+def check_edges(browser, url):
+    """A line of the background that the rough outline takes in is blurred, once the finer model leaves it out."""
+    photo = striped()
+    line = (474, 320, 485, 419)
+    ImageDraw.Draw(photo).rectangle(line, fill=(220, 30, 110))
+    fine = TAP.replace("pixels[at + 1] < 100 ?", "pixels[at + 1] < 100 && pixels[at + 2] < 90 ?")
+    colors = []
+    for others in ("", "tap: %s" % fine):
+        page, errors = open_page(browser, url, others=others, photo=photo)
+        blur(page, 60)
+        expect(page.locator("#background-status")).to_have_text(KEPT)
+        blurred = saved(page)
+        red, green, _ = ImageStat.Stat(blurred.crop((477, 335, 483, 400))).mean
+        colors.append(red - green)
+        assert spread(blurred, (380, 480, 580, 880)) > 5
+        assert not errors, errors
+        page.close()
+    assert colors[0] > 150 and colors[1] < 60, colors
 
 
 def tap(page, x, y):
@@ -252,11 +272,13 @@ def check_tap_without_subject(browser, url):
     assert not errors, errors
     page.close()
 
-    page, errors = open_page(browser, url, others="tap: (message) => { window.tries = (window.tries ?? 0) + 1; return window.tries === 1 ? null : (%s)(message); }" % TAP,
+    page, errors = open_page(browser, url, others="tap: (message) => window.fails ? null : (%s)(message)" % TAP,
                              detection=True, photo=striped(other=True))
     expect(page.locator("#background-status")).to_have_text(FOUND)
+    page.evaluate("window.fails = true")
     page.locator("#background-picker").click(position={"x": 195, "y": 150})
     expect(page.locator("#background-status")).to_contain_text("タップした所を調べられませんでした")
+    page.evaluate("window.fails = false")
     tap(page, *middle_of(OTHER))
     expect(page.locator("#background-status")).to_have_text(FOUND)
     assert not errors, errors
@@ -287,6 +309,7 @@ if __name__ == "__main__":
     with open_browser(args.browser) as browser:
         check_blur(browser, args.url)
         check_person(browser, args.url)
+        check_edges(browser, args.url)
         check_taps(browser, args.url)
         check_tap_without_subject(browser, args.url)
         check_no_subject(browser, args.url)

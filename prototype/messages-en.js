@@ -87,7 +87,7 @@ if (appLanguage === "en") {
     "{count}人の顔を整えました。": "Retouched {count} faces.",
     "背景": "Background",
     "背景ぼかし": "Background blur",
-    "主役を残して背景をぼかします。写真をタップすると、残す人や物を選べます。初回に約20 MB、タップを使うとさらに約3 MBを取得します。": "Keeps the subject sharp and blurs what is behind it. Tap the photo to choose who or what stays sharp. The first use downloads about 20 MB, and tapping about 3 MB more.",
+    "主役を残して背景をぼかします。写真をタップすると、残す人や物を選べます。初回に約24 MBを取得します。": "Keeps the subject sharp and blurs what is behind it. Tap the photo to choose who or what stays sharp. The first use downloads about 24 MB.",
     "背景ぼかしを戻す": "Undo background blur",
     "主役を探しています。": "Looking for the subject.",
     "残す人や物を自動に戻す": "Choose automatically again",

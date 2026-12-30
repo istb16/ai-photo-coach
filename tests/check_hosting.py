@@ -38,19 +38,20 @@ def check_cached_names():
         digest = hashlib.sha256((site / path[1:]).read_bytes()).hexdigest()
         assert path.endswith(f".{digest[:8]}{Path(path).suffix}"), f"{path} must carry {digest[:8]}, the start of its SHA-256"
     # Only the face corrections load the points model, and only the background blur the one for people. Both leave out
-    # models that the camera and the tips use. Tapping what stays sharp loads one more, and the page states its size.
+    # models that the camera and the tips use. That one also loads a model for the edges,
+    # and the page states the sum.
     [tap] = [path for path in models if path.startswith("/models/tap")]
-    tap_size = str(round((site / tap[1:]).stat().st_size / 1e6))
     # Taking out noise and bringing out detail load one file of their own each, and the page states their size too.
     alone = [path for path in models if path.endswith(".bin")]
     assert {round((site / path[1:]).stat().st_size / 1e6) for path in alone} == {2}, alone
     total = sum((site / path[1:]).stat().st_size for path in CACHED_FILES if not path.startswith(("/models/face-points", "/models/people", tap)) and path not in alone)
+    with_tap = str(round((total + (site / tap[1:]).stat().st_size) / 1e6))
     for page in ("index.html", "camera-subject.js", "photo-advice.js", "messages-en.js"):
         stated = set(re.findall(r"(\d+) MB", (site / page).read_text(encoding="utf-8")))
         if page in ("index.html", "messages-en.js"):
             assert "2" in stated, page
-            assert tap_size in stated, page
-            stated -= {"2", tap_size}
+            assert with_tap in stated, page
+            stated -= {"2", with_tap}
         assert stated == {str(round(total / 1e6))}, f"{page} says {stated} MB, but detection downloads {total} bytes"
     versions = {path.split("/")[3] for path in runtime}
     assert len(versions) == 1, versions
