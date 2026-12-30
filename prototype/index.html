@@ -42,7 +42,11 @@
   <script src="photo-comparison.js" defer></script>
   <script src="photo-look.js" defer></script>
   <script src="background-blur.js" defer></script>
+  <script src="face-finder.js" defer></script>
+  <script src="face-retouch.js" defer></script>
   <script src="photo-adjustments.js" defer></script>
+  <script src="face-tools.js" defer></script>
+  <script src="background-tools.js" defer></script>
   <script src="comparison-card.js" defer></script>
   <script src="carousel-design.js" defer></script>
   <script src="picture-measure.js" defer></script>
@@ -90,6 +94,8 @@
     <symbol id="icon-crop" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14" /><path d="M18 22V8a2 2 0 0 0-2-2H2" /></symbol>
     <symbol id="icon-move" viewBox="0 0 24 24"><path d="M12 2v20" /><path d="m15 19-3 3-3-3" /><path d="m19 9 3 3-3 3" /><path d="M2 12h20" /><path d="m5 9-3 3 3 3" /><path d="m9 5 3-3 3 3" /></symbol>
     <symbol id="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /><path d="M12 2v2" /><path d="M12 20v2" /><path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" /><path d="M2 12h2" /><path d="M20 12h2" /><path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" /></symbol>
+    <symbol id="icon-face" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M8 14s1.5 2 4 2 4-2 4-2" /><line x1="9" x2="9.01" y1="9" y2="9" /><line x1="15" x2="15.01" y1="9" y2="9" /></symbol>
+    <symbol id="icon-background" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="m14.31 8 5.74 9.94" /><path d="M9.69 8h11.48" /><path d="m7.38 12 5.74-9.94" /><path d="M9.69 16 3.95 6.06" /><path d="M14.31 16H2.83" /><path d="m16.62 12-5.74 9.94" /></symbol>
     <symbol id="icon-level" viewBox="0 0 24 24"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z" /><path d="m14.5 12.5 2-2" /><path d="m11.5 9.5 2-2" /><path d="m8.5 6.5 2-2" /><path d="m17.5 15.5 2-2" /></symbol>
     <symbol id="icon-settings" viewBox="0 0 24 24"><path d="M10 5H3" /><path d="M12 19H3" /><path d="M14 3v4" /><path d="M16 17v4" /><path d="M21 12h-9" /><path d="M21 19h-5" /><path d="M21 5h-7" /><path d="M8 10v4" /><path d="M8 12H3" /></symbol>
     <symbol id="icon-light" viewBox="0 0 24 24"><path d="M12 13v1" /><path d="M17 2a1 1 0 0 1 1 1v4a3 3 0 0 1-.6 1.8l-.6.8A4 4 0 0 0 16 12v8a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-8a4 4 0 0 0-.8-2.4l-.6-.8A3 3 0 0 1 6 7V3a1 1 0 0 1 1-1z" /><path d="M6 6h12" /></symbol>
@@ -130,7 +136,7 @@
         <div class="privacy-copy">
           <p>写真・カメラ映像・入力した文字はこの端末のブラウザ内で処理し、サーバーに送りません。編集内容はこのページを開いている間だけ保持します。</p>
           <p>写真の用途、被写体と構図、詳細設定の選択は、次回も使えるようこのブラウザに保存します。写真や入力した文字は保存しません。</p>
-          <p>ページの表示には通信が発生します。自動検出、写真の提案、おまかせ補正・HDR風を使うと、必要に応じて配信元から検出モデルなど約20 MBを取得します。</p>
+          <p>ページの表示には通信が発生します。自動検出、写真の提案、おまかせ補正・HDR風、顔の補正、背景ぼかしを使うと、必要に応じて配信元から検出モデルなど約20 MBを取得します。</p>
           <p>書き出したJPEGには元の撮影場所（GPS）を引き継ぎません。「共有」では、ご自身で選んだアプリに画像を渡せます。</p>
         </div>
       </details>
@@ -290,7 +296,7 @@
           <div id="tool-brightness" class="tool-panel" hidden>
             <fieldset id="looks" disabled>
               <legend>写真の仕上げ</legend>
-              <div class="options">
+              <div class="options button-row">
                 <label><input type="radio" name="look" value="none" checked><span>元のまま</span></label>
                 <label><input type="radio" name="look" value="auto"><span>おまかせ補正</span></label>
                 <label><input type="radio" name="look" value="hdr"><span>HDR風</span></label>
@@ -307,6 +313,36 @@
               <p id="brightness-observation"></p>
             </div>
             <button type="button" class="secondary" id="reset-brightness" disabled>明るさを元に戻す</button>
+          </div>
+          <div id="tool-face" class="tool-panel" hidden>
+            <fieldset id="face-parts" disabled>
+              <legend>顔の補正</legend>
+              <div class="options button-row">
+                <label><input type="radio" name="face-part" value="smooth" checked><span>美肌 <output></output></span></label>
+                <label><input type="radio" name="face-part" value="wrinkles"><span>シワ <output></output></span></label>
+                <label><input type="radio" name="face-part" value="spots"><span>シミ・ニキビ <output></output></span></label>
+                <label><input type="radio" name="face-part" value="redEye"><span>赤目 <output></output></span></label>
+                <label><input type="radio" name="face-part" value="eyes"><span>目の大きさ <output></output></span></label>
+                <label><input type="radio" name="face-part" value="slim"><span>小顔 <output></output></span></label>
+              </div>
+            </fieldset>
+            <div id="face-strength" class="adjustment-sliders">
+              <label for="face-amount"><span id="face-amount-name">美肌</span> <output id="face-value" for="face-amount">0%</output></label>
+              <input type="range" id="face-amount" min="0" max="100" step="5" value="0" disabled>
+            </div>
+            <div id="face-switch" class="options" hidden>
+              <label><input type="checkbox" id="face-on" disabled><span id="face-on-name"></span></label>
+            </div>
+            <p id="face-status" role="status">写っている顔を見つけて整えます。初回に約20 MBを取得します。</p>
+            <button type="button" class="secondary" id="reset-face" disabled>顔の補正をすべて戻す</button>
+          </div>
+          <div id="tool-background" class="tool-panel" hidden>
+            <div class="adjustment-sliders">
+              <label for="background-amount">背景ぼかし <output id="background-value" for="background-amount">0%</output></label>
+              <input type="range" id="background-amount" min="0" max="100" step="5" value="0" disabled>
+            </div>
+            <p id="background-status" role="status">主役を残して背景をぼかします。初回に約20 MBを取得します。</p>
+            <button type="button" class="secondary" id="reset-background" disabled>背景ぼかしを戻す</button>
           </div>
           <div id="tool-level" class="tool-panel" hidden>
             <div class="adjustment-sliders">
@@ -387,6 +423,8 @@
             <button type="button" data-tool="format" aria-pressed="true" aria-controls="tool-format"><svg class="icon" aria-hidden="true"><use href="#icon-crop"/></svg>形</button>
             <button type="button" data-tool="framing" aria-pressed="false" aria-controls="tool-framing"><svg class="icon" aria-hidden="true"><use href="#icon-move"/></svg>位置</button>
             <button type="button" data-tool="brightness" aria-pressed="false" aria-controls="tool-brightness"><svg class="icon" aria-hidden="true"><use href="#icon-sun"/></svg>補正</button>
+            <button type="button" data-tool="face" aria-pressed="false" aria-controls="tool-face"><svg class="icon" aria-hidden="true"><use href="#icon-face"/></svg>顔</button>
+            <button type="button" data-tool="background" aria-pressed="false" aria-controls="tool-background"><svg class="icon" aria-hidden="true"><use href="#icon-background"/></svg>背景</button>
             <button type="button" data-tool="level" aria-pressed="false" aria-controls="tool-level"><svg class="icon" aria-hidden="true"><use href="#icon-level"/></svg>水平</button>
             <button type="button" data-tool="compare" aria-pressed="false" aria-controls="tool-compare"><svg class="icon" aria-hidden="true"><use href="#icon-compare"/></svg>比べる</button>
             <button type="button" data-tool="advice" aria-pressed="false" aria-controls="tool-advice"><svg class="icon" aria-hidden="true"><use href="#icon-tip"/></svg>提案</button>

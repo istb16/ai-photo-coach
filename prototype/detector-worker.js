@@ -2,6 +2,7 @@ import * as threadedRuntime from "./vendor/onnxruntime/1.31.1/ort.wasm.min.isola
 import { createBlurModel } from "./blur-model.js";
 import { overlap } from "./boxes.js";
 import { createFaceModel } from "./face-model.js";
+import { createFacePointsModel } from "./face-points.js";
 import { createObjectModel, modelSize, withOutlinedDish } from "./object-model.js";
 import { createOutlineModel } from "./outline-model.js";
 
@@ -20,6 +21,7 @@ let ort = null;
 let objectModel = null;
 let processing = false;
 const faces = optionalModel(createFaceModel);
+const facePoints = optionalModel(createFacePointsModel);
 const outlines = optionalModel(createOutlineModel);
 const blurs = optionalModel(createBlurModel);
 let slowOutlines = 0;
@@ -132,10 +134,23 @@ async function examine(message) {
   };
 }
 
+// Correcting faces needs both models, so a model that cannot run here ends the request.
+async function findFacesOnly({ buffer, content }) {
+  await faces.load();
+  return faces.model.find(new Uint8ClampedArray(buffer), modelSize, content);
+}
+
+async function findFacePoints({ buffer }) {
+  await facePoints.load();
+  return facePoints.model(new Uint8ClampedArray(buffer));
+}
+
 const answers = {
   frame: async (message) => ({ type: "result", ...await examine(message) }),
   compare: async (message) => ({ type: "compared", sides: await compareSubject(message) }),
   matte: async (message) => ({ type: "matte", matte: await cutOut(message) }),
+  faces: async (message) => ({ type: "faces", faces: await findFacesOnly(message) }),
+  facePoints: async (message) => ({ type: "facePoints", ...await findFacePoints(message) }),
   blur: async (message) => ({ type: "blur", blur: await measureBlur(message) }),
 };
 

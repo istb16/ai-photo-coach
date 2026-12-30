@@ -15,7 +15,7 @@ LARGEST_CACHED_FILE = 5_000_000
 # The WASM file in the npm package of ONNX Runtime Web 1.31.1, before it is split.
 RUNTIME_SHA256 = "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"
 WORKER_MODULES = (
-    "/blur-model.js", "/boxes.js", "/model-session.js", "/object-model.js", "/face-model.js", "/outline-model.js",
+    "/blur-model.js", "/boxes.js", "/model-session.js", "/object-model.js", "/face-model.js", "/face-points.js", "/outline-model.js",
     "/outline-comparison.js", "/plush-finder.js",
 )
 CACHED_FILES = [
@@ -36,7 +36,8 @@ def check_cached_names():
     for path in models:
         digest = hashlib.sha256((site / path[1:]).read_bytes()).hexdigest()
         assert path.endswith(f".{digest[:8]}.onnx"), f"{path} must carry {digest[:8]}, the start of its SHA-256"
-    total = sum((site / path[1:]).stat().st_size for path in CACHED_FILES)
+    # Only the face corrections load the points model, and they leave out larger models that the camera and the tips use.
+    total = sum((site / path[1:]).stat().st_size for path in CACHED_FILES if "face-points" not in path)
     for page in ("index.html", "camera-subject.js", "photo-advice.js", "messages-en.js"):
         stated = set(re.findall(r"(\d+) MB", (site / page).read_text(encoding="utf-8")))
         assert stated == {str(round(total / 1e6))}, f"{page} says {stated} MB, but detection downloads {total} bytes"
@@ -111,6 +112,7 @@ def check_hosting(origin):
     head(origin, "/models/LICENSE.txt")
     head(origin, "/models/LICENSE-yunet.txt")
     head(origin, "/models/LICENSE-u2net.txt")
+    head(origin, "/models/LICENSE-mediapipe.txt")
     head(origin, "/vendor/onnxruntime/ThirdPartyNotices.txt")
     head(origin, "/vendor/noto-sans-jp/LICENSE.txt")
     head(origin, "/vendor/shippori-mincho/LICENSE.txt")

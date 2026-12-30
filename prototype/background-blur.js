@@ -8,6 +8,7 @@ const backgroundBlur = (() => {
   const widest = 0.03; // reach of the strongest blur, as a share of the longest side
   const reachInCells = 12;
   const largestWork = 1200;
+  let kept = null;
 
   function canvasOf(width, height) {
     const canvas = document.createElement("canvas");
@@ -198,13 +199,18 @@ const backgroundBlur = (() => {
     return full.canvas;
   }
 
+  async function outlineIn(image, crop, detector) {
+    const matte = await detector.matte(image, crop);
+    if (!matte) throw new Error("Outline unavailable");
+    return matte;
+  }
+
   // Look closer at one area, and wider again while its subject is cut off. Null when nothing clear is there.
   async function lookAt(image, area, size, detector) {
     let crop = closerCrop(area, size);
     let best = null;
     for (let looks = 0; crop && looks < 3; looks += 1) {
-      const matte = await detector.matte(image, crop);
-      if (!matte) return null;
+      const matte = await outlineIn(image, crop, detector);
       const { fills } = compareWith(area, matte, crop, size);
       // From further away, the model may lose the subject.
       if (fills < Math.max(0.15, (best?.fills ?? 0) * 0.7)) break;
@@ -214,11 +220,26 @@ const backgroundBlur = (() => {
     return best;
   }
 
-  // The outline of the subject, or null when nothing stands out. `known` is the frame of what the detector found, or null.
-  async function find(image, known, detector) {
+  // The frame around the main subject and everything of the same kind, or null.
+  function frameOfSubjects(subjects) {
+    const main = mainSubject(subjects, "auto", "auto");
+    if (!main) return null;
+    const same = [main, ...subjects.filter(({ kind }) => kind === main.kind)];
+    const left = Math.min(...same.map((item) => item.left));
+    const top = Math.min(...same.map((item) => item.top));
+    return {
+      left, top, width: Math.max(...same.map((item) => item.left + item.width)) - left,
+      height: Math.max(...same.map((item) => item.top + item.height)) - top,
+    };
+  }
+
+  // The outline of the subject, or null when nothing stands out.
+  async function find(image, detector) {
     const size = { width: image.naturalWidth, height: image.naturalHeight };
-    const whole = await detector.matte(image, [0, 0, size.width, size.height]);
-    const area = whole && subjectArea(whole, known, size);
+    const { subjects } = await photoSubjects.find(image, size, { genre: "auto", intent: "auto", point: null }, detector);
+    const known = frameOfSubjects(subjects);
+    const whole = await outlineIn(image, [0, 0, size.width, size.height], detector);
+    const area = subjectArea(whole, known, size);
     const found = area && await lookAt(image, area, size, detector);
     if (!found) return null;
     const { matte, crop } = found;
@@ -273,8 +294,8 @@ const backgroundBlur = (() => {
     drawing.putImageData(pixels, 0, 0);
   }
 
-  // Blur the photo that is on the canvas. `drawOutline` draws the outline just as the photo was drawn.
-  function apply(context, [left, top, width, height], amount, drawOutline) {
+  // The blurred background of the photo on the canvas, with an opening where the subject is.
+  function layerOver(context, [left, top, width, height], amount, drawOutline) {
     const longest = Math.max(width, height);
     const reach = widest * amount / 100;
     const side = Math.min(longest, largestWork, reachInCells / reach);
@@ -289,11 +310,26 @@ const backgroundBlur = (() => {
     blurBackground(work.drawing, outline.drawing, side * reach);
     mask.drawing.globalCompositeOperation = "source-out";
     mask.drawing.drawImage(work.canvas, left, top, width, height);
+    return mask.canvas;
+  }
+
+  // Blur the photo that is on the canvas. `drawOutline` draws the outline just as the photo was drawn, and `frame` says
+  // how that was.
+  function draw(context, image, destination, amount, frame, drawOutline) {
+    const key = JSON.stringify([context.canvas.width, context.canvas.height, destination, amount, frame]);
+    if (kept?.image !== image || kept.key !== key) {
+      kept = null;
+      kept = { image, key, layer: layerOver(context, destination, amount, drawOutline) };
+    }
     context.save();
     context.globalCompositeOperation = "source-atop";
-    context.drawImage(mask.canvas, 0, 0);
+    context.drawImage(kept.layer, 0, 0);
     context.restore();
   }
 
-  return { find, apply };
+  function release() {
+    kept = null;
+  }
+
+  return { find, draw, release };
 })();

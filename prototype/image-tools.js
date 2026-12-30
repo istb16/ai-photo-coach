@@ -53,22 +53,32 @@ function releaseImage(resource) {
 function boxAverage(values, width, height, reach) {
   const across = new Float32Array(values.length);
   const result = new Float32Array(values.length);
-  const span = 2 * reach + 1;
+  const share = 1 / (2 * reach + 1);
   for (let y = 0; y < height; y += 1) {
-    const row = y * width;
-    let sum = 0;
-    for (let x = -reach; x <= reach; x += 1) sum += values[row + clamp(x, 0, width - 1)];
-    for (let x = 0; x < width; x += 1) {
-      across[row + x] = sum / span;
-      sum += values[row + Math.min(width - 1, x + reach + 1)] - values[row + Math.max(0, x - reach)];
+    const first = y * width;
+    const last = first + width - 1;
+    let sum = values[first] * reach;
+    for (let x = 0; x <= reach; x += 1) sum += values[Math.min(last, first + x)];
+    for (let i = first; i <= last; i += 1) {
+      across[i] = sum * share;
+      const next = i + reach + 1;
+      const previous = i - reach;
+      sum += values[next < last ? next : last] - values[previous > first ? previous : first];
     }
   }
-  for (let x = 0; x < width; x += 1) {
-    let sum = 0;
-    for (let y = -reach; y <= reach; y += 1) sum += across[clamp(y, 0, height - 1) * width + x];
-    for (let y = 0; y < height; y += 1) {
-      result[y * width + x] = sum / span;
-      sum += across[Math.min(height - 1, y + reach + 1) * width + x] - across[Math.max(0, y - reach) * width + x];
+  // Go down row by row, which reads the memory in order.
+  const sums = new Float64Array(width);
+  for (let y = -reach; y <= reach; y += 1) {
+    const row = clamp(y, 0, height - 1) * width;
+    for (let x = 0; x < width; x += 1) sums[x] += across[row + x];
+  }
+  for (let y = 0; y < height; y += 1) {
+    const row = y * width;
+    const next = Math.min(height - 1, y + reach + 1) * width;
+    const previous = Math.max(0, y - reach) * width;
+    for (let x = 0; x < width; x += 1) {
+      result[row + x] = sums[x] * share;
+      sums[x] += across[next + x] - across[previous + x];
     }
   }
   return result;

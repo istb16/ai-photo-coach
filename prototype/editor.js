@@ -64,6 +64,7 @@ function openTool(name) {
     const active = tab.dataset.tool === name;
     tab.setAttribute("aria-pressed", String(active));
     document.querySelector(`#tool-${tab.dataset.tool}`).hidden = !active;
+    if (active) showInRow(tab);
   }
   photoAdjustments.refreshObservation();
   photoAdvice.refresh();
@@ -217,7 +218,7 @@ function render() {
   const source = activeSource();
   const adjustments = photoAdjustments.get(source);
   const preserveCameraJPEG = original && source.cameraJPEG
-    && !adjustments.angle && !adjustments.brightness && adjustments.look === "none"
+    && !adjustments.angle && !adjustments.brightness && adjustments.look === "none" && !faceRetouch.changes(adjustments.face) && !adjustments.background
     && image.naturalWidth === layout.width && image.naturalHeight === layout.height;
   if (original) {
     previewFrame.style.aspectRatio = String(ratio);
