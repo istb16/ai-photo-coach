@@ -52,7 +52,7 @@ const detailTools = (() => {
   photoDetail.onChange((item, inProgress) => {
     if (inProgress) {
       if (item === source) showText(status, message());
-    } else if (!exporting) photoAdjustments.redraw(item);
+    } else photoAdjustments.redraw(item);
   });
 
   return { refresh };

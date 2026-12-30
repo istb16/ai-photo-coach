@@ -73,8 +73,9 @@ async function useOutlines(waits, look) {
   try {
     const startedAt = performance.now();
     const result = await look(outlines.model);
-    // On a phone that needs too long for this, go on with the detector and the manual marker.
-    slowOutlines = performance.now() - startedAt > slowestOutline ? slowOutlines + 1 : 0;
+    // On a phone that needs too long for this, the camera goes on with the detector and the manual marker. A saved
+    // photo can wait.
+    slowOutlines = !waits && performance.now() - startedAt > slowestOutline ? slowOutlines + 1 : 0;
     if (slowOutlines === 3) outlines.model = null;
     return result;
   } catch {

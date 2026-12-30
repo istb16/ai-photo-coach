@@ -320,13 +320,37 @@ def verify_matte(browser, url):
         image.src = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), ch => ch.charCodeAt(0))]));
         await image.decode();
         const detector = createPhotoDetector();
-        const outline = await backgroundBlur.find(image, detector);
+        const outline = await backgroundOutline.find(image, detector);
         detector.close();
         const pixels = outline.getContext("2d").getImageData(0, 0, outline.width, outline.height).data;
         const at = (x, y) => pixels[4 * (Math.floor(y * outline.height) * outline.width + Math.floor(x * outline.width)) + 3];
         return [[at(0.75, 0.35), at(0.4, 0.75)], [at(0.2, 0.3), at(0.1, 0.95), at(0.95, 0.5)]];
     }""", photo)
     assert min(inside) > 230 and max(outside) < 25, (inside, outside)
+    page.close()
+
+
+def verify_slow_outlines(browser, url):
+    """Only the camera gives up on outlines that take long. For a saved photo, every look counts."""
+    page = browser.new_page()
+
+    def make_slow(route):
+        response = route.fetch()
+        script = response.text()
+        assert "slowestOutline = 1500" in script
+        route.fulfill(response=response, body=script.replace("slowestOutline = 1500", "slowestOutline = -1"))
+
+    page.route("**/detector-worker.js", make_slow)
+    assert page.goto(url, wait_until="load").ok
+    looks = page.evaluate("""async () => {
+        const detector = createPhotoDetector();
+        await detector.start();
+        const looks = [];
+        for (let i = 0; i < 5; i += 1) looks.push(Boolean(await detector.matte(createCanvas(320, 320), [0, 0, 320, 320])));
+        detector.close();
+        return looks;
+    }""")
+    assert all(looks), looks
     page.close()
 
 
@@ -431,4 +455,5 @@ if __name__ == "__main__":
             verify_face_points(browser, args.url)
             verify_outlines(browser, args.url)
             verify_matte(browser, args.url)
+            verify_slow_outlines(browser, args.url)
     print(f"{args.browser}: real detector initialization and offline inference passed.")

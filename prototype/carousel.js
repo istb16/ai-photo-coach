@@ -124,8 +124,8 @@ async function prepareCarousel(collage = false) {
       try {
         await resource.image.decode();
         carouselDesign.drawSlide(drawing, working, resource.image, entry);
-        if (photoDetail.isWorking(entry.source)) {
-          await photoDetail.settled(entry.source);
+        while (photoAdjustments.isWorking(entry.source)) {
+          await photoAdjustments.nextNews();
           carouselDesign.drawSlide(drawing, working, resource.image, entry);
         }
         if (collageDrawing) {

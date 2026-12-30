@@ -40,5 +40,5 @@ const backgroundTools = (() => {
 
   finder.onChange(photoAdjustments.redraw);
 
-  return { refresh, outline: (item) => finder.result(item) ?? null };
+  return { refresh, isLooking: finder.isLooking, outline: (item) => finder.result(item) ?? null };
 })();

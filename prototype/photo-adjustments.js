@@ -17,6 +17,7 @@ const photoAdjustments = (() => {
   const instructions = document.querySelector("#level-line-help");
   const drawing = preview.getContext("2d");
   const edits = new WeakMap();
+  const listeners = [];
   const none = { brightness: 0, angle: 0, look: "none", amount: 100, face: faceRetouch.none, background: 0, detail: { kind: "none", amount: 100 } };
   const initialHelp = instructions.textContent;
   let source = null;
@@ -116,8 +117,23 @@ const photoAdjustments = (() => {
     refreshObservation();
   }
 
+  // Whether something chosen for this photo is still being worked out, so that it cannot show yet.
+  function isWorking(item) {
+    const { look, face, background } = chosen(item);
+    return photoDetail.isWorking(item) || (faceRetouch.changes(face) && faceFinder.isLooking(item))
+      || (background > 0 && backgroundTools.isLooking(item)) || (look !== "none" && photoCheck.state(item) === "waiting");
+  }
+
+  // Resolves at the next news about any photo.
+  function nextNews() {
+    return new Promise((resolve) => { listeners.push(resolve); });
+  }
+
   // Draw a photo again when more is known about it. One that is not shown now only needs its carousel prepared again.
+  // While the carousel is being prepared, it waits for its photos itself.
   function redraw(item) {
+    for (const resolve of listeners.splice(0)) resolve();
+    if (exporting) return;
     if (item === source && image) changePhotoAdjustments();
     else if (entries.some((entry) => entry.source === item)) invalidateCarousel();
   }
@@ -171,5 +187,5 @@ const photoAdjustments = (() => {
     change();
   });
 
-  return { none, get, isChanged, suggest, redraw, refresh, refreshObservation };
+  return { none, get, isChanged, isWorking, nextNews, suggest, redraw, refresh, refreshObservation };
 })();

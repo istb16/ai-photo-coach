@@ -121,6 +121,7 @@ function syncFramingInputs() {
 async function loadActive(message = "") {
   syncEditorEntry();
   const source = activeSource();
+  photoDetail.dropUnused((item) => item === source || entries.some((entry) => entry.source === item));
   shotReview.show(source);
   const selection = ++requestId;
   invalidateOutput();
