@@ -1,7 +1,7 @@
 "use strict";
 
 // Correct faces on this device. Tones change through a small map of differences, so that the fine texture of the photo stays.
-// Shapes change by moving pixels around the eyes and the jaw.
+// Shapes change by moving pixels around the eyes and the sides of the face.
 const faceRetouch = (() => {
   const none = { redEye: false, spots: false, smooth: 0, wrinkles: 0, eyes: 0, slim: 0 };
   const mapSize = 640;
@@ -438,6 +438,7 @@ const faceRetouch = (() => {
     const sides = [contour.slice(18).concat(contour[0]).reverse(), contour.slice(0, 19)];
     const eyeLevel = eyes.reduce((sum, { edge }) => sum + turned(points[edge[0]]).v / 2, 0);
     const chin = turned(points[152]).v;
+    const forehead = turned(points[10]).v;
     const widest = sides.map((side) => Math.max(...side.map(({ u }) => Math.abs(u))));
     // Turned away, a face has one narrow side, which is left as it is.
     const balance = widest.map((reach) => smoothstep(0.25, 0.45, reach / (widest[0] + widest[1])));
@@ -454,15 +455,15 @@ const faceRetouch = (() => {
         const y = map.top + row * gridStep / map.scale;
         const cell = Math.min(map.height - 1, row * gridStep) * map.width + Math.min(map.width - 1, column * gridStep);
         const i = (row * columns + column) * 2;
-        // The eye opens a little more than it widens, so that the iris does not stand out. All of it grows by the same
-        // share, lids and lashes included, and the change is gone before the brow and the nose.
+        // The eye opens a little more than it widens. Out to its corners all of it grows by the same share, lids and
+        // lashes included, since an iris that grows more than its eye stands out. The change ends at the brow and the nose.
         for (const lens of settings.eyes ? lenses : []) {
           const across = (x - lens.x) * lens.cos + (y - lens.y) * lens.sin;
           const along = (y - lens.y) * lens.cos - (x - lens.x) * lens.sin;
-          const apart = Math.hypot(across / (0.95 * lens.width), along / (0.62 * lens.width));
+          const apart = Math.hypot(across / (1.05 * lens.width), along / (0.68 * lens.width));
           if (apart >= 1) continue;
-          const share = settings.eyes / 100 * (1 - smoothstep(0.35, 1, apart));
-          const [wider, taller] = [-0.06 * across * share, -0.13 * along * share];
+          const share = settings.eyes / 100 * (1 - smoothstep(0.48, 1, apart));
+          const [wider, taller] = [-0.17 * across * share, -0.22 * along * share];
           offsets[i] += wider * lens.cos - taller * lens.sin;
           offsets[i + 1] += wider * lens.sin + taller * lens.cos;
         }
@@ -471,9 +472,13 @@ const faceRetouch = (() => {
           const side = u < 0 ? 0 : 1;
           const reach = Math.max(sideReach(sides[side], Math.min(v, chin)), 0.5 * widest[side]);
           const out = Math.abs(u) / reach;
-          // Strongest at the outline, and gone before the middle of the face and the edge of the area.
-          const bump = out < 1 ? smoothstep(0.1, 1, out) : 1 - smoothstep(1, 1.8, out);
-          const height = smoothstep(eyeLevel, eyeLevel + 0.55 * (chin - eyeLevel), v) * (1 - smoothstep(chin, chin + 0.4 * (chin - eyeLevel), v));
+          // Strongest at the outline, and gone before the middle of the face and the edge of the area. Beside the eyes
+          // it stays further out, so that they keep their shape.
+          const inner = 0.45 - 0.35 * smoothstep(eyeLevel, eyeLevel + 0.4 * (chin - eyeLevel), v);
+          const bump = out < 1 ? smoothstep(inner, 1, out) : 1 - smoothstep(1, 1.8, out);
+          // The temples come in with the cheeks. A round face would bulge above narrowed cheeks otherwise.
+          const height = smoothstep(eyeLevel - 0.8 * (eyeLevel - forehead), eyeLevel + 0.35 * (chin - eyeLevel), v)
+            * (1 - smoothstep(chin, chin + 0.4 * (chin - eyeLevel), v));
           const push = Math.sign(u) * 0.12 * settings.slim / 100 * reach * bump * height * balance[side];
           offsets[i] += push * cos;
           offsets[i + 1] += push * sin;

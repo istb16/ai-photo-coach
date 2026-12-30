@@ -191,7 +191,7 @@ def check_corrections(browser, url):
         return count(image, box(EYES[0], 70), lambda red, green, blue: min(red, green, blue) > 215)
 
     set_amount(page, "目の大きさ")
-    assert eye_size(saved(page)) > eye_size(original) * 1.1, (eye_size(saved(page)), eye_size(original))
+    assert eye_size(saved(page)) > eye_size(original) * 1.3, (eye_size(saved(page)), eye_size(original))
     undo(page)
 
     def width(image, height):
@@ -201,7 +201,11 @@ def check_corrections(browser, url):
     set_amount(page, "小顔")
     slim = saved(page)
     assert width(slim, 140) < width(original, 140) * 0.95, (width(slim, 140), width(original, 140))
-    assert abs(width(slim, -160) - width(original, -160)) <= 3, "The forehead keeps its width"
+    # The temples come in too, less than the cheeks, and the top of the forehead stays.
+    share = {height: width(slim, height) / width(original, height) for height in (-320, -120, -20, 140)}
+    assert share[-320] > 0.99 and share[140] - 0.01 < share[-20] < share[-120] < 0.975, share
+    # The eyes keep their shape.
+    assert abs(eye_size(slim) / eye_size(original) - 1) < 0.06, (eye_size(slim), eye_size(original))
     assert abs(slim.getpixel((5, 840))[2] - WALL[2]) < 4
 
     # Corrections work together with the finish and the level, and in the size of the original.
