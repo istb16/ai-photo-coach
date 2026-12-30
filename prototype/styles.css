@@ -144,6 +144,29 @@ p { margin: 0; line-height: 1.65; }
   box-shadow: 0 8px 23px #26352b13;
 }
 #preview { display: block; width: 100%; height: 100%; }
+/* A light passes over the picture while something in it is looked for or worked out. */
+.preview-frame { position: relative; }
+.preview-wait {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 200ms;
+}
+.preview-wait::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, #ffffff8c 50%, transparent 70%);
+  transform: translateX(-100%);
+}
+.preview-frame[data-working] .preview-wait { opacity: 1; }
+.preview-frame[data-working] .preview-wait::after { animation: preview-wait 1.3s ease-in-out infinite; }
+@keyframes preview-wait { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .preview-frame[data-working] .preview-wait::after { animation: none; transform: none; opacity: 0.5; }
+}
 .empty-preview {
   display: grid;
   height: 100%;
@@ -1179,6 +1202,13 @@ body:has(.camera-live) { overflow: hidden; }
     box-shadow: none;
   }
   .editing #preview { object-fit: contain; }
+  /* The light stays on the picture, which rarely has the shape of the screen. */
+  .editing .preview-frame { container-type: size; }
+  .editing .preview-wait {
+    width: min(100cqw, 100cqh * var(--picture-ratio, 1));
+    height: min(100cqh, 100cqw / var(--picture-ratio, 1));
+    margin: auto;
+  }
   .editing .editor-controls {
     max-height: 52dvh;
     min-height: 0;

@@ -38,6 +38,9 @@ def visit(playwright, profile, url):
     for answer, photo in PHOTOS:
         assert any(detect(page, photo, outline={"clear": True}).get(answer) for _ in range(40)), f"No {answer}"
     assert find_face_points(page, PHOTOS[0][1])["type"] == "facePoints"
+    pixels = f"new Uint8ClampedArray({416 * 416 * 4}).buffer"
+    people = page.evaluate(f"window.sendDetectorFixture({{type: 'people', buffer: {pixels}, content: {{x: 0, y: 0, width: 416, height: 416}}}}, [])")
+    assert people["matte"], people
     with Image.open(PHOTOS[0][1]) as photo:
         assert measure_blur(page, photo)["blur"] is not None
     for kind in ("clean", "finer"):

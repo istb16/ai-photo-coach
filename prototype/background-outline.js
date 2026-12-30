@@ -207,27 +207,86 @@ const backgroundOutline = (() => {
     return best;
   }
 
-  // The frame around the main subject and everything of the same kind, or null.
-  function frameOfSubjects(subjects) {
-    const main = mainSubject(subjects, "auto", "auto");
-    if (!main) return null;
-    const same = [main, ...subjects.filter(({ kind }) => kind === main.kind)];
-    const left = Math.min(...same.map((item) => item.left));
-    const top = Math.min(...same.map((item) => item.top));
+  function frameAround(items) {
+    if (!items.length) return null;
+    const left = Math.min(...items.map((item) => item.left));
+    const top = Math.min(...items.map((item) => item.top));
     return {
-      left, top, width: Math.max(...same.map((item) => item.left + item.width)) - left,
-      height: Math.max(...same.map((item) => item.top + item.height)) - top,
+      left, top, width: Math.max(...items.map((item) => item.left + item.width)) - left,
+      height: Math.max(...items.map((item) => item.top + item.height)) - top,
     };
+  }
+
+  // The faces that the photo is about. Small ones beside a large one, or beside another subject, are part of the view.
+  async function mainFaces(image, main, size, detector) {
+    const across = ({ width }) => width * size.width / Math.max(size.width, size.height);
+    const faces = await detector.findFaces(image, [0, 0, size.width, size.height]);
+    const largest = Math.max(0, ...faces.map(across));
+    if (largest < (main && main.kind !== "person" ? 0.12 : 0.03)) return [];
+    return faces.filter((face) => across(face) >= largest * 0.4);
+  }
+
+  // The head and the shoulders that go with a face, within the photo.
+  function bustOf(face) {
+    const left = clamp(face.left - face.width, 0, 1);
+    const top = clamp(face.top - face.height * 0.6, 0, 1);
+    return {
+      left, top, width: clamp(face.left + face.width * 2, 0, 1) - left, height: clamp(face.top + face.height * 2.4, 0, 1) - top,
+    };
+  }
+
+  // Both outlines in one, over the area of the two. Where only the second one is unsure, it does not count.
+  function join(first, second) {
+    const [left, top] = [0, 1].map((side) => Math.min(first.crop[side], second.crop[side]));
+    const [right, bottom] = [0, 1].map((side) => Math.max(first.crop[side] + first.crop[side + 2], second.crop[side] + second.crop[side + 2]));
+    const crop = [left, top, right - left, bottom - top];
+    const read = ({ matte, crop: [x, y, width, height] }, i) => {
+      const column = Math.floor((left + (i % matteCells + 0.5) / matteCells * crop[2] - x) / width * matteCells);
+      const row = Math.floor((top + (Math.floor(i / matteCells) + 0.5) / matteCells * crop[3] - y) / height * matteCells);
+      return column < 0 || row < 0 || column >= matteCells || row >= matteCells ? 0 : matte[row * matteCells + column];
+    };
+    return {
+      matte: Uint8ClampedArray.from({ length: matteCells * matteCells }, (_, i) => Math.max(read(first, i), 255 * smoothstep(90, 190, read(second, i)))),
+      crop,
+    };
+  }
+
+  // The people that these faces belong to, or null when they are not clear.
+  async function findPeople(image, faces, areas, size, detector) {
+    let best = null;
+    for (const area of areas) {
+      let crop = closerCrop(area, size);
+      for (let looks = 0; crop && looks < 3; looks += 1) {
+        const matte = await detector.peopleMatte(image, crop);
+        if (!matte || !faces.every((face) => compareWith(face, matte, crop, size).fills > 0.6)) break;
+        best = { matte, crop };
+        crop = widerCrop(matte, crop, size);
+      }
+      if (best) return best;
+    }
+    return null;
   }
 
   // The outline of the subject, or null when nothing stands out.
   async function find(image, detector) {
     const size = { width: image.naturalWidth, height: image.naturalHeight };
     const { subjects } = await photoSubjects.find(image, size, { genre: "auto", intent: "auto", point: null }, detector);
-    const known = frameOfSubjects(subjects);
+    const main = mainSubject(subjects, "auto", "auto");
+    const faces = await mainFaces(image, main, size, detector);
+    const known = frameAround([...main ? [main, ...subjects.filter(({ kind }) => kind === main.kind)] : [], ...faces.map(bustOf)]);
     const whole = await outlineIn(image, [0, 0, size.width, size.height], detector);
     const area = subjectArea(whole, known, size);
-    const found = area && await lookAt(image, area, size, detector);
+    const standing = area && await lookAt(image, area, size, detector);
+    // What stands out often leaves out dark clothes, or everyone but one person. The model for people works best when
+    // they fill the picture, so the area around the faces is the second try.
+    const people = faces.length ? await findPeople(image, faces, [known, frameAround(faces.map(bustOf))], size, detector) : null;
+    let found = people && standing ? join(people, standing) : people ?? standing;
+    // In a group, a closer look at each person adds hands and what they hold.
+    for (const face of people && faces.length > 1 ? faces.slice(0, 4) : []) {
+      const crop = closerCrop(bustOf(face), size);
+      const matte = await detector.peopleMatte(image, crop);
+      if (matte) found = join(found, { matte, crop });
+    }
     if (!found) return null;
     const { matte, crop } = found;
     return refine(image, fillUnsure(matte, crop[1] + crop[3] >= size.height), crop, size);

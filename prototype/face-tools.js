@@ -2,6 +2,7 @@
 
 // The controls that correct faces: one part at a time, each with its own strength or switch.
 const faceTools = (() => {
+  const panel = document.querySelector("#tool-face");
   const parts = document.querySelector("#face-parts");
   const strength = document.querySelector("#face-strength");
   const amount = document.querySelector("#face-amount");
@@ -12,7 +13,6 @@ const faceTools = (() => {
   const names = { smooth: t("美肌"), wrinkles: t("シワを薄く"), eyes: t("目を大きく"), slim: t("顔を小さく") };
   const switchNames = { spots: t("シミ・ニキビを消す"), redEye: t("赤目を直す") };
   const help = t(status.textContent);
-  const failed = new WeakSet();
   let source = null;
   let settings = faceRetouch.none;
 
@@ -21,12 +21,13 @@ const faceTools = (() => {
   }
 
   function message() {
-    if (!source || !faceRetouch.changes(settings)) return help;
-    const faces = faceFinder.faces(source);
+    if (!source) return help;
+    const faces = faceFinder.result(source);
     if (faceFinder.isLooking(source)) return t("顔を探しています。");
-    if (failed.has(source)) return t("顔を調べられませんでした。通信を確かめて、もう一度操作してください。");
+    if (faceFinder.hasFailed(source)) return t("顔を調べられませんでした。通信を確かめて、もう一度操作してください。");
     if (!faces) return help;
     if (!faces.length) return t("補正できる顔が見つかりませんでした。正面に近い、大きめの顔で使えます。");
+    if (!faceRetouch.changes(settings)) return t("顔を見つけました。つまみやスイッチで整えられます。");
     return faces.length === 1 ? t("顔を整えました。") : t("{count}人の顔を整えました。", { count: faces.length });
   }
 
@@ -53,38 +54,32 @@ const faceTools = (() => {
 
   function refresh(item, face) {
     source = item;
+    if (source && !panel.hidden) faceFinder.prepare(source);
     settings = item ? face : faceRetouch.none;
     parts.disabled = amount.disabled = toggle.disabled = !source;
     reset.disabled = !faceRetouch.changes(settings);
     refreshControls();
-    const text = message();
-    if (status.textContent !== text) status.textContent = text;
+    showText(status, message());
   }
 
-  function change(value) {
+  function change(value, isMoving = false) {
     if (!source) return;
     const face = { ...settings, [chosenPart()]: value };
-    if (faceRetouch.changes(face)) {
-      failed.delete(source);
-      faceFinder.look(source);
-    }
-    photoAdjustments.suggest({ face });
+    if (faceRetouch.changes(face)) faceFinder.look(source);
+    photoAdjustments.suggest({ face }, isMoving);
   }
 
   parts.addEventListener("change", ({ target }) => {
     showInRow(target.parentElement);
     refreshControls();
   });
-  amount.addEventListener("input", () => change(amount.valueAsNumber));
+  amount.addEventListener("input", () => change(amount.valueAsNumber, true));
   toggle.addEventListener("change", () => change(toggle.checked));
   reset.addEventListener("click", () => {
     parts.querySelector(":checked").focus();
     photoAdjustments.suggest({ face: faceRetouch.none });
   });
-  faceFinder.onChange((item, faces) => {
-    if (!faces) failed.add(item);
-    photoAdjustments.redraw(item);
-  });
+  faceFinder.onChange((item) => photoAdjustments.update(item, "face"));
 
   return { refresh };
 })();

@@ -39,7 +39,7 @@ const photoAdjustments = (() => {
     const choices = chosen(item);
     return {
       ...choices, content: choices.look === "none" ? null : photoCheck.content(item),
-      faces: faceRetouch.changes(choices.face) ? faceFinder.faces(item) : null,
+      faces: faceRetouch.changes(choices.face) ? faceFinder.result(item) : null,
       outline: choices.background ? backgroundTools.outline(item) : null,
       detail: { ...choices.detail, item },
     };
@@ -100,6 +100,9 @@ const photoAdjustments = (() => {
     }
     source = item;
     image = original;
+    previewFrame.style.setProperty("--picture-ratio", String(canvas.width / canvas.height));
+    previewFrame.toggleAttribute("data-working", Boolean(shown)
+      && (faceFinder.isLooking(shown) || backgroundTools.isLooking(shown) || photoDetail.isWorking(shown)));
     brightness.disabled = straighten.disabled = !image;
     pickLine.disabled = !image || !drawing;
     if (!image) {
@@ -124,6 +127,10 @@ const photoAdjustments = (() => {
       || (background > 0 && backgroundTools.isLooking(item)) || (look !== "none" && photoCheck.state(item) === "waiting");
   }
 
+  function tellNews() {
+    for (const resolve of listeners.splice(0)) resolve();
+  }
+
   // Resolves at the next news about any photo.
   function nextNews() {
     return new Promise((resolve) => { listeners.push(resolve); });
@@ -132,21 +139,32 @@ const photoAdjustments = (() => {
   // Draw a photo again when more is known about it. One that is not shown now only needs its carousel prepared again.
   // While the carousel is being prepared, it waits for its photos itself.
   function redraw(item) {
-    for (const resolve of listeners.splice(0)) resolve();
+    tellNews();
     if (exporting) return;
     if (item === source && image) changePhotoAdjustments();
     else if (entries.some((entry) => entry.source === item)) invalidateCarousel();
   }
 
-  // Take new values from the controls or from a suggestion. The controls then show them, and the person can change them.
-  function suggest(change) {
-    if (!source || !image) return;
-    edits.set(source, { ...chosen(source), ...change });
-    changePhotoAdjustments();
+  // Something was found for one tool. The photo only changes when that tool is in use.
+  function update(item, tool) {
+    const isUsed = tool === "face" ? faceRetouch.changes(chosen(item).face) : chosen(item).background;
+    if (isUsed) {
+      redraw(item);
+      return;
+    }
+    tellNews();
+    if (item === source && image) refresh(item, image);
   }
 
-  function change() {
-    suggest({ brightness: brightness.valueAsNumber, angle: straighten.valueAsNumber });
+  // Take new values from the controls or from a suggestion. The controls then show them, and the person can change them.
+  function suggest(change, isMoving = false) {
+    if (!source || !image) return;
+    edits.set(source, { ...chosen(source), ...change });
+    changePhotoAdjustments(isMoving);
+  }
+
+  function change(isMoving = false) {
+    suggest({ brightness: brightness.valueAsNumber, angle: straighten.valueAsNumber }, isMoving);
   }
 
   pickLine.addEventListener("click", () => {
@@ -173,8 +191,7 @@ const photoAdjustments = (() => {
     pickLine.focus();
     change();
   });
-  brightness.addEventListener("input", change);
-  straighten.addEventListener("input", change);
+  for (const slider of [brightness, straighten]) slider.addEventListener("input", () => change(true));
   resetBrightness.addEventListener("click", () => {
     brightness.value = "0";
     brightness.focus();
@@ -187,5 +204,5 @@ const photoAdjustments = (() => {
     change();
   });
 
-  return { none, get, isChanged, isWorking, nextNews, suggest, redraw, refresh, refreshObservation };
+  return { none, get, isChanged, isWorking, nextNews, suggest, redraw, update, refresh, refreshObservation };
 })();

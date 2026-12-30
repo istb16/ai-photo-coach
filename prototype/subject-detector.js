@@ -221,7 +221,8 @@ function createPhotoDetector(handover) {
     worker.addEventListener("error", () => settle?.());
   }
 
-  function start() {
+  // `onlyFaces` leaves out the model for everything else, which starts sooner.
+  function start({ onlyFaces = false } = {}) {
     if (handover) {
       handover.idle.then(() => {
         listen();
@@ -229,7 +230,7 @@ function createPhotoDetector(handover) {
       });
     } else {
       listen();
-      worker.postMessage({ type: "init" });
+      worker.postMessage({ type: "init", onlyFaces });
     }
     return receive("ready");
   }
@@ -253,6 +254,10 @@ function createPhotoDetector(handover) {
     // How much each part of one area belongs to a subject, as a square of values. Null when that is unknown.
     async matte(picture, crop) {
       return (await ask({ type: "matte" }, picture, crop, "matte")).matte;
+    },
+    // The same for people only, clothes and hair included.
+    async peopleMatte(picture, crop) {
+      return (await ask({ type: "people" }, picture, crop, "people")).matte;
     },
     async findFaces(picture, crop) {
       return (await ask({ type: "faces" }, picture, crop, "faces")).faces;

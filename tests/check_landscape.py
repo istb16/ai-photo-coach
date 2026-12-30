@@ -57,12 +57,15 @@ def check_landscape_capture(browser, url, mobile=True):
     keep_controls(page)
     choose_composition(page, "水面の反射")
     expect(page.locator("#camera-advice")).to_contain_text("水面の境目")
+    # A new choice hides the line for a moment. Only a line that was there shows that the scene took it away, and only
+    # one that came back shows that the camera is past that scene when the photo is taken.
+    expect(boundary).to_be_visible()
     for scene in ("slope", "ridge"):
         page.evaluate("(scene) => { window.scene = scene; }", scene)
         expect(boundary).to_be_hidden()
         expect(page.locator("#camera-advice")).to_contain_text("水面の境目")
-    page.evaluate("window.scene = null")
-    expect(boundary).to_be_visible()
+        page.evaluate("window.scene = null")
+        expect(boundary).to_be_visible()
     expect(page.locator("#camera-capture-size")).to_have_text("2560 × 1440 px")
     if mobile:
         expect(page.locator("#camera-view")).to_have_attribute("aria-modal", "true")

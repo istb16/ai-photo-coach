@@ -4,6 +4,8 @@
 // detail, the corrected faces, the blurred background, the finished light and color, and the brightness.
 const photoDrawing = (() => {
   let scaled = null;
+  // The face corrections of the last finished drawing. Drafts keep the layers above the faces that belong to it.
+  let settledFace = null;
 
   // Draw onto the destination in pixels of the photo, turned around the middle of it.
   function drawTurned(context, photo, [x, y, cropWidth, cropHeight], [left, top, drawWidth, drawHeight], angle, paint) {
@@ -47,17 +49,18 @@ const photoDrawing = (() => {
   }
 
   function draw(context, original, originalCrop, destination, adjustments) {
-    const { angle, brightness, look = "none", amount, face, background, outline } = adjustments;
+    const { angle, brightness, look = "none", amount, face, background, outline, isDraft = false } = adjustments;
     const { photo, crop, faces } = withDetail(original, originalCrop, destination, adjustments);
     if (angle) drawTurned(context, photo, crop, destination, angle, () => context.drawImage(photo, 0, 0));
     else context.drawImage(photo, ...crop, ...destination);
-    const patches = faceRetouch.patches(photo, faces, face, destination[2] / crop[2]);
+    const patches = faceRetouch.patches(photo, faces, face, destination[2] / crop[2], isDraft);
+    if (!isDraft) settledFace = face;
     if (patches.length) {
       drawTurned(context, photo, crop, destination, angle, () => {
         for (const { canvas, area } of patches) context.drawImage(canvas, ...area);
       });
     }
-    const frame = [crop, angle, patches.length ? face : null];
+    const frame = [crop, angle, patches.length ? settledFace : null];
     if (background && outline) {
       backgroundBlur.draw(context, photo, destination, background, frame, (mask) => {
         drawTurned(mask, photo, crop, destination, angle, () => mask.drawImage(outline, 0, 0, photo.naturalWidth, photo.naturalHeight));

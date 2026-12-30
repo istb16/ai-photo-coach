@@ -1,11 +1,10 @@
 """Verify the background blur on drawn photos: the subject stays, its color does not leak, reset, and exports."""
-from io import BytesIO
-
 from PIL import Image, ImageDraw, ImageStat
 from playwright.sync_api import expect
 
 from browser_support import (
-    PHONE, check_jpeg, download, open_browser, open_tool, parse_arguments, record_errors, select_format, simulated_detector,
+    PHONE, check_jpeg, download, open_browser, open_tool, parse_arguments, photo_file, record_errors, saved, select_format,
+    set_slider, simulated_detector,
 )
 
 SIZE = (960, 1280)
@@ -23,12 +22,6 @@ RED = """({buffer, content}) => {
 }"""
 
 
-def upload(image, name="photo.png"):
-    with BytesIO() as stream:
-        image.save(stream, "PNG")
-        return {"name": name, "mimeType": "image/png", "buffer": stream.getvalue()}
-
-
 def striped():
     """A red box with a fine pattern, in front of gray stripes."""
     image = Image.new("RGB", SIZE, (60, 60, 60))
@@ -41,13 +34,14 @@ def striped():
     return image
 
 
-def open_page(browser, url, matte=RED):
+def open_page(browser, url, matte=RED, others="", detection=False):
     page = browser.new_page(**PHONE)
-    page.add_init_script(simulated_detector("{matte: %s}" % matte))
+    page.add_init_script("localStorage.setItem('ai-photo-coach-choices', '{\"camera\": {\"detection\": %s}}')" % str(detection).lower())
+    page.add_init_script(simulated_detector("{matte: %s, %s}" % (matte, others)))
     errors = record_errors(page)
     assert page.goto(url).ok
     page.keyboard.press("Escape")
-    page.locator("#photo-input").set_input_files(upload(striped()))
+    page.locator("#photo-input").set_input_files(photo_file(striped()))
     expect(page.locator("#save")).to_be_enabled()
     select_format(page, "original")
     open_tool(page, "背景")
@@ -55,13 +49,7 @@ def open_page(browser, url, matte=RED):
 
 
 def blur(page, amount):
-    page.locator("#background-amount").evaluate(
-        "(slider, value) => { slider.value = value; slider.dispatchEvent(new Event('input')); }", str(amount))
-
-
-def saved(page):
-    with Image.open(download(page, "JPEGを保存")) as photo:
-        return photo.convert("RGB")
+    set_slider(page, "#background-amount", amount)
 
 
 def spread(image, box):
@@ -99,7 +87,7 @@ def check_blur(browser, url):
     # The outline turns with the photo.
     blur(page, 60)
     open_tool(page, "水平")
-    page.locator("#straighten").evaluate("slider => { slider.value = '10'; slider.dispatchEvent(new Event('input')); }")
+    set_slider(page, "#straighten", 10)
     turned = saved(page)
     middle = (430, 560, 530, 760)
     assert spread(turned, middle) > 5 and spread(turned, (20, 40, 160, 1200)) < 10
@@ -119,9 +107,24 @@ def check_blur(browser, url):
         assert all(abs(a - b) <= 3 for a, b in zip(story.getpixel((540, 60)), (244, 239, 229))), story.getpixel((540, 60))
 
     # A new photo starts without a blur.
-    page.locator("#photo-input").set_input_files(upload(striped(), "second.png"))
+    page.locator("#photo-input").set_input_files(photo_file(striped(), "second.png"))
     open_tool(page, "背景")
     expect(page.locator("#background-value")).to_have_text("0%")
+    assert not errors, errors
+    page.close()
+
+
+def check_person(browser, url):
+    """A face leads to its person where nothing stands out, and the look starts when the tool opens."""
+    face = "{left: 0.42, top: 0.36, width: 0.16, height: 0.16, confidence: 0.9, points: []}"
+    page, errors = open_page(browser, url, "() => new Uint8ClampedArray(25600)", "faces: () => [%s], people: %s" % (face, RED), detection=True)
+    expect(page.locator("#background-status")).to_contain_text("主役を見つけました")
+    assert page.evaluate("[window.createdWorkers, window.openWorkers]") == [1, 0]
+    original = saved(page)
+    blur(page, 60)
+    expect(page.locator("#background-status")).to_have_text(KEPT)
+    blurred = saved(page)
+    assert spread(blurred, (40, 40, 260, 1200)) < 8 and abs(spread(blurred, (380, 480, 580, 880)) - spread(original, (380, 480, 580, 880))) < 1
     assert not errors, errors
     page.close()
 
@@ -149,5 +152,6 @@ if __name__ == "__main__":
     args = parse_arguments(__doc__, "chromium")
     with open_browser(args.browser) as browser:
         check_blur(browser, args.url)
+        check_person(browser, args.url)
         check_no_subject(browser, args.url)
     print(f"{args.browser}: background blur, outline, turning, reset and exports passed.")

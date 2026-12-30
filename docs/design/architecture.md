@@ -180,5 +180,6 @@ HTML・CSS・JavaScriptをそのまま配る静的な配信を基準とする。
 | `face-model.js` | 顔 |
 | `face-points.js` | 顔の478点 |
 | `outline-model.js` | 形の切り出し |
+| `people-model.js` | 人の切り出し |
 | `outline-comparison.js` | 輪郭の両側の比較 |
 | `blur-model.js` | 暗い写真のぶれ |
