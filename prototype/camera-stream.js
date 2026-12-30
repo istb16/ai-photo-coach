@@ -2,7 +2,6 @@
 
 // The connection to the camera, and a camera with a locked color that keeps running between photos.
 const heldNotes = document.querySelectorAll(".camera-held");
-const openCameraKey = "ai-photo-coach-open-camera";
 // Counts every start and stop, so that work begun for an earlier camera can tell that it is out of date.
 let cameraSession = 0;
 let cameraStream = null;
@@ -78,25 +77,6 @@ async function syncCameraSwitch() {
   const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
   if (stream !== cameraStream) return;
   switchButton.hidden = devices.filter(({ kind }) => kind === "videoinput").length < 2;
-}
-
-// The browser may drop the page while another app is open. Remember which camera to open again when it reloads.
-function rememberOpenCamera() {
-  try {
-    sessionStorage.setItem(openCameraKey, facing);
-  } catch {
-    // Without storage, the camera still comes back as long as the page stays in memory.
-  }
-}
-
-function takeOpenCamera() {
-  try {
-    const remembered = sessionStorage.getItem(openCameraKey);
-    sessionStorage.removeItem(openCameraKey);
-    return remembered;
-  } catch {
-    return null;
-  }
 }
 
 for (const note of heldNotes) {
