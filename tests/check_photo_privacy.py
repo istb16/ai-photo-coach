@@ -32,7 +32,7 @@ DETECTOR_ASSETS = {
 }
 
 # The browser's test camera never shows a person, which the face model needs, or a dark photo, which the blur model needs.
-PERSON_ASSETS = {"/models/yunet-2026may.ebafce4e.onnx"}
+PERSON_ASSETS = {"/models/faces.74756f64.onnx"}
 DARK_ASSETS = {"/models/blur.0833b340.onnx"}
 
 
@@ -69,7 +69,7 @@ def check_privacy(browser, url):
     """)
     assert page.goto(url, wait_until="networkidle").ok
     initial_requests = len(requests)
-    expect(page.locator(".start-privacy")).to_contain_text("約20 MB")
+    expect(page.locator(".start-privacy")).to_contain_text("約21 MB")
 
     disclosure = page.locator(".privacy-note summary")
     explanation = page.locator(".privacy-copy")
@@ -77,7 +77,7 @@ def check_privacy(browser, url):
     disclosure.press("Enter")
     expect(explanation).to_be_visible()
     expect(explanation).to_contain_text("サーバーに送りません")
-    expect(explanation).to_contain_text("約20 MB")
+    expect(explanation).to_contain_text("約21 MB")
     disclosure.press("Enter")
     expect(explanation).to_be_hidden()
     assert len(requests) == initial_requests, requests[initial_requests:]

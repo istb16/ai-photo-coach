@@ -11,8 +11,8 @@ function middleOf(first, second) {
 function facesOfPeople(faces, subjects) {
   const people = subjects.filter(({ kind }) => kind === "person");
   return faces.filter((face) => {
-    const [rightEye, leftEye, , rightMouth, leftMouth] = face.points;
-    if (middleOf(rightMouth, leftMouth).y - middleOf(rightEye, leftEye).y < face.height * 0.2) return false;
+    const [rightEye, leftEye, , mouth] = face.points;
+    if (mouth.y - middleOf(rightEye, leftEye).y < face.height * 0.2) return false;
     const x = face.left + face.width / 2;
     const y = face.top + face.height / 2;
     return people.some((person) => x >= person.left && x <= person.left + person.width
@@ -29,7 +29,7 @@ function mainFaces(faces) {
 // The side of the picture a turned face looks toward, or null when it looks at the camera.
 function facingSide({ points: [rightEye, leftEye, nose], width }) {
   const turn = (nose.x - middleOf(rightEye, leftEye).x) / width;
-  return Math.abs(turn) < 0.14 ? null : turn > 0 ? "right" : "left";
+  return Math.abs(turn) < 0.18 ? null : turn > 0 ? "right" : "left";
 }
 
 // The space ahead of and behind a turned face, or null when it looks at the camera.

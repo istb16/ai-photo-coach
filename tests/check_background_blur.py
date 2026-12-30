@@ -73,7 +73,7 @@ def spread(image, box):
 def check_blur(browser, url):
     page, errors = open_page(browser, url)
     status = page.locator("#background-status")
-    expect(status).to_contain_text("約24 MB")
+    expect(status).to_contain_text("約25 MB")
     assert page.evaluate("window.createdWorkers") == 0
     original_file = download(page, "JPEGを保存").read_bytes()
     original = saved(page)
