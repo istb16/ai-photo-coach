@@ -1,0 +1,111 @@
+ai-photo-coach(AI撮影コーチ)
+
+Copyright (c) 2026 Takayuki Hirasawa. All rights reserved.
+
+English follows the Japanese text. If the two differ, the Japanese text applies.
+
+
+無断利用の禁止
+
+このリポジトリと、https://aipc.tk3.biz/ で配信するアプリ(以下「本ソフトウェア」)の
+著作権は、著作権者が持ちます。本ソフトウェアはオープンソースではありません。
+コードを見られる状態にしていることは、利用の許可を意味しません。
+
+1. 禁止すること
+
+著作権者が事前に書面(電子メールなどを含む)で許可した場合を除き、本ソフトウェアの
+全部または一部について、次の行為を禁止します。営利か非営利かは問いません。
+
+(1) 複製、改変、翻訳、または本ソフトウェアをもとにした別の作品の作成
+(2) 転載、再配布、公開、貸与、販売、または利用許諾
+(3) 本ソフトウェアやその改変版を、アプリやサービスとして公開・提供すること
+(4) 商用のサービス、製品、業務への組み込み
+(5) AIや機械学習のモデルの学習、調整、評価のためのデータとしての利用
+(6) アプリの名前、アイコン、画面のデザイン、文章、画像の流用。本ソフトウェアや
+    著作権者と関係があるように見せる行為を含む
+(7) 著作権やライセンスの表示の削除または変更
+
+2. 許可なしでできること
+
+(1) https://aipc.tk3.biz/ で配信するアプリを、ブラウザで普通に使うこと。そのために
+    ブラウザが行う一時的な保存を含みます。
+(2) アプリで自分が作った写真や画像を、自由に使うこと。著作権者は、利用者の写真や
+    画像について権利を主張しません。
+(3) GitHubの利用規約が、公開リポジトリについてほかの利用者に認めている範囲で、
+    GitHub上で閲覧・フォークすること。
+(4) 引用など、著作権法その他の法令が、権利者の許可なしに認めていること。
+
+3. 他の人が作った部分
+
+次のものは、この文書の対象ではありません。それぞれの権利者のライセンスに従います。
+この文書は、それらのライセンスが認める権利を制限しません。
+
+(1) prototype/THIRD-PARTY.md に記載した、他の人が作ったモデル、実行ファイル、
+    アイコン、フォント。本プロジェクトで変換または追加した部分を含むモデルのファイル
+    も、同じ文書に記載したライセンスに従います。
+(2) tests/fixtures/ の各READMEに記載した写真と注釈。
+(3) そのほか、別の権利者やライセンスを表示しているもの。
+
+prototype/THIRD-PARTY.md に記載があっても、本プロジェクトで学習した「暗い写真のぶれを
+見分けるモデル」(prototype/models/blur.*.onnx)は、この文書の対象です。
+
+4. 無保証
+
+本ソフトウェアは現状のまま提供します。法令で認められる範囲で、著作権者は、動作や
+特定の目的への適合を保証せず、利用によって生じた損害について責任を負いません。
+
+
+----------------------------------------------------------------------
+
+
+NO UNAUTHORIZED USE
+
+The copyright holder owns the copyright in this repository and in the app served at
+https://aipc.tk3.biz/ (the "Software"). The Software is not open source. Being able to
+see the code does not give you permission to use it.
+
+1. What is prohibited
+
+Without the copyright holder's prior written permission (email counts), you may not do
+any of the following with all or part of the Software, whether or not for profit:
+
+(1) copy, modify or translate it, or create works based on it;
+(2) republish, redistribute, publish, lend, sell or license it;
+(3) publish or offer it, or a modified version of it, as an app or a service;
+(4) build it into a commercial service, product or business operation;
+(5) use it as data to train, tune or evaluate AI or machine learning models;
+(6) reuse the app's name, icon, screen design, text or images, including in a way that
+    suggests a connection with the Software or the copyright holder;
+(7) remove or change copyright or license notices.
+
+2. What you may do without permission
+
+(1) Use the app served at https://aipc.tk3.biz/ normally in a browser, including the
+    temporary copies the browser makes to do so.
+(2) Freely use the photos and images you make with the app. The copyright holder claims
+    no rights in users' photos or images.
+(3) View and fork this repository on GitHub, to the extent GitHub's Terms of Service
+    allow other users to do so with public repositories.
+(4) Do what copyright law or other law allows without the rights holder's permission,
+    such as quotation.
+
+3. Parts made by others
+
+This document does not cover the items below. They remain under their own licenses, and
+nothing here limits the rights those licenses grant.
+
+(1) The models, runtime files, icons and fonts made by others and listed in
+    prototype/THIRD-PARTY.md. Model files that include parts converted or added by this
+    project are also under the licenses stated there.
+(2) The photos and annotations listed in the README files under tests/fixtures/.
+(3) Anything else that shows a different rights holder or license.
+
+The model that recognizes blur in dark photos (prototype/models/blur.*.onnx) was trained
+by this project. It is covered by this document even though prototype/THIRD-PARTY.md
+lists it.
+
+4. No warranty
+
+The Software is provided as is. To the extent the law allows, the copyright holder gives
+no warranty that it works or is fit for a particular purpose, and is not liable for any
+damage arising from its use.

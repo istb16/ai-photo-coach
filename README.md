@@ -39,4 +39,12 @@ python3 serve.py
 
 写真・映像・入力した文字は端末内で処理します。写真の用途、被写体と構図、詳細設定の選択だけをブラウザの `localStorage` に保存します。撮影中に別のアプリへ移ると、戻ったときに撮影を続けるため、使っていたカメラの向きと枠の縦横比を一時的に `sessionStorage` に残します。カメラ検出を開始したときと、写真の提案、おまかせ補正・HDR風、顔の補正、背景ぼかし、ノイズ消しと高画質化を使ったとき、配信元からモデルと実行ファイルを取得します。静的アプリの利用に認証情報は不要です。Firebase Hostingへの配信に必要な認証情報は、GitHub Actionsの `production` 環境のSecretsで管理します。ブラウザに配信されるコードへ認証情報を埋め込まないでください。
 
-同梱モデルと実行ファイルの出典・ライセンスは[同梱コンポーネント](prototype/THIRD-PARTY.md)を参照してください。
+## 利用条件
+
+Copyright (c) 2026 Takayuki Hirasawa. All rights reserved.
+
+このアプリはオープンソースではありません。許可なく、コードや画面をコピー・改変・再配布すること、同じアプリや似たサービスとして公開すること、商用で使うこと、AIの学習データに使うこと、アプリの名前やデザインを流用することを禁止します。[公開サイト](https://aipc.tk3.biz/)は、誰でもそのまま使えます。詳しい条件は[LICENSE](LICENSE)にあります。
+
+他の人が作った同梱モデル・実行ファイル・アイコン・フォントは、それぞれのライセンスに従います。出典とライセンスは[同梱コンポーネント](prototype/THIRD-PARTY.md)を参照してください。
+
+This project is not open source. Copying, modifying, redistributing or reusing it without permission is prohibited. See [LICENSE](LICENSE).
