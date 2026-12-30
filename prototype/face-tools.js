@@ -2,6 +2,7 @@
 
 // The controls that correct faces: one part at a time, each with its own strength or switch.
 const faceTools = (() => {
+  const panel = document.querySelector("#tool-face");
   const parts = document.querySelector("#face-parts");
   const strength = document.querySelector("#face-strength");
   const amount = document.querySelector("#face-amount");
@@ -21,12 +22,13 @@ const faceTools = (() => {
   }
 
   function message() {
-    if (!source || !faceRetouch.changes(settings)) return help;
+    if (!source) return help;
     const faces = faceFinder.faces(source);
     if (faceFinder.isLooking(source)) return t("顔を探しています。");
     if (failed.has(source)) return t("顔を調べられませんでした。通信を確かめて、もう一度操作してください。");
     if (!faces) return help;
     if (!faces.length) return t("補正できる顔が見つかりませんでした。正面に近い、大きめの顔で使えます。");
+    if (!faceRetouch.changes(settings)) return t("顔を見つけました。つまみやスイッチで整えられます。");
     return faces.length === 1 ? t("顔を整えました。") : t("{count}人の顔を整えました。", { count: faces.length });
   }
 
@@ -51,8 +53,14 @@ const faceTools = (() => {
     markRowEnds(parts.querySelector(".button-row"));
   }
 
+  // With automatic detection on, finding the faces starts when the tool opens, before the first correction needs them.
+  function prepare() {
+    if (source && !panel.hidden && cameraOptions.detection && !failed.has(source)) faceFinder.look(source);
+  }
+
   function refresh(item, face) {
     source = item;
+    prepare();
     settings = item ? face : faceRetouch.none;
     parts.disabled = amount.disabled = toggle.disabled = !source;
     reset.disabled = !faceRetouch.changes(settings);
@@ -61,21 +69,21 @@ const faceTools = (() => {
     if (status.textContent !== text) status.textContent = text;
   }
 
-  function change(value) {
+  function change(value, isMoving = false) {
     if (!source) return;
     const face = { ...settings, [chosenPart()]: value };
     if (faceRetouch.changes(face)) {
       failed.delete(source);
       faceFinder.look(source);
     }
-    photoAdjustments.suggest({ face });
+    photoAdjustments.suggest({ face }, isMoving);
   }
 
   parts.addEventListener("change", ({ target }) => {
     showInRow(target.parentElement);
     refreshControls();
   });
-  amount.addEventListener("input", () => change(amount.valueAsNumber));
+  amount.addEventListener("input", () => change(amount.valueAsNumber, true));
   toggle.addEventListener("change", () => change(toggle.checked));
   reset.addEventListener("click", () => {
     parts.querySelector(":checked").focus();
@@ -83,7 +91,7 @@ const faceTools = (() => {
   });
   faceFinder.onChange((item, faces) => {
     if (!faces) failed.add(item);
-    photoAdjustments.redraw(item);
+    photoAdjustments.update(item, "face");
   });
 
   return { refresh };

@@ -94,8 +94,9 @@ def upload(image):
         return {"name": "face.png", "mimeType": "image/png", "buffer": stream.getvalue()}
 
 
-def open_page(browser, url, answers=None, delay=0):
+def open_page(browser, url, answers=None, delay=0, detection=False):
     page = browser.new_page(**PHONE)
+    page.add_init_script("localStorage.setItem('ai-photo-coach-choices', '{\"camera\": {\"detection\": %s}}')" % str(detection).lower())
     if answers:
         page.add_init_script(simulated_detector(answers) + f"window.detectorDelay = {delay};")
     errors = record_errors(page)
@@ -145,7 +146,7 @@ def check_corrections(browser, url):
     expect(status).to_contain_text("約20 MB")
     original_file = download(page, "JPEGを保存").read_bytes()
     original = saved(page)
-    # Opening the tool loads nothing. The first correction does.
+    # With automatic detection off, opening the tool loads nothing. The first correction does.
     assert page.evaluate("window.createdWorkers") == 0
     set_amount(page, "美肌")
     expect(status).to_have_text("顔を探しています。")
@@ -238,6 +239,42 @@ def check_messages(browser, url):
     page.close()
 
 
+def check_waiting(browser, url):
+    """With automatic detection on, the look starts with the tool. A moving slider draws once per frame at most."""
+    page, errors = open_page(browser, url, found_face(), delay=500, detection=True)
+    choose(page, upload(drawn_face()))
+    frame, status = page.locator(".preview-frame"), page.locator("#face-status")
+    expect(status).to_have_text("顔を探しています。")
+    expect(frame).to_have_attribute("data-working", "")
+    expect(status).to_contain_text("顔を見つけました")
+    expect(frame).not_to_have_attribute("data-working", "")
+    # Finding a face changes nothing about the picture, and it stays ready to save.
+    expect(page.locator("#save")).to_be_enabled()
+    draws = page.evaluate("""async () => {
+        const wait = (time) => new Promise((resolve) => { setTimeout(resolve, time); });
+        const slider = document.querySelector("#face-amount");
+        const sizes = [];
+        const {patches} = faceRetouch;
+        faceRetouch.patches = (...args) => {
+            const result = patches(...args);
+            sizes.push(Math.max(result[0].canvas.width, result[0].canvas.height));
+            return result;
+        };
+        for (let value = 5; value <= 100; value += 5) {
+            slider.value = value;
+            slider.dispatchEvent(new Event("input"));
+        }
+        const waits = document.querySelector("#save").disabled;
+        const shown = document.querySelector("#face-value").value;
+        await wait(1500);
+        return {sizes, waits, shown};
+    }""")
+    assert draws["waits"] and draws["shown"] == "100%", draws
+    assert len(draws["sizes"]) == 2 and draws["sizes"][0] <= 800 < draws["sizes"][1], draws
+    assert not errors, errors
+    page.close()
+
+
 def check_rows(browser, url):
     """Buttons keep their size and scroll sideways, and the chosen one comes into view."""
     page, _ = open_page(browser, url, "{}")
@@ -286,6 +323,7 @@ if __name__ == "__main__":
     with open_browser(args.browser) as browser:
         check_corrections(browser, args.url)
         check_messages(browser, args.url)
+        check_waiting(browser, args.url)
         check_rows(browser, args.url)
         if args.browser == "chromium":
             check_real_face(browser, args.url)
