@@ -27,7 +27,7 @@ CACHED_FILES = [
 def check_cached_names():
     """Browsers keep these files for a year, so new contents need a new name."""
     site = ROOT / "prototype"
-    models = {f"/models/{path.name}" for path in (site / "models").glob("*.onnx")}
+    models = {f"/models/{path.name}" for path in (site / "models").iterdir() if path.suffix in {".onnx", ".bin"}}
     runtime = {f"/{path.relative_to(site)}" for path in (site / "vendor/onnxruntime").glob("*/*")}
     assert set(CACHED_FILES) == models | runtime, set(CACHED_FILES) ^ (models | runtime)
     for path in CACHED_FILES:
@@ -35,11 +35,17 @@ def check_cached_names():
         assert size <= LARGEST_CACHED_FILE, f"{path} has {size} bytes; scripts/split_runtime.py splits large files"
     for path in models:
         digest = hashlib.sha256((site / path[1:]).read_bytes()).hexdigest()
-        assert path.endswith(f".{digest[:8]}.onnx"), f"{path} must carry {digest[:8]}, the start of its SHA-256"
+        assert path.endswith(f".{digest[:8]}{Path(path).suffix}"), f"{path} must carry {digest[:8]}, the start of its SHA-256"
     # Only the face corrections load the points model, and they leave out larger models that the camera and the tips use.
-    total = sum((site / path[1:]).stat().st_size for path in CACHED_FILES if "face-points" not in path)
+    # Taking out noise and bringing out detail load one file of their own each, and the page states their size too.
+    alone = [path for path in models if path.endswith(".bin")]
+    assert {round((site / path[1:]).stat().st_size / 1e6) for path in alone} == {2}, alone
+    total = sum((site / path[1:]).stat().st_size for path in CACHED_FILES if "face-points" not in path and path not in alone)
     for page in ("index.html", "camera-subject.js", "photo-advice.js", "messages-en.js"):
         stated = set(re.findall(r"(\d+) MB", (site / page).read_text(encoding="utf-8")))
+        if page in ("index.html", "messages-en.js"):
+            assert "2" in stated, page
+            stated.remove("2")
         assert stated == {str(round(total / 1e6))}, f"{page} says {stated} MB, but detection downloads {total} bytes"
     versions = {path.split("/")[3] for path in runtime}
     assert len(versions) == 1, versions
@@ -90,7 +96,7 @@ def check_hosting(origin):
         assert page["Cross-Origin-Embedder-Policy"] == "require-corp", path
     # Safari also asks for the header on every module that a worker imports.
     runtime = [path for path in CACHED_FILES if path.endswith(".mjs")]
-    for path in ("/detector-worker.js", "/night-worker.js", *WORKER_MODULES, *runtime):
+    for path in ("/detector-worker.js", "/detail-worker.js", "/gpu-network.js", "/night-worker.js", *WORKER_MODULES, *runtime):
         assert head(origin, path)["Cross-Origin-Embedder-Policy"] == "require-corp", path
     threads = next(path for path in runtime if "threaded" in path)
     for path in ("/night-worker.js", threads):
@@ -103,16 +109,20 @@ def check_hosting(origin):
     worker = head(origin, "/detector-worker.js")
     policy = {directive.strip() for directive in worker["Content-Security-Policy"].split(";")}
     assert {"default-src 'none'", "connect-src 'self'", "script-src 'self' 'wasm-unsafe-eval'"} <= policy
+    detail = head(origin, "/detail-worker.js")["Content-Security-Policy"]
+    assert "default-src 'none'" in detail and "connect-src 'self'" in detail and "eval" not in detail, detail
     for path in CACHED_FILES:
         assert head(origin, path)["Cache-Control"] == LONG_CACHE, path
     # These keep their names when they change, so browsers must ask again.
-    for path in ("/detector-worker.js", *WORKER_MODULES, "/models/missing-model.onnx"):
+    for path in ("/detector-worker.js", "/detail-worker.js", "/gpu-network.js", *WORKER_MODULES, "/models/missing-model.onnx"):
         assert cache_control(origin, path) == "no-cache", path
 
     head(origin, "/models/LICENSE.txt")
     head(origin, "/models/LICENSE-yunet.txt")
     head(origin, "/models/LICENSE-u2net.txt")
     head(origin, "/models/LICENSE-mediapipe.txt")
+    head(origin, "/models/LICENSE-ffdnet.txt")
+    head(origin, "/models/LICENSE-realesrgan.txt")
     head(origin, "/vendor/onnxruntime/ThirdPartyNotices.txt")
     head(origin, "/vendor/noto-sans-jp/LICENSE.txt")
     head(origin, "/vendor/shippori-mincho/LICENSE.txt")

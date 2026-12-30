@@ -218,7 +218,7 @@ function render() {
   const source = activeSource();
   const adjustments = photoAdjustments.get(source);
   const preserveCameraJPEG = original && source.cameraJPEG
-    && !adjustments.angle && !adjustments.brightness && adjustments.look === "none" && !faceRetouch.changes(adjustments.face) && !adjustments.background
+    && !adjustments.angle && !adjustments.brightness && adjustments.look === "none" && !faceRetouch.changes(adjustments.face) && !adjustments.background && adjustments.detail.kind === "none"
     && image.naturalWidth === layout.width && image.naturalHeight === layout.height;
   if (original) {
     previewFrame.style.aspectRatio = String(ratio);
@@ -238,6 +238,8 @@ function render() {
   framingArea.refresh();
   photoComparison.refresh();
   photoAdvice.refresh();
+  // Saving waits for a photo that is still being worked on. It is drawn again when it is ready.
+  if (photoDetail.isWorking(source)) return;
   scheduleOutput(() => preserveCameraJPEG ? source.file : encodeJPEG(canvas, original ? 0.97 : 0.92));
 }
 

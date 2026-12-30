@@ -10,6 +10,7 @@ from threading import Thread
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
+from browser_support import SOFTWARE_GPU
 from check_hosting import CACHED_FILES
 from verify_detector_runtime import EVALUATION, detect, find_face_points, measure_blur, start_worker
 
@@ -20,10 +21,17 @@ from serve import SITE, SiteHandler
 # A person needs the face model, and a flower needs the outline model.
 PHOTOS = (("faces", EVALUATION.parent / "composition" / "full-body.jpg"), ("outline", EVALUATION / "flower-01.jpg"))
 
+# Improve a tiny gray picture, and resolve with how that ended.
+IMPROVE = """(kind) => new Promise((resolve) => {
+    const worker = new Worker("detail-worker.js", {type: "module"});
+    worker.onmessage = ({data}) => { if (data.type !== "progress") { worker.terminate(); resolve(data.type); } };
+    worker.postMessage({kind, buffer: new Uint8Array(32 * 32 * 4).fill(120).buffer, width: 32, height: 32, finer: 1});
+})"""
+
 
 def visit(playwright, profile, url):
     """Open the browser, use every model once, and close the browser again."""
-    context = playwright.chromium.launch_persistent_context(profile, executable_path=os.environ.get("CHROMIUM_PATH"))
+    context = playwright.chromium.launch_persistent_context(profile, executable_path=os.environ.get("CHROMIUM_PATH"), args=SOFTWARE_GPU)
     page = context.new_page()
     assert page.goto(url, wait_until="load").ok
     start_worker(page)
@@ -32,6 +40,8 @@ def visit(playwright, profile, url):
     assert find_face_points(page, PHOTOS[0][1])["type"] == "facePoints"
     with Image.open(PHOTOS[0][1]) as photo:
         assert measure_blur(page, photo)["blur"] is not None
+    for kind in ("clean", "finer"):
+        assert page.evaluate(IMPROVE, kind) == "done", kind
     context.close()
 
 

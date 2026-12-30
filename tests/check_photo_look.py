@@ -156,6 +156,10 @@ def check_steady_size(browser, url):
         for amount in ("50", "0"):
             page.locator("#background-amount").fill(amount)
             assert stage.bounding_box() == shown, (width, height, "background", amount)
+        open_tool(page, "画質")
+        for choice in ("ノイズ消し", "高画質化", "元のまま"):
+            page.locator("#detail-kinds").get_by_text(choice, exact=True).click()
+            assert stage.bounding_box() == shown, (width, height, choice)
 
     select_format(page, "original")
     open_tool(page, "補正")
