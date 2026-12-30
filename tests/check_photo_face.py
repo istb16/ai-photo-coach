@@ -1,5 +1,4 @@
 """Verify the face corrections on a drawn face, their loading and messages, and the rows of buttons that scroll."""
-from io import BytesIO
 import json
 from math import cos, pi, sin
 from pathlib import Path
@@ -9,7 +8,8 @@ from PIL import Image, ImageDraw, ImageStat
 from playwright.sync_api import expect
 
 from browser_support import (
-    PHONE, check_jpeg, download, open_browser, open_tool, parse_arguments, record_errors, select_format, simulated_detector,
+    PHONE, check_jpeg, download, open_browser, open_tool, parse_arguments, photo_file, record_errors, saved, select_format,
+    set_slider, simulated_detector,
 )
 
 SIZE = (1080, 1440)
@@ -88,12 +88,6 @@ def drawn_face():
     return image
 
 
-def upload(image):
-    with BytesIO() as stream:
-        image.save(stream, "PNG")
-        return {"name": "face.png", "mimeType": "image/png", "buffer": stream.getvalue()}
-
-
 def open_page(browser, url, answers=None, delay=0, detection=False):
     page = browser.new_page(**PHONE)
     page.add_init_script("localStorage.setItem('ai-photo-coach-choices', '{\"camera\": {\"detection\": %s}}')" % str(detection).lower())
@@ -124,11 +118,6 @@ def undo(page):
     page.get_by_role("button", name="顔の補正をすべて戻す").click()
 
 
-def saved(page):
-    with Image.open(download(page, "JPEGを保存")) as photo:
-        return photo.convert("RGB")
-
-
 def mean(image, area):
     return ImageStat.Stat(image.crop(area)).mean
 
@@ -141,7 +130,7 @@ def count(image, area, accepts):
 
 def check_corrections(browser, url):
     page, errors = open_page(browser, url, found_face(), delay=400)
-    choose(page, upload(drawn_face()))
+    choose(page, photo_file(drawn_face()))
     status = page.locator("#face-status")
     expect(status).to_contain_text("約20 MB")
     original_file = download(page, "JPEGを保存").read_bytes()
@@ -216,12 +205,12 @@ def check_corrections(browser, url):
     # Corrections work together with the finish and the level, and in the size of the original.
     open_tool(page, "補正")
     page.locator("#looks").get_by_text("HDR風", exact=True).click()
-    page.locator("#straighten").evaluate("slider => { slider.value = '3'; slider.dispatchEvent(new Event('input')); }")
+    set_slider(page, "#straighten", 3)
     select_format(page, "original")
     check_jpeg(download(page, "JPEGを保存"), SIZE)
 
     # A new photo starts as it is.
-    choose(page, upload(drawn_face()))
+    choose(page, photo_file(drawn_face()))
     expect(page.locator("#reset-face")).to_be_disabled()
     assert not errors, errors
     page.close()
@@ -229,7 +218,7 @@ def check_corrections(browser, url):
 
 def check_messages(browser, url):
     page, _ = open_page(browser, url, "{faces: () => []}")
-    choose(page, upload(drawn_face()))
+    choose(page, photo_file(drawn_face()))
     before = download(page, "JPEGを保存").read_bytes()
     set_amount(page, "美肌")
     expect(page.locator("#face-status")).to_contain_text("顔が見つかりませんでした")
@@ -239,7 +228,7 @@ def check_messages(browser, url):
     # After a failure, the next change tries again.
     page, _ = open_page(browser, url, "{faces: () => { if (!window.online) return null; return []; }}")
     page.evaluate("window.online = false")
-    choose(page, upload(drawn_face()))
+    choose(page, photo_file(drawn_face()))
     set_amount(page, "美肌")
     expect(page.locator("#face-status")).to_contain_text("顔を調べられませんでした")
     page.evaluate("window.online = true")
@@ -251,7 +240,7 @@ def check_messages(browser, url):
 def check_waiting(browser, url):
     """With automatic detection on, the look starts with the tool. A moving slider draws once per frame at most."""
     page, errors = open_page(browser, url, found_face(), delay=500, detection=True)
-    choose(page, upload(drawn_face()))
+    choose(page, photo_file(drawn_face()))
     frame, status = page.locator(".preview-frame"), page.locator("#face-status")
     expect(status).to_have_text("顔を探しています。")
     expect(frame).to_have_attribute("data-working", "")
@@ -287,7 +276,7 @@ def check_waiting(browser, url):
 def check_rows(browser, url):
     """Buttons keep their size and scroll sideways, and the chosen one comes into view."""
     page, _ = open_page(browser, url, "{}")
-    photo = upload(drawn_face().resize((270, 360)))
+    photo = photo_file(drawn_face().resize((270, 360)))
     for width in (320, 375, 390, 430):
         page.set_viewport_size({"width": width, "height": 700})
         choose(page, photo)
@@ -317,7 +306,7 @@ def check_real_face(browser, url):
     set_amount(page, "美肌")
     expect(page.locator("#face-status")).to_have_text("顔を整えました。", timeout=50000)
     changed = saved(page)
-    [points] = page.evaluate("faceFinder.faces(singleSource).map((face) => [10, 33, 263, 152].map((i) => [face[i].x, face[i].y]))")
+    [points] = page.evaluate("faceFinder.result(singleSource).map((face) => [10, 33, 263, 152].map((i) => [face[i].x, face[i].y]))")
     top, right_eye, left_eye, chin = points
     assert top[1] < right_eye[1] < chin[1] and right_eye[0] < left_eye[0], points
     assert chin[1] < original.height * 0.5, points

@@ -22,11 +22,6 @@ const faceRetouch = (() => {
   // Faces measured for the photo that is shown.
   let kept = null;
 
-  function smoothstep(low, high, value) {
-    const x = clamp((value - low) / (high - low), 0, 1);
-    return x * x * (3 - 2 * x);
-  }
-
   function distance(first, second) {
     return Math.hypot(first.x - second.x, first.y - second.y);
   }
@@ -59,21 +54,15 @@ const faceRetouch = (() => {
   }
 
   function readArea(image, { left, top, areaWidth, areaHeight }, scale) {
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(areaWidth * scale));
-    canvas.height = Math.max(1, Math.round(areaHeight * scale));
-    const drawing = canvas.getContext("2d", { colorSpace: "srgb", willReadFrequently: true });
-    drawing.imageSmoothingQuality = "high";
+    const { canvas, drawing } = createPixelCanvas(Math.max(1, Math.round(areaWidth * scale)),
+      Math.max(1, Math.round(areaHeight * scale)), "high");
     drawing.drawImage(image, left, top, areaWidth, areaHeight, 0, 0, canvas.width, canvas.height);
     return { canvas, drawing, pixels: drawing.getImageData(0, 0, canvas.width, canvas.height) };
   }
 
   // Draw areas into a map from 0 to 1 with soft edges. `paint` fills in white and clears in black.
   function drawMask(map, softness, paint, background = "#000") {
-    const canvas = document.createElement("canvas");
-    canvas.width = map.width;
-    canvas.height = map.height;
-    const drawing = canvas.getContext("2d", { willReadFrequently: true });
+    const { drawing } = createPixelCanvas(map.width, map.height);
     drawing.lineJoin = drawing.lineCap = "round";
     drawing.fillStyle = background;
     drawing.fillRect(0, 0, map.width, map.height);

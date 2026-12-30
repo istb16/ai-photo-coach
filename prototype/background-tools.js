@@ -23,8 +23,7 @@ const backgroundTools = (() => {
 
   function refresh(item, background) {
     source = item;
-    // As with faces, automatic detection lets this start when the tool opens.
-    if (source && !panel.hidden && cameraOptions.detection && !finder.hasFailed(source)) finder.look(source);
+    if (source && !panel.hidden) finder.prepare(source);
     const shown = item ? background : 0;
     amount.disabled = !item;
     amount.value = String(shown);
