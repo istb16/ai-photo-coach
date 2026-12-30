@@ -18,7 +18,7 @@ PAGE_ASSETS = {
     "/saved-choices.js", "/camera-settings.js",
     "/splash.css", "/splash.webp", "/vendor/shippori-mincho/shippori-mincho-splash.woff2",
     "/vendor/noto-sans-jp/noto-sans-jp-ui.css", "/vendor/noto-sans-jp/noto-sans-jp-ui.woff2",
-    "/framing-area.js", "/photo-comparison.js", "/photo-adjustments.js", "/comparison-card.js", "/carousel-design.js",
+    "/framing-area.js", "/photo-comparison.js", "/photo-look.js", "/photo-adjustments.js", "/comparison-card.js", "/carousel-design.js",
     "/picture-measure.js", "/photo-measure.js", "/photo-suggestions.js", "/photo-subjects.js", "/photo-check.js", "/photo-advice.js", "/shot-review.js",
     "/carousel.js", "/output-format.js", "/output-picture.js", "/photo-start.js", "/editor.js",
     "/composition.js", "/subject-choice.js", "/person-advice.js", "/subject-detector.js", "/night-photo.js",
@@ -108,7 +108,7 @@ def check_privacy(browser, url):
         check_jpeg(download(page, "カードを保存"), (1080, 1350))
         page.get_by_role("button", name="輪郭を比べる").click()
         expect(page.locator("#contours-after")).to_be_visible()
-        open_tool(page, "明るさ")
+        open_tool(page, "補正")
         page.locator("#brightness").press("End")
         check_jpeg(download(page, "JPEGを保存"), (1080, 1440))
         open_tool(page, "比べる")

@@ -98,7 +98,7 @@ def check_screens(browser, url, options):
                   for name in (GPS_PHOTO, "01-crop-movable.jpg", GPS_PHOTO)]
     page.locator("#photo-input").set_input_files(photos[0])
     expect(page.get_by_role("button", name="Save JPEG", exact=True)).to_be_enabled()
-    for name in ("Photo", "Format", "Position", "Brightness", "Level", "Tips", "Compare"):
+    for name in ("Photo", "Format", "Position", "Enhance", "Level", "Tips", "Compare"):
         tool(name)
         check(name)
     tool("Tips")

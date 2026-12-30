@@ -49,7 +49,7 @@ def check_cards(page):
     expect(card_kind).to_have_value("edit")
     expect(card_kind.locator('option[value="retake"]')).to_be_disabled()
     expect(card_note).to_have_value("")
-    open_tool(page, "明るさ")
+    open_tool(page, "補正")
     page.locator("#brightness").press("End")
     open_tool(page, "比べる")
     story = download(page, "カードを保存")
