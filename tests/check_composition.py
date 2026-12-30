@@ -76,7 +76,7 @@ def check_controls_hide(page):
     page.get_by_role("button", name="カメラを停止").click()
     page.wait_for_timeout(4600)
     expect(subjects).to_be_visible()
-    page.get_by_role("button", name="写真を整える").click()
+    page.get_by_role("button", name="写真の編集").click()
 
 
 def check_live_advice(page):
@@ -336,7 +336,7 @@ def check_genre_advice(page):
         assert abs(picker_area["width"] - outer["width"]) < 1, (mode, picker_area, outer)
         expect(marker).to_be_hidden()
         page.get_by_role("button", name="カメラを停止").click()
-        page.get_by_role("button", name="写真を整える").click()
+        page.get_by_role("button", name="写真の編集").click()
 
 
 def check_face_advice(page):
@@ -571,7 +571,7 @@ def check_outlines(page):
 
     page.evaluate("window.testOutline = undefined")
     page.get_by_role("button", name="カメラを停止").click()
-    page.get_by_role("button", name="写真を整える").click()
+    page.get_by_role("button", name="写真の編集").click()
 
 
 def check_plush_guides(page):

@@ -30,7 +30,7 @@ function syncEditorEntry() {
   }
   cameraMode.hidden = atStart;
   editMode.hidden = !hasSource && atStart;
-  editMode.textContent = atStart ? t("編集に戻る") : t("写真を整える");
+  editMode.textContent = atStart ? t("編集に戻る") : t("写真の編集");
   if (focusMoving && !editorView.hidden) {
     document.querySelector(atStart ? "#start-title" : "#editor-title").focus({ preventScroll: true });
   }

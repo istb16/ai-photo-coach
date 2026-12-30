@@ -75,7 +75,7 @@ function openCameraScreen() {
 
 async function startCamera() {
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-    showCameraProblem(t("この環境ではカメラを使えません。Safariのプレビューを開くか、写真を整える画面で既存の写真を選んでください。"));
+    showCameraProblem(t("この環境ではカメラを使えません。Safariのプレビューを開くか、写真の編集画面で既存の写真を選んでください。"));
     return;
   }
 
