@@ -1,6 +1,7 @@
 "use strict";
 
 const detectorInput = 416;
+const tapInput = 512;
 
 // Draw one [x, y, width, height] area as the square picture the detector reads, and return where it is in it.
 function drawDetectorInput(context, picture, crop) {
@@ -221,8 +222,8 @@ function createPhotoDetector(handover) {
     worker.addEventListener("error", () => settle?.());
   }
 
-  // `onlyFaces` leaves out the model for everything else, which starts sooner.
-  function start({ onlyFaces = false } = {}) {
+  // `only` is "faces" or "tap", to leave out the model for everything else, which starts sooner.
+  function start({ only } = {}) {
     if (handover) {
       handover.idle.then(() => {
         listen();
@@ -230,7 +231,7 @@ function createPhotoDetector(handover) {
       });
     } else {
       listen();
-      worker.postMessage({ type: "init", onlyFaces });
+      worker.postMessage({ type: "init", only });
     }
     return receive("ready");
   }
@@ -258,6 +259,14 @@ function createPhotoDetector(handover) {
     // The same for people only, clothes and hair included.
     async peopleMatte(picture, crop) {
       return (await ask({ type: "people" }, picture, crop, "people")).matte;
+    },
+    // The same for the one person or thing at a point, given as shares of the area, as a finer square.
+    async matteAt(picture, crop, point) {
+      const { drawing: square } = createPixelCanvas(tapInput, tapInput, "high");
+      square.drawImage(picture, ...crop, 0, 0, tapInput, tapInput);
+      const { buffer } = square.getImageData(0, 0, tapInput, tapInput).data;
+      worker.postMessage({ type: "tap", buffer, point }, [buffer]);
+      return (await receive("tap")).matte;
     },
     async findFaces(picture, crop) {
       return (await ask({ type: "faces" }, picture, crop, "faces")).faces;

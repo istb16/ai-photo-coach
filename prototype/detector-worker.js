@@ -7,6 +7,7 @@ import { fetchModelFile } from "./model-files.js";
 import { createObjectModel, modelSize, withOutlinedDish } from "./object-model.js";
 import { createOutlineModel } from "./outline-model.js";
 import { createPeopleModel } from "./people-model.js";
+import { createTapModel } from "./tap-model.js";
 
 // Answer the page's messages about one picture at a time, with the models that the picture needs.
 const slowestOutline = 1500;
@@ -26,6 +27,7 @@ const faces = optionalModel(createFaceModel);
 const facePoints = optionalModel(createFacePointsModel);
 const outlines = optionalModel(createOutlineModel);
 const people = optionalModel(createPeopleModel);
+const taps = optionalModel(createTapModel);
 const blurs = optionalModel(createBlurModel);
 let slowOutlines = 0;
 
@@ -154,18 +156,25 @@ async function findFacePoints({ buffer }) {
   return facePoints.model(new Uint8ClampedArray(buffer));
 }
 
+// Tapping needs this model, so one that cannot run here ends the request.
+async function cutOutAt({ buffer, point }) {
+  await taps.load();
+  return taps.model(new Uint8ClampedArray(buffer), point);
+}
+
 const answers = {
   frame: async (message) => ({ type: "result", ...await examine(message) }),
   compare: async (message) => ({ type: "compared", sides: await compareSubject(message) }),
   matte: async (message) => ({ type: "matte", matte: await cutOut(message) }),
   people: async (message) => ({ type: "people", matte: await cutOutPeople(message) }),
+  tap: async (message) => ({ type: "tap", matte: await cutOutAt(message) }),
   faces: async (message) => ({ type: "faces", faces: await findFacesOnly(message) }),
   facePoints: async (message) => ({ type: "facePoints", ...await findFacePoints(message) }),
   blur: async (message) => ({ type: "blur", blur: await measureBlur(message) }),
 };
 
-// Correcting faces does without the large detection model. One model has to load here, since that starts the runtime.
-async function prepare(runtime, wasmBinary, threads, onlyFaces) {
+// Correcting faces and tapping do without the large detection model. One model has to load here, since that starts the runtime.
+async function prepare(runtime, wasmBinary, threads, only) {
   Object.assign(runtime.env.wasm, {
     numThreads: threads,
     proxy: false,
@@ -177,26 +186,27 @@ async function prepare(runtime, wasmBinary, threads, onlyFaces) {
     initTimeout: threads > 1 ? 10000 : 0,
   });
   runtime.env.logLevel = "error";
-  if (onlyFaces) faces.use(await createFaceModel(runtime));
+  if (only === "faces") faces.use(await createFaceModel(runtime));
+  else if (only === "tap") taps.use(await createTapModel(runtime));
   else objectModel = await createObjectModel(runtime);
   ort = runtime;
-  if (onlyFaces) facePoints.load();
+  if (only === "faces") facePoints.load();
 }
 
 // A runtime that failed to start cannot start again, so going on without threads takes a second copy of it.
-async function prepareWithoutThreads(wasmBinary, onlyFaces) {
-  await prepare(await import(`${runtimeFolder}ort.wasm.min.isolated.mjs?threads=1`), wasmBinary, 1, onlyFaces);
+async function prepareWithoutThreads(wasmBinary, only) {
+  await prepare(await import(`${runtimeFolder}ort.wasm.min.isolated.mjs?threads=1`), wasmBinary, 1, only);
 }
 
-async function start({ onlyFaces = false }) {
+async function start({ only }) {
   if (ort) return;
   try {
     const wasmBinary = await fetchRuntime();
     try {
-      await prepare(threadedRuntime, wasmBinary, mostThreads, onlyFaces);
+      await prepare(threadedRuntime, wasmBinary, mostThreads, only);
     } catch (error) {
       if (mostThreads === 1) throw error;
-      await prepareWithoutThreads(wasmBinary, onlyFaces);
+      await prepareWithoutThreads(wasmBinary, only);
     }
     self.postMessage({ type: "ready" });
   } catch {
