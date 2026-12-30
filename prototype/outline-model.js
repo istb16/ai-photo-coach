@@ -187,5 +187,11 @@ export async function createOutlineModel(ort) {
     }, gridSize);
   }
 
-  return { find, compare };
+  // How much each part of the area belongs to a subject, from 0 to 255, as a square of 160 cells a side.
+  async function matte(pixels, frameSize, content) {
+    const input = modelInput(ort, shrinkArea(pixels, frameSize, content));
+    return runModel(input, (outputs) => Uint8ClampedArray.from(onlyOutput(outputs).data, (value) => value * 255));
+  }
+
+  return { find, compare, matte };
 }

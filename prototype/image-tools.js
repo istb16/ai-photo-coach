@@ -49,6 +49,31 @@ function releaseImage(resource) {
   resource.image.removeAttribute("src");
 }
 
+// Average over a square around each cell, with the edges repeated.
+function boxAverage(values, width, height, reach) {
+  const across = new Float32Array(values.length);
+  const result = new Float32Array(values.length);
+  const span = 2 * reach + 1;
+  for (let y = 0; y < height; y += 1) {
+    const row = y * width;
+    let sum = 0;
+    for (let x = -reach; x <= reach; x += 1) sum += values[row + clamp(x, 0, width - 1)];
+    for (let x = 0; x < width; x += 1) {
+      across[row + x] = sum / span;
+      sum += values[row + Math.min(width - 1, x + reach + 1)] - values[row + Math.max(0, x - reach)];
+    }
+  }
+  for (let x = 0; x < width; x += 1) {
+    let sum = 0;
+    for (let y = -reach; y <= reach; y += 1) sum += across[clamp(y, 0, height - 1) * width + x];
+    for (let y = 0; y < height; y += 1) {
+      result[y * width + x] = sum / span;
+      sum += across[Math.min(height - 1, y + reach + 1) * width + x] - across[Math.max(0, y - reach) * width + x];
+    }
+  }
+  return result;
+}
+
 // Read an image or canvas, or one [x, y, width, height] area of it, as size × size pixels.
 function samplePixels(image, size, crop = []) {
   const sample = document.createElement("canvas");

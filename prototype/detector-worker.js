@@ -97,6 +97,11 @@ async function measureBlur({ luma, width, height }) {
   return blurs.model ? blurs.model.measure(luma, width, height) : null;
 }
 
+// Null means that the model cannot run here.
+async function cutOut({ buffer, content }) {
+  return await useOutlines(true, (model) => model.matte(new Uint8ClampedArray(buffer), modelSize, content)) ?? null;
+}
+
 async function findOutline(pixels, content, wanted, subjects, waits) {
   const outline = await runOutline(pixels, content, wanted, waits);
   if (!outline) return outline;
@@ -130,6 +135,7 @@ async function examine(message) {
 const answers = {
   frame: async (message) => ({ type: "result", ...await examine(message) }),
   compare: async (message) => ({ type: "compared", sides: await compareSubject(message) }),
+  matte: async (message) => ({ type: "matte", matte: await cutOut(message) }),
   blur: async (message) => ({ type: "blur", blur: await measureBlur(message) }),
 };
 
