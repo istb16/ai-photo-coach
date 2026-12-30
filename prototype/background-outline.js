@@ -1,18 +1,18 @@
 "use strict";
 
-// Find the outline of the main subject of a photo, for keeping it while the rest changes.
+// Find the outline of the main subject of a photo, or of what is at one point, for keeping it while the rest changes.
 const backgroundOutline = (() => {
   const matteCells = 160;
   // The outline follows the edges of a copy this long, from sums over one that is half as long.
   const outlineSide = 1024;
 
   // The frame around everything that stands out, as shares of the area that was looked at. Null when hardly anything does.
-  function frameOf(matte) {
-    let [left, top, right, bottom, count] = [matteCells, matteCells, 0, 0, 0];
+  function frameOf(matte, cells = matteCells) {
+    let [left, top, right, bottom, count] = [cells, cells, 0, 0, 0];
     for (let i = 0; i < matte.length; i += 1) {
       if (matte[i] < 100) continue;
-      const x = i % matteCells;
-      const y = Math.floor(i / matteCells);
+      const x = i % cells;
+      const y = Math.floor(i / cells);
       left = Math.min(left, x);
       right = Math.max(right, x + 1);
       top = Math.min(top, y);
@@ -20,7 +20,7 @@ const backgroundOutline = (() => {
       count += 1;
     }
     if (count < matte.length * 0.003) return null;
-    return { left: left / matteCells, top: top / matteCells, width: (right - left) / matteCells, height: (bottom - top) / matteCells };
+    return { left: left / cells, top: top / cells, width: (right - left) / cells, height: (bottom - top) / cells };
   }
 
   // How much of one area of the photo the outline fills, and how much of the outline is in there.
@@ -102,8 +102,9 @@ const backgroundOutline = (() => {
 
   // Draw the model's square result where it belongs in the photo.
   function placeMatte(matte, crop, size, width, height) {
-    const square = createPixelCanvas(matteCells, matteCells, "high");
-    const pixels = square.drawing.createImageData(matteCells, matteCells);
+    const cells = Math.sqrt(matte.length);
+    const square = createPixelCanvas(cells, cells, "high");
+    const pixels = square.drawing.createImageData(cells, cells);
     for (let i = 0; i < matte.length; i += 1) {
       pixels.data[4 * i] = matte[i];
       pixels.data[4 * i + 3] = 255;
@@ -161,7 +162,7 @@ const backgroundOutline = (() => {
     const { width: columns, height: rows } = half.canvas;
     const { data } = half.drawing.getImageData(0, 0, columns, rows);
     const colors = [0, 1, 2].map((channel) => Float32Array.from({ length: columns * rows }, (_, i) => data[4 * i + channel] / 255));
-    const cell = Math.max(crop[2] / size.width * columns, crop[3] / size.height * rows) / matteCells;
+    const cell = Math.max(crop[2] / size.width * columns, crop[3] / size.height * rows) / Math.sqrt(matte.length);
     const reach = Math.max(2, Math.round(cell * 2.5));
     const values = placeMatte(matte, crop, size, columns, rows);
     const parts = fitToColors(values, colors, columns, rows, reach);
@@ -292,5 +293,110 @@ const backgroundOutline = (() => {
     return refine(image, fillUnsure(matte, crop[1] + crop[3] >= size.height), crop, size);
   }
 
-  return { find };
+  // Look at one area with the model for taps. Null when it sees nothing at the point.
+  async function lookAtPoint(image, crop, point, size, detector) {
+    const [left, top, width, height] = crop;
+    const inside = { x: (point.x * size.width - left) / width, y: (point.y * size.height - top) / height };
+    const matte = await detector.matteAt(image, crop, inside);
+    const cells = Math.sqrt(matte.length);
+    const reach = Math.round(cells / 64);
+    const [column, row] = [inside.x, inside.y].map((share) => Math.floor(share * cells));
+    let isThere = false;
+    for (let y = Math.max(0, row - reach); y <= Math.min(cells - 1, row + reach); y += 1) {
+      for (let x = Math.max(0, column - reach); x <= Math.min(cells - 1, column + reach); x += 1) isThere ||= matte[y * cells + x] > 128;
+    }
+    const frame = isThere && frameOf(matte, cells);
+    return frame ? { matte, crop, frame: {
+      left: (left + frame.left * width) / size.width, top: (top + frame.top * height) / size.height,
+      width: frame.width * width / size.width, height: frame.height * height / size.height,
+    } } : null;
+  }
+
+  function areAlike(first, second) {
+    const width = Math.min(first.left + first.width, second.left + second.width) - Math.max(first.left, second.left);
+    const height = Math.min(first.top + first.height, second.top + second.height) - Math.max(first.top, second.top);
+    const shared = Math.max(0, width) * Math.max(0, height);
+    return shared >= 0.6 * (first.width * first.height + second.width * second.height - shared);
+  }
+
+  // The outline of the person or thing at one point, given as shares of the photo, or null when nothing is told apart there.
+  async function findAt(image, point, detector) {
+    const size = { width: image.naturalWidth, height: image.naturalHeight };
+    const first = await lookAtPoint(image, [0, 0, size.width, size.height], point, size, detector);
+    const longest = Math.max(size.width, size.height);
+    const share = first && Math.max(first.frame.width * size.width, first.frame.height * size.height) / longest;
+    let found = first;
+    // Something small has finer edges in a closer look, which only counts when it sees the same.
+    if (!first || share < 0.35) {
+      const side = longest * (first ? Math.max(0.12, share * 2) : 0.35);
+      const middle = first ? { x: first.frame.left + first.frame.width / 2, y: first.frame.top + first.frame.height / 2 } : point;
+      const [width, height] = [Math.min(size.width, side), Math.min(size.height, side)].map(Math.round);
+      const crop = [clamp(Math.round(middle.x * size.width - width / 2), 0, size.width - width),
+        clamp(Math.round(middle.y * size.height - height / 2), 0, size.height - height), width, height];
+      const closer = await lookAtPoint(image, crop, point, size, detector);
+      if (closer && (!first || areAlike(first.frame, closer.frame))) found = closer;
+    }
+    return found && refine(image, found.matte, found.crop, size);
+  }
+
+  // Both outlines in one.
+  function add(kept, picked) {
+    const { canvas, drawing } = createPixelCanvas(kept.width, kept.height);
+    drawing.drawImage(kept, 0, 0);
+    drawing.drawImage(picked, 0, 0);
+    return canvas;
+  }
+
+  // Clear the small parts among these cells that touch the area beside what goes. They belonged to it.
+  function clearScraps(cells, beside, width, largest) {
+    const seen = new Uint8Array(cells.length);
+    for (let start = 0; start < cells.length; start += 1) {
+      if (!cells[start] || seen[start]) continue;
+      seen[start] = 1;
+      const part = [start];
+      let isBeside = false;
+      for (const cell of part) {
+        isBeside ||= Boolean(beside[cell]);
+        const x = cell % width;
+        for (const next of [x > 0 ? cell - 1 : -1, x < width - 1 ? cell + 1 : -1, cell - width, cell + width]) {
+          if (!cells[next] || seen[next]) continue;
+          seen[next] = 1;
+          part.push(next);
+        }
+      }
+      if (isBeside && part.length < largest) for (const cell of part) cells[cell] = 0;
+    }
+  }
+
+  // One outline without the other, or null when hardly anything is left.
+  function remove(kept, picked) {
+    const { width, height } = kept;
+    const pixels = kept.getContext("2d").getImageData(0, 0, width, height);
+    const { data } = pixels;
+    const gone = picked.getContext("2d").getImageData(0, 0, width, height).data;
+    const count = width * height;
+    for (let i = 3; i < data.length; i += 4) data[i] = data[i] * (1 - gone[i] / 255);
+    // The two never end at quite the same place. Of what is left right beside the part that goes, only what is
+    // wide enough to be something else stays, not a rim along the edge.
+    const reach = Math.max(2, Math.round(Math.max(width, height) * 0.008));
+    const some = 0.5 / (4 * reach + 1) ** 2;
+    const widen = (cells, distance) => boxAverage(cells, width, height, distance).map((value) => Number(value > some));
+    const solid = (values) => Float32Array.from({ length: count }, (_, i) => Number(values[4 * i + 3] > 127));
+    const removed = solid(gone);
+    const beside = widen(removed, 2 * reach);
+    const rest = solid(data);
+    const wide = widen(boxAverage(rest, width, height, reach).map((value) => Number(value > 0.999)), reach);
+    for (let i = 0; i < count; i += 1) if (beside[i] && !wide[i]) rest[i] = 0;
+    const total = (cells) => cells.reduce((sum, value) => sum + value, 0);
+    clearScraps(rest, beside, width, total(removed) * 0.1);
+    if (total(rest) < count * 0.002) return null;
+    // The soft edge goes with the part that it belongs to.
+    const around = widen(rest, 2);
+    for (let i = 0; i < count; i += 1) if (!around[i]) data[4 * i + 3] = 0;
+    const { canvas, drawing } = createPixelCanvas(width, height);
+    drawing.putImageData(pixels, 0, 0);
+    return canvas;
+  }
+
+  return { find, findAt, add, remove };
 })();

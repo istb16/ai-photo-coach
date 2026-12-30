@@ -41,6 +41,9 @@ def visit(playwright, profile, url):
     pixels = f"new Uint8ClampedArray({416 * 416 * 4}).buffer"
     people = page.evaluate(f"window.sendDetectorFixture({{type: 'people', buffer: {pixels}, content: {{x: 0, y: 0, width: 416, height: 416}}}}, [])")
     assert people["matte"], people
+    pixels = f"new Uint8ClampedArray({512 * 512 * 4}).buffer"
+    tapped = page.evaluate(f"window.sendDetectorFixture({{type: 'tap', buffer: {pixels}, point: {{x: 0.5, y: 0.5}}}}, [])")
+    assert tapped["matte"], tapped
     with Image.open(PHOTOS[0][1]) as photo:
         assert measure_blur(page, photo)["blur"] is not None
     for kind in ("clean", "finer"):

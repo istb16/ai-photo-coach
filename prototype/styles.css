@@ -167,6 +167,9 @@ p { margin: 0; line-height: 1.65; }
 @media (prefers-reduced-motion: reduce) {
   .preview-frame[data-working] .preview-wait::after { animation: none; transform: none; opacity: 0.5; }
 }
+/* The person taps the picture through this canvas, which darkens what gets blurred. */
+#background-picker { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; cursor: pointer; }
+#background-picker:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .empty-preview {
   display: grid;
   height: 100%;
@@ -1154,7 +1157,7 @@ body:has(.camera-live) { overflow: hidden; }
 .button-row output:empty { display: none; }
 :is(#face-status, #background-status, #detail-status) { margin-top: 12px; }
 #tool-format fieldset { margin-block: 0; }
-.tool-panel :is(#bundle, #reset-brightness, #reset-face, #reset-background) { margin-top: 12px; }
+.tool-panel :is(#bundle, #reset-brightness, #reset-face) { margin-top: 12px; }
 .tool-panel .comparison-card { margin-top: 14px; }
 #editor-description, #tool-format #open-photos { margin-top: 8px; }
 /* Joined choices keep the format settings compact beside the picture. */

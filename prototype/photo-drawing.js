@@ -6,6 +6,11 @@ const photoDrawing = (() => {
   let scaled = null;
   // The face corrections of the last finished drawing. Drafts keep the layers above the faces that belong to it.
   let settledFace = null;
+  // Where the photo was last drawn on each canvas.
+  const places = new WeakMap();
+  // Layers above the blurred background are kept, and each outline has a number to tell whether they still fit.
+  const outlineNumbers = new WeakMap();
+  let outlineCount = 0;
 
   // Draw onto the destination in pixels of the photo, turned around the middle of it.
   function drawTurned(context, photo, [x, y, cropWidth, cropHeight], [left, top, drawWidth, drawHeight], angle, paint) {
@@ -48,11 +53,19 @@ const photoDrawing = (() => {
     return scaled.points;
   }
 
+  function numberOf(outline) {
+    if (!outlineNumbers.has(outline)) outlineNumbers.set(outline, outlineCount += 1);
+    return outlineNumbers.get(outline);
+  }
+
   function draw(context, original, originalCrop, destination, adjustments) {
     const { angle, brightness, look = "none", amount, face, background, outline, isDraft = false } = adjustments;
     const { photo, crop, faces } = withDetail(original, originalCrop, destination, adjustments);
     if (angle) drawTurned(context, photo, crop, destination, angle, () => context.drawImage(photo, 0, 0));
     else context.drawImage(photo, ...crop, ...destination);
+    drawTurned(context, photo, crop, destination, angle, () => {
+      places.set(context.canvas, { destination, matrix: context.getTransform().scale(photo.naturalWidth, photo.naturalHeight) });
+    });
     const patches = faceRetouch.patches(photo, faces, face, destination[2] / crop[2], isDraft);
     if (!isDraft) settledFace = face;
     if (patches.length) {
@@ -62,6 +75,7 @@ const photoDrawing = (() => {
     }
     const frame = [crop, angle, patches.length ? settledFace : null];
     if (background && outline) {
+      frame.push(numberOf(outline));
       backgroundBlur.draw(context, photo, destination, background, frame, (mask) => {
         drawTurned(mask, photo, crop, destination, angle, () => mask.drawImage(outline, 0, 0, photo.naturalWidth, photo.naturalHeight));
       });
@@ -86,5 +100,10 @@ const photoDrawing = (() => {
     if (!face) scaled = null;
   }
 
-  return { draw, release };
+  // The area of the photo on a canvas, and the matrix that takes shares of the photo to pixels of the canvas.
+  function place(canvas) {
+    return places.get(canvas);
+  }
+
+  return { draw, release, place };
 })();

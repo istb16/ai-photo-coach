@@ -122,11 +122,11 @@ function drawSourcePreview(context, image, largestScale = Infinity) {
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
 }
 
-function drawPickedPoint(context, x, y) {
+function drawPickedPoint(context, x, y, radius = 4) {
   context.fillStyle = "#c4ffad";
   context.strokeStyle = "#24322d";
   context.beginPath();
-  context.arc(x, y, 4, 0, Math.PI * 2);
+  context.arc(x, y, radius, 0, Math.PI * 2);
   context.fill();
   context.stroke();
 }

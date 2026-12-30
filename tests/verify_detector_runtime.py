@@ -330,7 +330,7 @@ def verify_matte(browser, url):
     # The model for people, on a person in full, and on a photo without one.
     shares = page.evaluate("""async photos => {
         const detector = createPhotoDetector();
-        await detector.start({onlyFaces: true});
+        await detector.start({only: "faces"});
         const shares = [];
         for (const data of photos) {
             const image = new Image();
@@ -343,6 +343,20 @@ def verify_matte(browser, url):
         return shares;
     }""", [base64.b64encode((EVALUATION.parent / "composition" / name).read_bytes()).decode("ascii") for name in ("full-body.jpg", "pizza.jpg")])
     assert shares[0] > 0.05 and shares[1] < 0.02, shares
+    # The model for taps, on that subject, and on the background beside it.
+    inside, outside = page.evaluate("""async data => {
+        const image = new Image();
+        image.src = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), ch => ch.charCodeAt(0))]));
+        await image.decode();
+        const detector = createPhotoDetector();
+        await detector.start({only: "tap"});
+        const outline = await backgroundOutline.findAt(image, {x: 0.75, y: 0.35}, detector);
+        detector.close();
+        const pixels = outline.getContext("2d").getImageData(0, 0, outline.width, outline.height).data;
+        const at = (x, y) => pixels[4 * (Math.floor(y * outline.height) * outline.width + Math.floor(x * outline.width)) + 3];
+        return [[at(0.75, 0.35), at(0.4, 0.75)], [at(0.2, 0.3), at(0.1, 0.95), at(0.95, 0.5)]];
+    }""", photo)
+    assert min(inside) > 230 and max(outside) < 25, (inside, outside)
     page.close()
 
 
