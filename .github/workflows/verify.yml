@@ -8,10 +8,26 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request replaces the run for its previous commit. Every commit on main keeps its own run.
+concurrency:
+  group: verify-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   browser-checks:
+    name: ${{ matrix.browser }} ${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      # Show every failure at once.
+      fail-fast: false
+      matrix:
+        include:
+          - { browser: chromium, shard: 1/4 }
+          - { browser: chromium, shard: 2/4 }
+          - { browser: chromium, shard: 3/4 }
+          - { browser: chromium, shard: 4/4 }
+          - { browser: webkit, shard: 1/1 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -21,11 +37,11 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/aipc-test"
           echo "$RUNNER_TEMP/aipc-test/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/aipc-test/bin/python" -m pip install -r tests/requirements.txt
-          "$RUNNER_TEMP/aipc-test/bin/python" -m playwright install --with-deps chromium webkit
+          "$RUNNER_TEMP/aipc-test/bin/python" -m playwright install --with-deps --only-shell ${{ matrix.browser }}
       - name: Run browser checks
         run: |
           python3 serve.py &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           curl -fsS --retry 5 --retry-delay 1 --retry-connrefused http://127.0.0.1:3000/ -o /dev/null
-          python3 tests/run_checks.py
+          python3 tests/run_checks.py --browser ${{ matrix.browser }} --shard ${{ matrix.shard }}
