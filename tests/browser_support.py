@@ -77,8 +77,8 @@ def simulated_detector(answers="{}"):
     """Script that replaces the detection worker, so that the app runs its real guidance on chosen results.
 
     `answers` is a JavaScript object with a function for each message type to answer differently: "frame" returns
-    parts of a result, "compare" returns the sides and "blur" returns its value. All get the message. Answers wait
-    `detectorDelay` milliseconds.
+    parts of a result, "compare" returns the sides, "blur" its value, "faces" the faces and "facePoints" the score and
+    points of one. All get the message. Answers wait `detectorDelay` milliseconds.
     """
     return """
         window.detectorDelay = 0;
@@ -91,11 +91,13 @@ def simulated_detector(answers="{}"):
                 window.createdWorkers += 1;
             }
             postMessage(message) {
-                const answers = {frame: () => ({}), compare: () => null, blur: () => null, ...(%s)};
+                const answers = {frame: () => ({}), compare: () => null, blur: () => null, faces: () => [], facePoints: () => ({score: -9, points: []}), ...(%s)};
                 const respond = {
                     init: () => ({type: "ready"}),
                     compare: () => ({type: "compared", sides: answers.compare(message)}),
                     blur: () => ({type: "blur", blur: answers.blur(message)}),
+                    faces: () => ({type: "faces", faces: answers.faces(message)}),
+                    facePoints: () => ({type: "facePoints", ...answers.facePoints(message)}),
                     frame: () => ({type: "result", subjects: [], guesses: [], faces: [], ...answers.frame(message)}),
                 };
                 const data = respond[message.type]();

@@ -126,6 +126,41 @@ def check_looks(browser, url):
     page.close()
 
 
+def check_steady_size(browser, url):
+    """The picture keeps its size on the screen and in the file, whatever is chosen."""
+    page, _ = open_page(browser, url)
+    stage = page.locator(".stage")
+
+    def check_saved(size):
+        # Chromium can take several seconds to write a JPEG while nothing on the screen changes.
+        expect(page.locator("#save")).to_be_enabled(timeout=20_000)
+        check_jpeg(download(page, "JPEGを保存"), size)
+
+    choose(page, dim_room())
+    for width, height in ((320, 568), (390, 664), (390, 844), (844, 390)):
+        page.set_viewport_size({"width": width, "height": height})
+        select_format(page, "feed")
+        open_tool(page, "補正")
+        shown = stage.bounding_box()
+        assert shown["height"] > height * 0.35, shown
+        for name in ("おまかせ補正", "HDR風", "元のまま"):
+            finish(page, name)
+            assert stage.bounding_box() == shown, (width, height, name)
+        check_saved((1080, 1440))
+        assert stage.bounding_box() == shown, (width, height, "saved")
+        open_tool(page, "顔")
+        for part in ("シワ", "赤目", "美肌"):
+            page.locator("#face-parts").get_by_text(part).click()
+            assert stage.bounding_box() == shown, (width, height, part)
+
+    select_format(page, "original")
+    open_tool(page, "補正")
+    for name in ("おまかせ補正", "HDR風", "元のまま"):
+        finish(page, name)
+        check_saved((480, 640))
+    page.close()
+
+
 def check_subjects(browser, url):
     """What the detector finds changes the finish once it is known."""
     plate = "{subjects: [{kind: 'food', confidence: 0.9, left: 0.12, top: 0.2, width: 0.76, height: 0.6}]}"
@@ -207,6 +242,7 @@ if __name__ == "__main__":
     args = parse_arguments(__doc__, "chromium")
     with open_browser(args.browser) as browser:
         check_looks(browser, args.url)
+        check_steady_size(browser, args.url)
         check_subjects(browser, args.url)
         check_strong_colors(browser, args.url)
         check_large_photo(browser, args.url)

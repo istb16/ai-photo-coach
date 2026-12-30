@@ -18,6 +18,27 @@ function button(label, action, disabled = false, className = "secondary") {
   return element;
 }
 
+// Scroll a row of buttons sideways, and nothing else, until one is in it with part of the next one.
+function showInRow(item) {
+  const row = item.parentElement;
+  const place = item.getBoundingClientRect();
+  const view = row.getBoundingClientRect();
+  const beside = 40;
+  if (place.left < view.left + beside) row.scrollLeft += place.left - view.left - beside;
+  else if (place.right > view.right - beside) row.scrollLeft += place.right - view.right + beside;
+}
+
+// Fade the side of a row where more buttons wait.
+function markRowEnds(row) {
+  row.toggleAttribute("data-before", row.scrollLeft > 1);
+  row.toggleAttribute("data-after", row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
+}
+
+for (const row of document.querySelectorAll(".tool-tabs, .button-row")) {
+  row.addEventListener("scroll", () => markRowEnds(row), { passive: true });
+  if (typeof ResizeObserver === "function") new ResizeObserver(() => markRowEnds(row)).observe(row);
+}
+
 // Open the section of the advice guide that shows how to follow a suggestion, in a tab of its own.
 function pointToHelp(link, topic) {
   link.hidden = !topic;

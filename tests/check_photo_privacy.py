@@ -18,7 +18,7 @@ PAGE_ASSETS = {
     "/saved-choices.js", "/camera-settings.js",
     "/splash.css", "/splash.webp", "/vendor/shippori-mincho/shippori-mincho-splash.woff2",
     "/vendor/noto-sans-jp/noto-sans-jp-ui.css", "/vendor/noto-sans-jp/noto-sans-jp-ui.woff2",
-    "/framing-area.js", "/photo-comparison.js", "/photo-look.js", "/photo-adjustments.js", "/comparison-card.js", "/carousel-design.js",
+    "/framing-area.js", "/photo-comparison.js", "/photo-look.js", "/face-finder.js", "/face-retouch.js", "/photo-adjustments.js", "/face-tools.js", "/comparison-card.js", "/carousel-design.js",
     "/picture-measure.js", "/photo-measure.js", "/photo-suggestions.js", "/photo-subjects.js", "/photo-check.js", "/photo-advice.js", "/shot-review.js",
     "/carousel.js", "/output-format.js", "/output-picture.js", "/photo-start.js", "/editor.js",
     "/composition.js", "/subject-choice.js", "/person-advice.js", "/subject-detector.js", "/night-photo.js",
@@ -28,7 +28,7 @@ PAGE_ASSETS = {
     "/photo-practice.js", "/receipt-design.js", "/memory-receipt.js",
 }
 DETECTOR_ASSETS = {
-    "/detector-worker.js", "/blur-model.js", "/boxes.js", "/model-session.js", "/object-model.js", "/face-model.js", "/outline-model.js", "/outline-comparison.js", "/plush-finder.js",
+    "/detector-worker.js", "/blur-model.js", "/boxes.js", "/model-session.js", "/object-model.js", "/face-model.js", "/face-points.js", "/outline-model.js", "/outline-comparison.js", "/plush-finder.js",
     "/models/nanodet-plus-416.e15efa1c.onnx",
     "/models/u2netp-160.919dd292.onnx",
     "/vendor/onnxruntime/1.31.1/ort.wasm.min.isolated.mjs",
