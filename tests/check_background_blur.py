@@ -41,9 +41,10 @@ def striped():
     return image
 
 
-def open_page(browser, url, matte=RED):
+def open_page(browser, url, matte=RED, others="", detection=False):
     page = browser.new_page(**PHONE)
-    page.add_init_script(simulated_detector("{matte: %s}" % matte))
+    page.add_init_script("localStorage.setItem('ai-photo-coach-choices', '{\"camera\": {\"detection\": %s}}')" % str(detection).lower())
+    page.add_init_script(simulated_detector("{matte: %s, %s}" % (matte, others)))
     errors = record_errors(page)
     assert page.goto(url).ok
     page.keyboard.press("Escape")
@@ -126,6 +127,21 @@ def check_blur(browser, url):
     page.close()
 
 
+def check_person(browser, url):
+    """A face leads to its person where nothing stands out, and the look starts when the tool opens."""
+    face = "{left: 0.42, top: 0.36, width: 0.16, height: 0.16, confidence: 0.9, points: []}"
+    page, errors = open_page(browser, url, "() => new Uint8ClampedArray(25600)", "faces: () => [%s], people: %s" % (face, RED), detection=True)
+    expect(page.locator("#background-status")).to_contain_text("主役を見つけました")
+    assert page.evaluate("[window.createdWorkers, window.openWorkers]") == [1, 0]
+    original = saved(page)
+    blur(page, 60)
+    expect(page.locator("#background-status")).to_have_text(KEPT)
+    blurred = saved(page)
+    assert spread(blurred, (40, 40, 260, 1200)) < 8 and abs(spread(blurred, (380, 480, 580, 880)) - spread(original, (380, 480, 580, 880))) < 1
+    assert not errors, errors
+    page.close()
+
+
 def check_no_subject(browser, url):
     """Without a subject, the photo stays as it is and the reason is shown. A failed look can be tried again."""
     page, errors = open_page(browser, url, "() => new Uint8ClampedArray(25600)")
@@ -149,5 +165,6 @@ if __name__ == "__main__":
     args = parse_arguments(__doc__, "chromium")
     with open_browser(args.browser) as browser:
         check_blur(browser, args.url)
+        check_person(browser, args.url)
         check_no_subject(browser, args.url)
     print(f"{args.browser}: background blur, outline, turning, reset and exports passed.")

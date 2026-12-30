@@ -31,6 +31,8 @@ const takeFramings = new WeakMap();
 const originalSettings = defaultFraming("contain");
 let photo = null;
 let requestId = 0;
+let draftFrame = 0;
+let settleTimer;
 
 function defaultSingleFraming() {
   return { feed: new Map(), story: { ...defaultFraming("contain"), title: "" } };
@@ -66,6 +68,8 @@ function openTool(name) {
     document.querySelector(`#tool-${tab.dataset.tool}`).hidden = !active;
     if (active) showInRow(tab);
   }
+  // The tools for faces and the background start to look when they open.
+  if (photo?.image.naturalWidth && !canvas.hidden) photoAdjustments.refresh(activeSource(), photo.image);
   photoAdjustments.refreshObservation();
   photoAdvice.refresh();
 }
@@ -208,7 +212,10 @@ function updatePositionControls(sourceRatio, outputRatio, fit) {
   positionHint.textContent = wider ? t("左端から右端の間で枠を動かせます。") : t("上端から下端の間で枠を動かせます。");
 }
 
-function render() {
+function render({ isDraft = false } = {}) {
+  cancelAnimationFrame(draftFrame);
+  draftFrame = 0;
+  clearTimeout(settleTimer);
   if (!photo?.image.naturalWidth || !context) return;
   invalidateOutput();
   const { image } = photo;
@@ -230,10 +237,15 @@ function render() {
     carouselDesign.drawSlide(context, canvas, image, config);
     carouselDesign.refresh();
   } else {
-    drawOutput(context, canvas, image, layout, config, photoAdjustments.get(source));
+    drawOutput(context, canvas, image, layout, config, { ...photoAdjustments.get(source), isDraft });
     shotReview.draw(canvas);
   }
   photoAdjustments.refresh(source, image);
+  // A draft comes once per frame at most, however fast a control moves. The finished picture follows when it rests.
+  if (isDraft) {
+    settleTimer = setTimeout(render, 160);
+    return;
+  }
   framingArea.refresh();
   photoComparison.refresh();
   photoAdvice.refresh();
@@ -260,10 +272,19 @@ function changeFraming({ fit, position: place = position.valueAsNumber }) {
   changeLayout();
 }
 
-function changePhotoAdjustments() {
+// `isMoving` is for a slider, which sends changes faster than a large photo can be drawn.
+function changePhotoAdjustments(isMoving = false) {
   if (entries.some(({ source }) => source === activeSource())) invalidateCarousel();
   showStatus("");
-  render();
+  if (!isMoving) {
+    render();
+    return;
+  }
+  if (!photo?.image.naturalWidth || !context) return;
+  invalidateOutput();
+  clearTimeout(settleTimer);
+  photoAdjustments.refresh(activeSource(), photo.image);
+  draftFrame ||= requestAnimationFrame(() => render({ isDraft: true }));
 }
 
 toolTabs.addEventListener("click", ({ target }) => {

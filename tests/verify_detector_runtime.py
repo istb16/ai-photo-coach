@@ -327,6 +327,22 @@ def verify_matte(browser, url):
         return [[at(0.75, 0.35), at(0.4, 0.75)], [at(0.2, 0.3), at(0.1, 0.95), at(0.95, 0.5)]];
     }""", photo)
     assert min(inside) > 230 and max(outside) < 25, (inside, outside)
+    # The model for people, on a person in full, and on a photo without one.
+    shares = page.evaluate("""async photos => {
+        const detector = createPhotoDetector();
+        await detector.start({onlyFaces: true});
+        const shares = [];
+        for (const data of photos) {
+            const image = new Image();
+            image.src = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), ch => ch.charCodeAt(0))]));
+            await image.decode();
+            const matte = await detector.peopleMatte(image, [0, 0, image.naturalWidth, image.naturalHeight]);
+            shares.push(matte.filter(value => value > 128).length / matte.length);
+        }
+        detector.close();
+        return shares;
+    }""", [base64.b64encode((EVALUATION.parent / "composition" / name).read_bytes()).decode("ascii") for name in ("full-body.jpg", "pizza.jpg")])
+    assert shares[0] > 0.05 and shares[1] < 0.02, shares
     page.close()
 
 

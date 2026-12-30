@@ -46,7 +46,7 @@ const lookTools = (() => {
     photoAdjustments.suggest({ look: target.value });
   });
   amount.addEventListener("input", () => {
-    if (source) photoAdjustments.suggest({ amount: amount.valueAsNumber });
+    if (source) photoAdjustments.suggest({ amount: amount.valueAsNumber }, true);
   });
 
   return { refresh };

@@ -1,11 +1,13 @@
 "use strict";
 
 // Correct faces on this device. Tones change through a small map of differences, so that the fine texture of the photo stays.
-// Shapes change by moving pixels around the eyes and the jaw.
+// Shapes change by moving pixels around the eyes and the sides of the face.
 const faceRetouch = (() => {
   const none = { redEye: false, spots: false, smooth: 0, wrinkles: 0, eyes: 0, slim: 0 };
   const mapSize = 640;
   const largestPatch = 2048;
+  // While a control moves, a smaller patch is close enough to the size on the screen.
+  const largestDraft = 800;
   const gridStep = 8;
   // The points of each part, in the order of the MediaPipe face mesh.
   const outline = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377,
@@ -99,7 +101,9 @@ const faceRetouch = (() => {
   }
 
   function lumaOf([red, green, blue]) {
-    return red.map((value, i) => luminance(value, green[i], blue[i]));
+    const result = new Float32Array(red.length);
+    for (let i = 0; i < result.length; i += 1) result[i] = luminance(red[i], green[i], blue[i]);
+    return result;
   }
 
   // The average of the cells that count, around each cell.
@@ -132,12 +136,15 @@ const faceRetouch = (() => {
     const fine = lumaOf(channels);
     const blurred = boxAverage(fine, map.width, map.height, Math.max(1, Math.round(0.008 * width * map.scale)));
     const rough = boxAverage(fine.map((value, i) => Math.abs(value - blurred[i]) / (blurred[i] + 12)), map.width, map.height, Math.max(2, Math.round(0.03 * width * map.scale)));
-    return area.map((value, i) => {
-      if (!value) return 0;
+    for (let i = 0; i < area.length; i += 1) {
+      if (!area[i]) continue;
       const level = luma(i);
-      const apart = Math.hypot((red[i] - level) / (level + 12) - warmth, (blue[i] - level) / (level + 12) - coolness);
-      return value * (1 - smoothstep(0.16, 0.34, apart)) * smoothstep(0.28, 0.5, level / light) * (1 - smoothstep(0.035, 0.065, rough[i]));
-    });
+      const warmer = (red[i] - level) / (level + 12) - warmth;
+      const cooler = (blue[i] - level) / (level + 12) - coolness;
+      const apart = Math.sqrt(warmer * warmer + cooler * cooler);
+      area[i] *= (1 - smoothstep(0.16, 0.34, apart)) * smoothstep(0.28, 0.5, level / light) * (1 - smoothstep(0.035, 0.065, rough[i]));
+    }
+    return area;
   }
 
   // Small marks that are darker or redder than the skin around them. Long shapes are lines or hair, and very dark ones are moles.
@@ -205,7 +212,7 @@ const faceRetouch = (() => {
       for (const other of others) shape(other.points, outline, "#000", 0.02 * other.width);
     }, "#fff");
     const skin = findSkin(map, face, channels).map((value, i) => value * own[i]);
-    return { map, channels, own, skin, spots: null, tones: null };
+    return { map, channels, own, skin, spots: null, tones: null, steps: {} };
   }
 
   // The pupils that a flash turned red, back to a dark gray.
@@ -280,7 +287,7 @@ const faceRetouch = (() => {
   }
 
   // Lighten thin lines that are darker than both of their sides.
-  function softenWrinkles({ map, skin }, face, channels, amount) {
+  function softenWrinkles({ map, skin }, face, channels) {
     const size = face.width * map.scale;
     const luma = boxAverage(lumaOf(channels), map.width, map.height, Math.max(1, Math.round(0.003 * size)));
     const reach = Math.max(2, Math.round(0.03 * size));
@@ -288,32 +295,90 @@ const faceRetouch = (() => {
     const smooth = boxAverage(filled, map.width, map.height, Math.max(1, reach >> 1));
     for (let i = 0; i < luma.length; i += 1) {
       if (skin[i] < 0.01) continue;
-      const lift = amount * 0.8 * skin[i] * Math.max(0, smooth[i] - 1.015 * luma[i]);
+      const lift = 0.8 * skin[i] * Math.max(0, smooth[i] - 1.015 * luma[i]);
       // Folds have more color than the skin around them, so part of the light is added without color.
       for (const values of channels) values[i] += lift * (0.4 + 0.6 * values[i] / (luma[i] + 1));
     }
   }
 
-  // Even out the skin and keep its larger shapes, such as the nose and the cheeks.
-  function smoothSkin({ map, skin }, face, channels, amount) {
-    const reach = Math.max(2, Math.round(0.035 * face.width * map.scale));
-    const average = (values) => boxAverage(values, map.width, map.height, reach);
-    const guide = lumaOf(channels);
-    const mean = average(guide);
-    const square = average(guide.map((value) => value * value));
-    const spread = square.map((value, i) => Math.max(0, value - mean[i] * mean[i]));
-    for (const values of channels) {
-      const middle = average(values);
-      const shared = average(values.map((value, i) => value * guide[i]));
-      const slope = shared.map((value, i) => (value - middle[i] * mean[i]) / (spread[i] + 220));
-      const offset = average(middle.map((value, i) => value - slope[i] * mean[i]));
-      const steady = average(slope);
-      for (let i = 0; i < values.length; i += 1) {
-        const share = amount * skin[i];
-        // A little light goes with it, less where the skin is already bright.
-        if (share) values[i] += (steady[i] * guide[i] + offset[i] - values[i]) * share * 0.72 + share * 5 * (1 - values[i] / 255);
+  // Every second cell of a map in each direction, each the average of the four it stands for.
+  function halved(values, { width, height }) {
+    const columns = Math.max(1, width >> 1);
+    const rows = Math.max(1, height >> 1);
+    const result = new Float32Array(columns * rows);
+    for (let y = 0, i = 0; y < rows; y += 1) {
+      const above = y * 2 * width;
+      const below = Math.min(height - 1, y * 2 + 1) * width;
+      for (let x = 0; x < columns; x += 1, i += 1) {
+        const left = x * 2;
+        const right = Math.min(width - 1, left + 1);
+        result[i] = (values[above + left] + values[above + right] + values[below + left] + values[below + right]) / 4;
       }
     }
+    return { values: result, width: columns, height: rows };
+  }
+
+  // Even out the skin and keep its larger shapes, such as the nose and the cheeks (a guided filter). The sums cover
+  // wide areas, so they come from a map of half the size, which takes a quarter of the time.
+  function smoothSkin({ map, skin }, face, channels) {
+    const reach = Math.max(1, Math.round(0.0175 * face.width * map.scale));
+    const guide = lumaOf(channels);
+    const small = halved(guide, map);
+    const { width, height, values: light } = small;
+    const count = light.length;
+    const average = (values) => boxAverage(values, width, height, reach);
+    const products = new Float32Array(count);
+    for (let i = 0; i < count; i += 1) products[i] = light[i] * light[i];
+    const mean = average(light);
+    const square = average(products);
+    for (const values of channels) {
+      const color = halved(values, map).values;
+      for (let i = 0; i < count; i += 1) products[i] = color[i] * light[i];
+      const middle = average(color);
+      const shared = average(products);
+      const slope = new Float32Array(count);
+      const offset = new Float32Array(count);
+      for (let i = 0; i < count; i += 1) {
+        slope[i] = (shared[i] - middle[i] * mean[i]) / (Math.max(0, square[i] - mean[i] * mean[i]) + 220);
+        offset[i] = middle[i] - slope[i] * mean[i];
+      }
+      const steady = average(slope);
+      const base = average(offset);
+      for (let y = 0, i = 0; y < map.height; y += 1) {
+        const down = clamp(y / 2 - 0.25, 0, height - 1);
+        const above = (down | 0) * width;
+        const below = Math.min(height - 1, (down | 0) + 1) * width;
+        const v = down - (down | 0);
+        for (let x = 0; x < map.width; x += 1, i += 1) {
+          const share = skin[i];
+          if (!share) continue;
+          const across = clamp(x / 2 - 0.25, 0, width - 1);
+          const left = across | 0;
+          const right = Math.min(width - 1, left + 1);
+          const u = across - left;
+          const upper = (steady[above + left] * guide[i] + base[above + left]) * (1 - u) + (steady[above + right] * guide[i] + base[above + right]) * u;
+          const lower = (steady[below + left] * guide[i] + base[below + left]) * (1 - u) + (steady[below + right] * guide[i] + base[below + right]) * u;
+          // A little light goes with it, less where the skin is already bright.
+          values[i] += (upper * (1 - v) + lower * v - values[i]) * share * 0.72 + share * 5 * (1 - values[i] / 255);
+        }
+      }
+    }
+  }
+
+  // Keep the result of one step for as long as the steps before it stay the same, so that a slider only repeats its own.
+  function stepOf({ steps }, name, key, work) {
+    if (steps[name]?.key !== key) steps[name] = { key, channels: work() };
+    return steps[name].channels;
+  }
+
+  // Go `percent` of the way from one set of colors to another. Both corrections with a strength change in proportion to it.
+  function partly(from, percent, to) {
+    return from.map((values, channel) => {
+      const goal = to[channel];
+      const result = new Float32Array(values.length);
+      for (let i = 0; i < values.length; i += 1) result[i] = values[i] + (goal[i] - values[i]) * percent / 100;
+      return result;
+    });
   }
 
   // The change of each color, for the corrections that leave shapes alone. Null when there are none.
@@ -321,14 +386,25 @@ const faceRetouch = (() => {
     if (!redEye && !spots && !smooth && !wrinkles) return null;
     const key = [redEye, spots, smooth, wrinkles].join();
     if (measured.tones?.key === key) return measured.tones.changes;
-    const channels = measured.channels.map((values) => values.slice());
-    if (redEye) fixRedEyes(measured, face, channels);
-    if (spots) {
-      measured.spots ??= findSpots(measured.map, face, measured.channels, measured.skin);
-      removeSpots(measured, face, channels);
-    }
-    if (wrinkles) softenWrinkles(measured, face, channels, wrinkles / 100);
-    if (smooth) smoothSkin(measured, face, channels, smooth / 100);
+    const cleaned = stepOf(measured, "cleaned", [redEye, spots].join(), () => {
+      const channels = measured.channels.map((values) => values.slice());
+      if (redEye) fixRedEyes(measured, face, channels);
+      if (spots) {
+        measured.spots ??= findSpots(measured.map, face, measured.channels, measured.skin);
+        removeSpots(measured, face, channels);
+      }
+      return channels;
+    });
+    const softened = !wrinkles ? cleaned : partly(cleaned, wrinkles, stepOf(measured, "softened", [redEye, spots].join(), () => {
+      const channels = cleaned.map((values) => values.slice());
+      softenWrinkles(measured, face, channels);
+      return channels;
+    }));
+    const channels = !smooth ? softened : partly(softened, smooth, stepOf(measured, "smoothed", [redEye, spots, wrinkles].join(), () => {
+      const smoothed = softened.map((values) => values.slice());
+      smoothSkin(measured, face, smoothed);
+      return smoothed;
+    }));
     const result = new Float32Array(channels[0].length * 3);
     channels.forEach((values, channel) => {
       for (let i = 0; i < values.length; i += 1) result[i * 3 + channel] = values[i] - measured.channels[channel][i];
@@ -362,53 +438,74 @@ const faceRetouch = (() => {
     const sides = [contour.slice(18).concat(contour[0]).reverse(), contour.slice(0, 19)];
     const eyeLevel = eyes.reduce((sum, { edge }) => sum + turned(points[edge[0]]).v / 2, 0);
     const chin = turned(points[152]).v;
+    const forehead = turned(points[10]).v;
     const widest = sides.map((side) => Math.max(...side.map(({ u }) => Math.abs(u))));
     // Turned away, a face has one narrow side, which is left as it is.
     const balance = widest.map((reach) => smoothstep(0.25, 0.45, reach / (widest[0] + widest[1])));
-    const lenses = eyes.map(({ edge }) => ({
-      x: edge.reduce((sum, index) => sum + points[index].x / edge.length, 0), y: edge.reduce((sum, index) => sum + points[index].y / edge.length, 0),
-      radius: 1.05 * distance(points[edge[0]], points[edge[8]]),
-    }));
+    // Each eye with its own axes, since eyes slant. The points of an edge start and turn at its corners.
+    const lenses = eyes.map(({ edge }) => {
+      const [first, second] = [points[edge[0]], points[edge[8]]].sort((one, other) => turned(one).u - turned(other).u);
+      const width = distance(first, second) || 1;
+      const middle = edge.reduce((sum, index) => ({ x: sum.x + points[index].x / edge.length, y: sum.y + points[index].y / edge.length }), { x: 0, y: 0 });
+      return { ...middle, width, cos: (second.x - first.x) / width, sin: (second.y - first.y) / width };
+    });
     for (let row = 0; row < rows; row += 1) {
       for (let column = 0; column < columns; column += 1) {
         const x = map.left + column * gridStep / map.scale;
         const y = map.top + row * gridStep / map.scale;
         const cell = Math.min(map.height - 1, row * gridStep) * map.width + Math.min(map.width - 1, column * gridStep);
         const i = (row * columns + column) * 2;
-        for (const { x: eyeX, y: eyeY, radius } of lenses) {
-          const apart = Math.hypot(x - eyeX, y - eyeY) / radius;
+        // The eye opens a little more than it widens. Out to its corners all of it grows by the same share, lids and
+        // lashes included, since an iris that grows more than its eye stands out. The change ends at the brow and the nose.
+        for (const lens of settings.eyes ? lenses : []) {
+          const across = (x - lens.x) * lens.cos + (y - lens.y) * lens.sin;
+          const along = (y - lens.y) * lens.cos - (x - lens.x) * lens.sin;
+          const apart = Math.hypot(across / (1.05 * lens.width), along / (0.68 * lens.width));
           if (apart >= 1) continue;
-          const pull = -0.2 * settings.eyes / 100 * (1 - apart * apart) ** 2;
-          offsets[i] += (x - eyeX) * pull;
-          offsets[i + 1] += (y - eyeY) * pull;
+          const share = settings.eyes / 100 * (1 - smoothstep(0.48, 1, apart));
+          const [wider, taller] = [-0.17 * across * share, -0.22 * along * share];
+          offsets[i] += wider * lens.cos - taller * lens.sin;
+          offsets[i + 1] += wider * lens.sin + taller * lens.cos;
         }
         if (settings.slim) {
           const { u, v } = turned({ x, y });
           const side = u < 0 ? 0 : 1;
           const reach = Math.max(sideReach(sides[side], Math.min(v, chin)), 0.5 * widest[side]);
           const out = Math.abs(u) / reach;
-          // Strongest at the outline, and gone before the middle of the face and the edge of the area.
-          const bump = out < 1 ? smoothstep(0.1, 1, out) : 1 - smoothstep(1, 1.8, out);
-          const height = smoothstep(eyeLevel, eyeLevel + 0.55 * (chin - eyeLevel), v) * (1 - smoothstep(chin, chin + 0.4 * (chin - eyeLevel), v));
+          // Strongest at the outline, and gone before the middle of the face and the edge of the area. Beside the eyes
+          // it stays further out, so that they keep their shape.
+          const inner = 0.45 - 0.35 * smoothstep(eyeLevel, eyeLevel + 0.4 * (chin - eyeLevel), v);
+          const bump = out < 1 ? smoothstep(inner, 1, out) : 1 - smoothstep(1, 1.8, out);
+          // The temples come in with the cheeks. A round face would bulge above narrowed cheeks otherwise.
+          const height = smoothstep(eyeLevel - 0.8 * (eyeLevel - forehead), eyeLevel + 0.35 * (chin - eyeLevel), v)
+            * (1 - smoothstep(chin, chin + 0.4 * (chin - eyeLevel), v));
           const push = Math.sign(u) * 0.12 * settings.slim / 100 * reach * bump * height * balance[side];
-          offsets[i] += push * cos;
-          offsets[i + 1] += push * sin;
+          // The chin comes up a little, so that a narrower face does not look long. The mouth moves up with it.
+          const lift = smoothstep(eyeLevel + 0.15 * (chin - eyeLevel), chin, v) * (1 - smoothstep(chin, chin + 0.55 * (chin - eyeLevel), v))
+            * (1 - smoothstep(widest[side], widest[side] + 0.45 * face.width, Math.abs(u)));
+          const raise = 0.08 * settings.slim / 100 * (chin - eyeLevel) * lift;
+          offsets[i] += push * cos - raise * sin;
+          offsets[i + 1] += push * sin + raise * cos;
         }
-        offsets[i] *= own[cell];
-        offsets[i + 1] *= own[cell];
+        // There is nothing to take from beyond the photo, which may end right below the chin.
+        const room = 0.2 * face.width;
+        offsets[i] *= own[cell] * smoothstep(0, room, Math.min(x - face.left, face.left + face.areaWidth - x));
+        offsets[i + 1] *= own[cell] * smoothstep(0, room, Math.min(y - face.top, face.top + face.areaHeight - y));
       }
     }
     return { columns, rows, offsets };
   }
 
   // Bring one face to the size it is drawn at, with the changes applied.
-  function correct(image, face, measured, settings, drawnScale) {
+  function correct(image, face, measured, settings, scale) {
     const { map, own, skin } = measured;
     const tones = tonesOf(measured, face, settings);
     const shape = shapeOf(measured, face, settings);
-    const { canvas, drawing, pixels } = readArea(image, face, Math.min(1, drawnScale, largestPatch / Math.max(face.areaWidth, face.areaHeight)));
-    const { width, height, data } = pixels;
-    const from = shape ? data.slice() : data;
+    // Reading a large photo takes long, so its pixels stay for the next change.
+    if (measured.area?.scale !== scale) measured.area = { scale, ...readArea(image, face, scale) };
+    const { canvas, pixels: { width, height, data: from } } = measured.area;
+    const pixels = new ImageData(from.slice(), width, height);
+    const { data } = pixels;
     const toMap = map.width / width;
     const toPatch = width / face.areaWidth;
     const lastColumn = map.width - 1.001;
@@ -471,23 +568,26 @@ const faceRetouch = (() => {
         data[i + 3] *= changed > 0.5 ? 1 : changed * 2;
       }
     }
-    drawing.putImageData(pixels, 0, 0);
+    measured.area.drawing.putImageData(pixels, 0, 0);
     return canvas;
   }
 
-  // Corrected pictures of the faces, each with the area of the photo it covers. `drawnScale` is output pixels for each photo pixel.
-  function patches(image, faces, settings, drawnScale) {
+  // Corrected pictures of the faces, each with the area of the photo it covers. `drawnScale` is output pixels for each
+  // photo pixel, and a draft is for a control that is still moving.
+  function patches(image, faces, settings, drawnScale, isDraft) {
     if (!faces?.length || !changes(settings)) return [];
     if (kept?.image !== image || kept.faces !== faces) {
       const placed = faces.map((points) => place(points, image));
       kept = { image, faces, placed, measured: [], key: "", patches: [] };
     }
-    const key = JSON.stringify([settings, drawnScale]);
+    const key = JSON.stringify([settings, drawnScale, isDraft]);
     if (kept.key !== key) {
       const { placed, measured } = kept;
       kept.patches = placed.map((face, i) => {
         measured[i] ??= measure(image, face, placed.filter((other) => other !== face));
-        return { canvas: correct(image, face, measured[i], settings, drawnScale), area: [face.left, face.top, face.areaWidth, face.areaHeight] };
+        const longest = Math.max(face.areaWidth, face.areaHeight);
+        const scale = Math.min(1, drawnScale, (isDraft ? largestDraft : largestPatch) / longest);
+        return { canvas: correct(image, face, measured[i], settings, scale), area: [face.left, face.top, face.areaWidth, face.areaHeight] };
       });
       kept.key = key;
     }

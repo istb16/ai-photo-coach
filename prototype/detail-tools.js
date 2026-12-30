@@ -47,7 +47,7 @@ const detailTools = (() => {
     photoAdjustments.suggest({ detail: { ...chosen, kind: target.value } });
   });
   amount.addEventListener("input", () => {
-    if (source) photoAdjustments.suggest({ detail: { ...chosen, amount: amount.valueAsNumber } });
+    if (source) photoAdjustments.suggest({ detail: { ...chosen, amount: amount.valueAsNumber } }, true);
   });
   photoDetail.onChange((item, inProgress) => {
     if (inProgress) {

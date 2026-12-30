@@ -94,8 +94,9 @@ def upload(image):
         return {"name": "face.png", "mimeType": "image/png", "buffer": stream.getvalue()}
 
 
-def open_page(browser, url, answers=None, delay=0):
+def open_page(browser, url, answers=None, delay=0, detection=False):
     page = browser.new_page(**PHONE)
+    page.add_init_script("localStorage.setItem('ai-photo-coach-choices', '{\"camera\": {\"detection\": %s}}')" % str(detection).lower())
     if answers:
         page.add_init_script(simulated_detector(answers) + f"window.detectorDelay = {delay};")
     errors = record_errors(page)
@@ -145,7 +146,7 @@ def check_corrections(browser, url):
     expect(status).to_contain_text("約20 MB")
     original_file = download(page, "JPEGを保存").read_bytes()
     original = saved(page)
-    # Opening the tool loads nothing. The first correction does.
+    # With automatic detection off, opening the tool loads nothing. The first correction does.
     assert page.evaluate("window.createdWorkers") == 0
     set_amount(page, "美肌")
     expect(status).to_have_text("顔を探しています。")
@@ -190,7 +191,7 @@ def check_corrections(browser, url):
         return count(image, box(EYES[0], 70), lambda red, green, blue: min(red, green, blue) > 215)
 
     set_amount(page, "目の大きさ")
-    assert eye_size(saved(page)) > eye_size(original) * 1.1, (eye_size(saved(page)), eye_size(original))
+    assert eye_size(saved(page)) > eye_size(original) * 1.3, (eye_size(saved(page)), eye_size(original))
     undo(page)
 
     def width(image, height):
@@ -200,7 +201,16 @@ def check_corrections(browser, url):
     set_amount(page, "小顔")
     slim = saved(page)
     assert width(slim, 140) < width(original, 140) * 0.95, (width(slim, 140), width(original, 140))
-    assert abs(width(slim, -160) - width(original, -160)) <= 3, "The forehead keeps its width"
+    # The temples come in too, less than the cheeks, and the top of the forehead stays.
+    share = {height: width(slim, height) / width(original, height) for height in (-320, -120, -20, 140)}
+    assert share[-320] > 0.99 and share[140] - 0.01 < share[-20] < share[-120] < 0.975, share
+    # The chin comes up a little as well.
+    def chin(image):
+        return count(image, (MIDDLE[0], MIDDLE[1] + 250, MIDDLE[0] + 1, SIZE[1]), lambda red, green, blue: red > blue + 30)
+
+    assert 20 <= chin(original) - chin(slim) <= 45, (chin(original), chin(slim))
+    # The eyes keep their shape.
+    assert abs(eye_size(slim) / eye_size(original) - 1) < 0.06, (eye_size(slim), eye_size(original))
     assert abs(slim.getpixel((5, 840))[2] - WALL[2]) < 4
 
     # Corrections work together with the finish and the level, and in the size of the original.
@@ -235,6 +245,42 @@ def check_messages(browser, url):
     page.evaluate("window.online = true")
     set_amount(page, "シワ")
     expect(page.locator("#face-status")).to_contain_text("顔が見つかりませんでした")
+    page.close()
+
+
+def check_waiting(browser, url):
+    """With automatic detection on, the look starts with the tool. A moving slider draws once per frame at most."""
+    page, errors = open_page(browser, url, found_face(), delay=500, detection=True)
+    choose(page, upload(drawn_face()))
+    frame, status = page.locator(".preview-frame"), page.locator("#face-status")
+    expect(status).to_have_text("顔を探しています。")
+    expect(frame).to_have_attribute("data-working", "")
+    expect(status).to_contain_text("顔を見つけました")
+    expect(frame).not_to_have_attribute("data-working", "")
+    # Finding a face changes nothing about the picture, and it stays ready to save.
+    expect(page.locator("#save")).to_be_enabled()
+    draws = page.evaluate("""async () => {
+        const wait = (time) => new Promise((resolve) => { setTimeout(resolve, time); });
+        const slider = document.querySelector("#face-amount");
+        const sizes = [];
+        const {patches} = faceRetouch;
+        faceRetouch.patches = (...args) => {
+            const result = patches(...args);
+            sizes.push(Math.max(result[0].canvas.width, result[0].canvas.height));
+            return result;
+        };
+        for (let value = 5; value <= 100; value += 5) {
+            slider.value = value;
+            slider.dispatchEvent(new Event("input"));
+        }
+        const waits = document.querySelector("#save").disabled;
+        const shown = document.querySelector("#face-value").value;
+        await wait(1500);
+        return {sizes, waits, shown};
+    }""")
+    assert draws["waits"] and draws["shown"] == "100%", draws
+    assert len(draws["sizes"]) == 2 and draws["sizes"][0] <= 800 < draws["sizes"][1], draws
+    assert not errors, errors
     page.close()
 
 
@@ -286,6 +332,7 @@ if __name__ == "__main__":
     with open_browser(args.browser) as browser:
         check_corrections(browser, args.url)
         check_messages(browser, args.url)
+        check_waiting(browser, args.url)
         check_rows(browser, args.url)
         if args.browser == "chromium":
             check_real_face(browser, args.url)

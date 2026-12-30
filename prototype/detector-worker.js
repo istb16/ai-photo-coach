@@ -5,6 +5,7 @@ import { createFaceModel } from "./face-model.js";
 import { createFacePointsModel } from "./face-points.js";
 import { createObjectModel, modelSize, withOutlinedDish } from "./object-model.js";
 import { createOutlineModel } from "./outline-model.js";
+import { createPeopleModel } from "./people-model.js";
 
 // Answer the page's messages about one picture at a time, with the models that the picture needs.
 const slowestOutline = 1500;
@@ -23,6 +24,7 @@ let processing = false;
 const faces = optionalModel(createFaceModel);
 const facePoints = optionalModel(createFacePointsModel);
 const outlines = optionalModel(createOutlineModel);
+const people = optionalModel(createPeopleModel);
 const blurs = optionalModel(createBlurModel);
 let slowOutlines = 0;
 
@@ -44,6 +46,10 @@ function optionalModel(create) {
     load() {
       request ??= create(ort).then((model) => { holder.model = model; }, () => {}).then(() => { holder.settled = true; });
       return request;
+    },
+    use(model) {
+      request = Promise.resolve();
+      Object.assign(holder, { model, settled: true });
     },
   };
   return holder;
@@ -112,6 +118,12 @@ async function findOutline(pixels, content, wanted, subjects, waits) {
   return isPerson ? null : outline;
 }
 
+// Null means that the model cannot run here, so that the outline has to do.
+async function cutOutPeople({ buffer, content }) {
+  await people.load();
+  return people.model ? people.model(new Uint8ClampedArray(buffer), modelSize, content) : null;
+}
+
 async function findObjects(pixels, content, { findsFood, findsPlush, findsGuesses, outline: wanted, waitsForModels }) {
   if (!objectModel || wanted?.point) return { subjects: [], guesses: [] };
   if (findsPlush) return { subjects: await objectModel.findToys(pixels, content), guesses: [] };
@@ -150,12 +162,14 @@ const answers = {
   frame: async (message) => ({ type: "result", ...await examine(message) }),
   compare: async (message) => ({ type: "compared", sides: await compareSubject(message) }),
   matte: async (message) => ({ type: "matte", matte: await cutOut(message) }),
+  people: async (message) => ({ type: "people", matte: await cutOutPeople(message) }),
   faces: async (message) => ({ type: "faces", faces: await findFacesOnly(message) }),
   facePoints: async (message) => ({ type: "facePoints", ...await findFacePoints(message) }),
   blur: async (message) => ({ type: "blur", blur: await measureBlur(message) }),
 };
 
-async function prepare(runtime, wasmBinary, threads) {
+// Correcting faces does without the large detection model. One model has to load here, since that starts the runtime.
+async function prepare(runtime, wasmBinary, threads, onlyFaces) {
   Object.assign(runtime.env.wasm, {
     numThreads: threads,
     proxy: false,
@@ -167,24 +181,26 @@ async function prepare(runtime, wasmBinary, threads) {
     initTimeout: threads > 1 ? 10000 : 0,
   });
   runtime.env.logLevel = "error";
-  objectModel = await createObjectModel(runtime);
+  if (onlyFaces) faces.use(await createFaceModel(runtime));
+  else objectModel = await createObjectModel(runtime);
   ort = runtime;
+  if (onlyFaces) facePoints.load();
 }
 
 // A runtime that failed to start cannot start again, so going on without threads takes a second copy of it.
-async function prepareWithoutThreads(wasmBinary) {
-  await prepare(await import(`${runtimeFolder}ort.wasm.min.isolated.mjs?threads=1`), wasmBinary, 1);
+async function prepareWithoutThreads(wasmBinary, onlyFaces) {
+  await prepare(await import(`${runtimeFolder}ort.wasm.min.isolated.mjs?threads=1`), wasmBinary, 1, onlyFaces);
 }
 
-async function start() {
-  if (objectModel) return;
+async function start({ onlyFaces = false }) {
+  if (ort) return;
   try {
     const wasmBinary = await fetchRuntime();
     try {
-      await prepare(threadedRuntime, wasmBinary, mostThreads);
+      await prepare(threadedRuntime, wasmBinary, mostThreads, onlyFaces);
     } catch (error) {
       if (mostThreads === 1) throw error;
-      await prepareWithoutThreads(wasmBinary);
+      await prepareWithoutThreads(wasmBinary, onlyFaces);
     }
     self.postMessage({ type: "ready" });
   } catch {
@@ -194,7 +210,7 @@ async function start() {
 
 self.addEventListener("message", async ({ data }) => {
   if (data.type === "init") {
-    start();
+    start(data);
     return;
   }
   if (!(data.type in answers) || processing) return;
