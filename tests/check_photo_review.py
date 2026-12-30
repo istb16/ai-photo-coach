@@ -19,12 +19,16 @@ SIMULATED_DETECTOR = """
     window.testOutline = undefined;
     window.testGuesses = [];
     window.testLooks = [];
+    window.photoLooks = 0;
     window.closerLooks = 0;
     window.testBlur = null;
     window.blurLooks = 0;
 """ + simulated_detector("""{
     frame: ({outline, waitsForModels, findsGuesses}) => {
-        if (waitsForModels) window.photoOutline = outline;
+        if (waitsForModels) {
+            window.photoOutline = outline;
+            window.photoLooks += 1;
+        }
         // In automatic mode, only a look at the whole photo asks for an outline.
         const closer = waitsForModels && findsGuesses && !outline;
         if (closer) return window.testLooks[window.closerLooks++] ?? {};
@@ -206,6 +210,15 @@ def check_ties(page):
         ([horse, {**foal, "kind": "vehicle"}], None), ([horse], larger),
     ):
         assert page.evaluate(settle, subjects) == expected, (subjects, expected)
+    # The smaller person was a rival for the main subject, and turning away would still push them out of the picture.
+    adult = {**PERSON, "left": 0.45, "top": 0.15, "width": 0.4, "height": 0.8, "confidence": 0.7}
+    child = {**PERSON, "left": 0.2, "top": 0.5, "width": 0.17, "height": 0.42, "confidence": 0.88}
+    left, company = page.evaluate("""(subjects) => {
+        const settled = settleTie(subjects);
+        const main = withCompany(mainSubject(settled, "auto"), settled);
+        return [main.left, main.company];
+    }""", [adult, child])
+    assert left == 0.45 and company == {"left": True, "right": False, "above": False, "below": False}, (left, company)
 
 
 def check_measurements(page):
@@ -361,6 +374,14 @@ def check_chosen_photo(browser, url):
         expect_found(found)
         assert page.evaluate("window.closerLooks") == count, (guesses, looks)
     page.evaluate("window.testGuesses = []")
+
+    # One small subject gets a closer look. A group of things does not, because the look could not improve its frame.
+    cherry = {"left": 0.3, "top": 0.4, "width": 0.1, "height": 0.13, "kind": "food", "confidence": 0.6}
+    for subjects, count in (([cherry], 2), ([cherry, {**cherry, "left": 0.5}], 1)):
+        page.evaluate("window.photoLooks = 0")
+        choose(street(), subjects)
+        expect(status).not_to_have_text("写真を詳しく調べています。")
+        assert page.evaluate("window.photoLooks") == count, subjects
 
     # Something small of no known kind counts when it stands out. Something large may be part of a view.
     small = {"left": 0.12, "top": 0.4, "width": 0.12, "height": 0.2}
