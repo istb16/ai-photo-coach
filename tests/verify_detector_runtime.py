@@ -20,8 +20,8 @@ WHOLE_DISHES = ("food-03.jpg", "food-12.jpg")
 # Flowers that COCO takes for food or an animal, but the added part of the model finds. In the second photo, it wrongly
 # counts the butterfly on the flower as the plant.
 LOOKALIKES = ("flower-03.jpg", "flower-06.jpg")
-# Small things that COCO has no class for. The name of the last one is too uncertain, so only its place counts.
-ADDED_GOODS = {"object-07.jpg": "goods", "object-09.jpg": "goods", "object-10.jpg": "main"}
+# Small things that COCO has no class for.
+ADDED_GOODS = ("object-07.jpg", "object-09.jpg", "object-10.jpg")
 # Dishes that also need their outline, with the place of the whole plate. The labels only mark the food on it.
 OUTLINED_DISHES = {"food-06.jpg": (0.02, 0.18, 0.98, 0.88), "food-10.jpg": (0.09, 0, 1, 1)}
 
@@ -84,10 +84,10 @@ def verify_lookalikes(page):
 
 
 def verify_added_goods(page, boxes):
-    for name, kind in ADDED_GOODS.items():
+    for name in ADDED_GOODS:
         [subject] = detect(page, EVALUATION / name)["subjects"]
         found = (subject["left"], subject["top"], subject["left"] + subject["width"], subject["top"] + subject["height"])
-        assert subject["kind"] == kind, (name, subject)
+        assert subject["kind"] == "goods", (name, subject)
         assert all(abs(first - second) < 0.12 for first, second in zip(found, boxes[name])), (name, found)
 
 
