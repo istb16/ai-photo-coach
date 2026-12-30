@@ -21,7 +21,7 @@ const photoAdjustments = (() => {
   const lookStrength = document.querySelector("#look-strength");
   const lookAmount = document.querySelector("#look-amount");
   const lookValue = document.querySelector("#look-value");
-  const defaults = { brightness: 0, angle: 0, look: "none", amount: 100 };
+  const defaults = { brightness: 0, angle: 0, look: "none", amount: 100, face: faceRetouch.none };
   const finished = {
     person: t("人物に合わせて整えました。"), animal: t("動物に合わせて整えました。"), plant: t("植物に合わせて整えました。"),
     food: t("料理に合わせて整えました。"), dish: t("料理に合わせて整えました。"), drink: t("飲み物に合わせて整えました。"),
@@ -40,33 +40,43 @@ const photoAdjustments = (() => {
   // What the detector found so far goes with the choices, since the look depends on it.
   function get(item) {
     const choices = chosen(item);
-    return choices.look === "none" ? choices : { ...choices, content: photoCheck.content(item) };
+    return {
+      ...choices, content: choices.look === "none" ? null : photoCheck.content(item),
+      faces: faceRetouch.changes(choices.face) ? faceFinder.faces(item) : null,
+    };
+  }
+
+  // Draw onto the destination in pixels of the photo, turned around the middle of it.
+  function drawTurned(context, photo, [x, y, cropWidth, cropHeight], [left, top, drawWidth, drawHeight], angle, paint) {
+    const width = photo.naturalWidth;
+    const height = photo.naturalHeight;
+    const radians = angle * Math.PI / 180;
+    // Inscribe a centered rectangle with the original aspect ratio in the rotated image.
+    const inset = angle ? 1 / (Math.cos(radians) + Math.abs(Math.sin(radians)) * Math.max(width / height, height / width)) : 1;
+    context.save();
+    context.beginPath();
+    context.rect(left, top, drawWidth, drawHeight);
+    context.clip();
+    context.translate(left + drawWidth / 2, top + drawHeight / 2);
+    context.scale(drawWidth / (cropWidth * inset), drawHeight / (cropHeight * inset));
+    context.translate((width / 2 - x - cropWidth / 2) * inset, (height / 2 - y - cropHeight / 2) * inset);
+    context.rotate(radians);
+    context.translate(-width / 2, -height / 2);
+    paint();
+    context.restore();
   }
 
   function draw(context, photo, crop, destination, adjustments) {
-    const { angle, brightness, look = "none", amount } = adjustments;
-    if (!angle) {
-      context.drawImage(photo, ...crop, ...destination);
-    } else {
-      const width = photo.naturalWidth;
-      const height = photo.naturalHeight;
-      const radians = angle * Math.PI / 180;
-      const [x, y, cropWidth, cropHeight] = crop;
-      const [left, top, drawWidth, drawHeight] = destination;
-      // Inscribe a centered rectangle with the original aspect ratio in the rotated image.
-      const inset = 1 / (Math.cos(radians) + Math.abs(Math.sin(radians)) * Math.max(width / height, height / width));
-      context.save();
-      context.beginPath();
-      context.rect(left, top, drawWidth, drawHeight);
-      context.clip();
-      context.translate(left + drawWidth / 2, top + drawHeight / 2);
-      context.scale(drawWidth / (cropWidth * inset), drawHeight / (cropHeight * inset));
-      context.translate((width / 2 - x - cropWidth / 2) * inset, (height / 2 - y - cropHeight / 2) * inset);
-      context.rotate(radians);
-      context.drawImage(photo, -width / 2, -height / 2);
-      context.restore();
+    const { angle, brightness, look = "none", amount, face, faces } = adjustments;
+    if (angle) drawTurned(context, photo, crop, destination, angle, () => context.drawImage(photo, 0, 0));
+    else context.drawImage(photo, ...crop, ...destination);
+    const patches = faceRetouch.patches(photo, faces, face, destination[2] / crop[2]);
+    if (patches.length) {
+      drawTurned(context, photo, crop, destination, angle, () => {
+        for (const { canvas, area } of patches) context.drawImage(canvas, ...area);
+      });
     }
-    if (look !== "none" && amount) photoLook.draw(context, photo, destination, adjustments, [crop, angle]);
+    if (look !== "none" && amount) photoLook.draw(context, photo, destination, adjustments, [crop, angle, patches.length ? face : null]);
     if (!brightness) return;
     // Tint the photo pixels only, keeping transparent areas, padding and captions intact.
     context.save();
@@ -127,12 +137,14 @@ const photoAdjustments = (() => {
   }
 
   function refresh(item, original) {
+    faceTools.refresh(original ? item : null, chosen(item).face);
     if (item !== source) {
       setPicker(false);
       observation.textContent = "";
       lastRange = null;
     }
     if (!original || chosen(item).look === "none") photoLook.release();
+    if (!original || !faceRetouch.changes(chosen(item).face)) faceRetouch.release();
     source = item;
     image = original;
     brightness.disabled = straighten.disabled = looks.disabled = lookAmount.disabled = !image;
@@ -160,7 +172,7 @@ const photoAdjustments = (() => {
   function change() {
     if (!source || !image) return;
     edits.set(source, {
-      brightness: brightness.valueAsNumber, angle: straighten.valueAsNumber,
+      ...chosen(source), brightness: brightness.valueAsNumber, angle: straighten.valueAsNumber,
       look: looks.querySelector(":checked").value, amount: lookAmount.valueAsNumber,
     });
     changePhotoAdjustments();

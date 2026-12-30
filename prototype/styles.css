@@ -1088,16 +1088,29 @@ body:has(.camera-live) { overflow: hidden; }
 .editor-controls { display: flex; flex-direction: column; }
 #status { order: -1; }
 #status:not(:empty) { margin: 0 0 12px; }
-.tool-tabs { display: flex; order: -2; gap: 2px; margin-bottom: 16px; }
+/* Rows that hold more buttons than fit keep their size and scroll sideways. */
+.tool-tabs, .button-row { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+:is(.tool-tabs, .button-row):is([data-before], [data-after]) {
+  --before: #000;
+  --after: #000;
+  mask-image: linear-gradient(to right, var(--before), #000 32px, #000 calc(100% - 32px), var(--after));
+}
+:is(.tool-tabs, .button-row)[data-before] { --before: transparent; }
+:is(.tool-tabs, .button-row)[data-after] { --after: transparent; }
+/* With a mouse, sideways scrolling is awkward, and there is room for a second line. */
+@media (hover: hover) and (min-width: 731px) {
+  .tool-tabs, .tool-panel .button-row { flex-wrap: wrap; }
+}
+.tool-tabs { display: flex; order: -2; gap: 4px; margin-bottom: 16px; }
 .tool-tabs button {
   display: flex;
-  flex: 1;
+  flex: 1 0 auto;
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  min-width: 0;
+  min-width: 64px;
   min-height: 52px;
-  padding: 6px 0;
+  padding: 6px 8px;
   border-color: transparent;
   color: var(--muted);
   background: transparent;
@@ -1109,8 +1122,14 @@ body:has(.camera-live) { overflow: hidden; }
 .tool-panel :is(p, .source-size) { color: var(--muted); font-size: var(--text-note); }
 .tool-panel > :first-child, .tool-panel > :first-child > :first-child { margin-top: 0; }
 .tool-panel fieldset { margin-top: 12px; }
+.button-row { flex-wrap: nowrap; }
+.tool-panel .button-row { gap: 8px; margin-inline: -4px; padding: 4px; }
+.button-row label { flex: none; }
+.button-row span { white-space: nowrap; }
+.button-row output:empty { display: none; }
+#face-status { margin-top: 12px; }
 #tool-format fieldset { margin-block: 0; }
-.tool-panel :is(#bundle, #reset-brightness) { margin-top: 12px; }
+.tool-panel :is(#bundle, #reset-brightness, #reset-face) { margin-top: 12px; }
 .tool-panel .comparison-card { margin-top: 14px; }
 #editor-description, #tool-format #open-photos { margin-top: 8px; }
 /* Joined choices keep the format settings compact beside the picture. */
@@ -1168,6 +1187,7 @@ body:has(.camera-live) { overflow: hidden; }
   .editing .editor-controls .camera-held { margin: 0; padding: 8px 16px 0; }
   .editing #status:not(:empty) { margin: 0; padding: 8px 16px 0; }
   .editing .tool-panel { min-height: 0; padding: 10px 16px; overflow-y: auto; }
+  .editing .tool-panel .button-row { margin-inline: -16px; padding-inline: 16px; }
   .editing #position-hint, .editing #editor-description { display: none; }
   .editing .tool-tabs {
     flex: none;
@@ -1194,5 +1214,3 @@ body:has(.camera-live) { overflow: hidden; }
 @media (max-width: 430px) {
   :lang(en) #header-guide { display: none; }
 }
-/* English tool names differ more in length. */
-.tool-tabs:lang(en) button { flex: 1 1 auto; }

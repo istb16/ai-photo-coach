@@ -11,6 +11,7 @@ from browser_support import open_browser, parse_arguments, record_requests
 
 FACE_MODEL = "/models/yunet-2026may.ebafce4e.onnx"
 OUTLINE_MODEL = "/models/u2netp-160.919dd292.onnx"
+POINTS_MODEL = "/models/face-points.a4efef24.onnx"
 BLUR_MODEL = "/models/blur.0833b340.onnx"
 EVALUATION = Path(__file__).with_name("fixtures") / "evaluation"
 # Photos in which the detector finds no known kind, but one thing stands out.
@@ -268,6 +269,47 @@ def verify_blur(browser, url):
     context.close()
 
 
+def find_face_points(page, path, box=None):
+    """Ask for the points on the face in one [left, top, right, bottom] part of a photo."""
+    with Image.open(path) as source:
+        face = source.convert("RGBA").crop(box or (0, 0, *source.size)).resize((256, 256))
+    return page.evaluate("""data => {
+        const {buffer} = Uint8ClampedArray.from(atob(data), ch => ch.charCodeAt(0));
+        return window.sendDetectorFixture({type: "facePoints", buffer}, [buffer]);
+    }""", base64.b64encode(face.tobytes()).decode("ascii"))
+
+
+def verify_face_points(browser, url):
+    """The points of a face load only when asked for, and a picture without a face gets a low score."""
+    context = browser.new_context()
+    requests = record_requests(context)
+    page = context.new_page()
+    assert page.goto(url, wait_until="load").ok
+    start_worker(page)
+    fixtures = EVALUATION.parent / "composition"
+    detect(page, fixtures / "full-body.jpg")
+    assert not any(urlsplit(request).path == POINTS_MODEL for request in requests), requests
+    with Image.open(fixtures / "full-body.jpg") as photo:
+        [face] = detect(page, fixtures / "full-body.jpg")["faces"] or [None]
+        width, height = photo.size
+    x, y = (face["left"] + face["width"] / 2) * width, (face["top"] + face["height"] / 2) * height
+    reach = 0.75 * max(face["width"] * width, face["height"] * height)
+    found = find_face_points(page, fixtures / "full-body.jpg", [round(edge) for edge in (x - reach, y - reach, x + reach, y + reach)])
+    assert found["score"] > 0 and len(found["points"]) == 478, found["score"]
+    top, right_eye, left_eye, chin = (found["points"][index] for index in (10, 33, 263, 152))
+    assert top["y"] < right_eye["y"] < chin["y"] and right_eye["x"] < left_eye["x"], (top, right_eye, left_eye, chin)
+    assert find_face_points(page, fixtures / "pizza.jpg")["score"] < 0
+    context.close()
+
+    context = browser.new_context()
+    context.route("**" + POINTS_MODEL, lambda route: route.abort())
+    page = context.new_page()
+    assert page.goto(url, wait_until="load").ok
+    start_worker(page)
+    assert find_face_points(page, fixtures / "full-body.jpg") == {"type": "unavailable"}
+    context.close()
+
+
 def verify_missing_face_model(browser, url):
     context = browser.new_context()
     context.route("**" + FACE_MODEL, lambda route: route.abort())
@@ -366,5 +408,6 @@ if __name__ == "__main__":
         verify_threads(browser, args.url)
         if args.browser == "chromium":
             verify_missing_face_model(browser, args.url)
+            verify_face_points(browser, args.url)
             verify_outlines(browser, args.url)
     print(f"{args.browser}: real detector initialization and offline inference passed.")
