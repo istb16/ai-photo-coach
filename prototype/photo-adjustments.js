@@ -16,18 +16,35 @@ const photoAdjustments = (() => {
   const instructions = document.querySelector("#level-line-help");
   const drawing = preview.getContext("2d");
   const edits = new WeakMap();
-  const defaults = { brightness: 0, angle: 0 };
+  const looks = document.querySelector("#looks");
+  const lookStatus = document.querySelector("#look-status");
+  const lookStrength = document.querySelector("#look-strength");
+  const lookAmount = document.querySelector("#look-amount");
+  const lookValue = document.querySelector("#look-value");
+  const defaults = { brightness: 0, angle: 0, look: "none", amount: 100 };
+  const finished = {
+    person: t("人物に合わせて整えました。"), animal: t("動物に合わせて整えました。"), plant: t("植物に合わせて整えました。"),
+    food: t("料理に合わせて整えました。"), dish: t("料理に合わせて整えました。"), drink: t("飲み物に合わせて整えました。"),
+  };
+  const lookHelp = t(lookStatus.textContent);
   const initialHelp = instructions.textContent;
   let source = null;
   let image = null;
   let firstPoint = null;
   let lastRange;
 
-  function get(item) {
+  function chosen(item) {
     return edits.get(item) ?? defaults;
   }
 
-  function draw(context, photo, crop, destination, { angle, brightness }) {
+  // What the detector found so far goes with the choices, since the look depends on it.
+  function get(item) {
+    const choices = chosen(item);
+    return choices.look === "none" ? choices : { ...choices, content: photoCheck.content(item) };
+  }
+
+  function draw(context, photo, crop, destination, adjustments) {
+    const { angle, brightness, look = "none", amount } = adjustments;
     if (!angle) {
       context.drawImage(photo, ...crop, ...destination);
     } else {
@@ -49,6 +66,7 @@ const photoAdjustments = (() => {
       context.drawImage(photo, -width / 2, -height / 2);
       context.restore();
     }
+    if (look !== "none" && amount) photoLook.draw(context, photo, destination, adjustments, [crop, angle]);
     if (!brightness) return;
     // Tint the photo pixels only, keeping transparent areas, padding and captions intact.
     context.save();
@@ -99,41 +117,65 @@ const photoAdjustments = (() => {
     }
   }
 
+  function refreshLookStatus(look) {
+    const state = photoCheck.state(source);
+    const message = state === "none" ? lookHelp : look === "none" ? ""
+      : state === "waiting" ? t("写っているものを調べています。")
+        : finished[photoCheck.content(source)?.kind] ?? t("写真に合わせて整えました。");
+    if (lookStatus.textContent !== message) lookStatus.textContent = message;
+    lookStatus.hidden = !message;
+  }
+
   function refresh(item, original) {
     if (item !== source) {
       setPicker(false);
       observation.textContent = "";
       lastRange = null;
     }
+    if (!original || chosen(item).look === "none") photoLook.release();
     source = item;
     image = original;
-    brightness.disabled = straighten.disabled = !image;
+    brightness.disabled = straighten.disabled = looks.disabled = lookAmount.disabled = !image;
     pickLine.disabled = !image || !drawing;
     if (!image) {
       resetBrightness.disabled = resetLevel.disabled = true;
       return;
     }
-    const { brightness: amount, angle } = get(source);
-    brightness.value = String(amount);
-    brightnessValue.value = String(amount);
+    const { brightness: level, angle, look, amount } = chosen(source);
+    looks.querySelector(`[value="${look}"]`).checked = true;
+    lookStrength.hidden = look === "none";
+    lookAmount.value = String(amount);
+    lookValue.value = `${amount}%`;
+    refreshLookStatus(look);
+    brightness.value = String(level);
+    brightnessValue.value = String(level);
     straighten.value = String(angle);
     straightenValue.value = `${angle}°`;
     notice.hidden = !angle;
-    resetBrightness.disabled = !amount;
+    resetBrightness.disabled = !level;
     resetLevel.disabled = !angle;
     refreshObservation();
   }
 
   function change() {
     if (!source || !image) return;
-    edits.set(source, { brightness: brightness.valueAsNumber, angle: straighten.valueAsNumber });
+    edits.set(source, {
+      brightness: brightness.valueAsNumber, angle: straighten.valueAsNumber,
+      look: looks.querySelector(":checked").value, amount: lookAmount.valueAsNumber,
+    });
     changePhotoAdjustments();
+  }
+
+  // Draw a photo again when more is known about it. One that is not shown now only needs its carousel prepared again.
+  function redraw(item) {
+    if (item === source && image) changePhotoAdjustments();
+    else if (entries.some((entry) => entry.source === item)) invalidateCarousel();
   }
 
   // Put a suggested value in the controls, where the person sees the result and can change it.
   function suggest(change) {
     if (!source || !image) return;
-    edits.set(source, { ...get(source), ...change });
+    edits.set(source, { ...chosen(source), ...change });
     changePhotoAdjustments();
   }
 
@@ -161,6 +203,15 @@ const photoAdjustments = (() => {
     pickLine.focus();
     change();
   });
+  looks.addEventListener("change", () => {
+    if (!source || !image) return;
+    // The first look at a photo finds out what is in it. The light and color of the whole photo do until then.
+    if (chosen(source).look === "none") {
+      photoCheck.check(source, { genre: "auto", findsSubjects: cameraOptions.detection, guided: false });
+    }
+    change();
+  });
+  lookAmount.addEventListener("input", change);
   brightness.addEventListener("input", change);
   straighten.addEventListener("input", change);
   resetBrightness.addEventListener("click", () => {
@@ -175,5 +226,5 @@ const photoAdjustments = (() => {
     change();
   });
 
-  return { get, suggest, draw, refresh, refreshObservation };
+  return { get, suggest, redraw, draw, refresh, refreshObservation };
 })();

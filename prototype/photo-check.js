@@ -127,6 +127,19 @@ const photoCheck = (() => {
     return waiting.some((job) => job.source === source) ? "waiting" : "none";
   }
 
+  // What the photo shows, for the look that suits it. Null until it has been checked, or when nothing was looked for.
+  function content(source) {
+    const result = results.get(source);
+    if (!result) return null;
+    const { context: { genre, intent }, seen } = result;
+    if (!seen) return genre === "landscape" ? { kind: "view", area: null, hasPeople: false } : null;
+    const main = mainSubject(seen.subjects, genre, intent);
+    return {
+      kind: main?.kind ?? (seen.subjects.length ? "other" : "view"), area: main ?? null,
+      hasPeople: seen.faces.length > 0 || seen.subjects.some(({ kind }) => kind === "person"),
+    };
+  }
+
   function visibleArea(size, { fit, position, ratio }) {
     if (fit !== "cover") return wholePhoto;
     const [x, y, width, height] = coverFrame(size.width, size.height, ratio, position / 100);
@@ -162,7 +175,7 @@ const photoCheck = (() => {
         light: measureLight(pixels, sampleWidth, sampleHeight),
         comparison: subject && measureSubject(pixels, sampleWidth, sampleHeight, visiblePart(subject)),
         sides,
-        tilt: null, shake: null, exposureChanged: exposureChanged || adjustments.brightness !== 0,
+        tilt: null, shake: null, exposureChanged: exposureChanged || adjustments.brightness !== 0 || adjustments.look !== "none",
       },
     };
   }
@@ -194,5 +207,5 @@ const photoCheck = (() => {
     return { judged, findings: [...best.values()].slice(0, 3) };
   }
 
-  return { check, pause, resume, state, review, onChange: (listener) => { onChange = listener; } };
+  return { check, pause, resume, state, content, review, onChange: (listener) => { onChange = listener; } };
 })();

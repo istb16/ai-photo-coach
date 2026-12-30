@@ -81,6 +81,8 @@ const photoAdvice = (() => {
   });
   photoCheck.onChange((source) => {
     shotReview.refreshAdvice();
+    // The look depends on what is in the photo, so finish it again.
+    if (photoAdjustments.get(source).look !== "none") photoAdjustments.redraw(source);
     if (source === activeSource()) refresh();
   });
 

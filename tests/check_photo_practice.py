@@ -244,7 +244,7 @@ def check_missions(page, url):
             contain = page.locator('#framing input[value="contain"]')
             cover.check()
             page.locator("#position").press("End")
-            open_tool(page, "明るさ")
+            open_tool(page, "補正")
             page.locator("#brightness").press("End")
         check_saved(editor_save, 0, first_size)
         back.click()

@@ -217,7 +217,7 @@ function render() {
   const source = activeSource();
   const adjustments = photoAdjustments.get(source);
   const preserveCameraJPEG = original && source.cameraJPEG
-    && !adjustments.angle && !adjustments.brightness
+    && !adjustments.angle && !adjustments.brightness && adjustments.look === "none"
     && image.naturalWidth === layout.width && image.naturalHeight === layout.height;
   if (original) {
     previewFrame.style.aspectRatio = String(ratio);
