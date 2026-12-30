@@ -18,7 +18,7 @@ PRODUCTION = "https://aipc.tk3.biz"
 GUIDE_PATHS = {"ja": "/guides/ja.html", "en": "/guides/en.html"}
 ADVICE_PATHS = ("/guides/advice-ja.html", "/guides/advice-en.html")
 LANGUAGES = {
-    "ja": ("English", "カメラで試す", "写真を整える", ("通常の写真", "投稿", "1枚", "カルーセル", "ストーリーズ")),
+    "ja": ("English", "カメラで試す", "写真の編集", ("通常の写真", "投稿", "1枚", "カルーセル", "ストーリーズ")),
     "en": ("日本語", "Try the camera", "Edit a photo", ("Regular photo", "Post", "Single photo", "Carousel", "Story")),
 }
 # Each guide opens the app in its own language, with these labels.

@@ -68,7 +68,7 @@ const photoAdvice = (() => {
     start.hidden = state !== "none";
     start.disabled = !ready;
     listFindings(list, result?.findings ?? []);
-    const message = state === "none" ? t("写真を端末の中で調べて、直し方と撮り直し方を提案します。自動検出がオンなら、初回に約18 MBを取得します。")
+    const message = state === "none" ? t("写真を端末の中で調べて、直し方と撮り直し方を提案します。自動検出がオンなら、初回に約20 MBを取得します。")
       : state === "waiting" ? t("写真を詳しく調べています。")
         : !result ? t("この写真は調べられませんでした。") : result.findings.length ? "" : t("気になる点は見つかりませんでした。");
     if (status.textContent !== message) status.textContent = message;

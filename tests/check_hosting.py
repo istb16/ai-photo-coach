@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -35,6 +36,10 @@ def check_cached_names():
     for path in models:
         digest = hashlib.sha256((site / path[1:]).read_bytes()).hexdigest()
         assert path.endswith(f".{digest[:8]}.onnx"), f"{path} must carry {digest[:8]}, the start of its SHA-256"
+    total = sum((site / path[1:]).stat().st_size for path in CACHED_FILES)
+    for page in ("index.html", "camera-subject.js", "photo-advice.js", "messages-en.js"):
+        stated = set(re.findall(r"(\d+) MB", (site / page).read_text(encoding="utf-8")))
+        assert stated == {str(round(total / 1e6))}, f"{page} says {stated} MB, but detection downloads {total} bytes"
     versions = {path.split("/")[3] for path in runtime}
     assert len(versions) == 1, versions
     version = versions.pop()
