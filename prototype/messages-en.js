@@ -108,6 +108,7 @@ if (appLanguage === "en") {
     "おまかせ補正": "Auto enhance",
     "HDR風": "HDR look",
     "仕上げの強さ": "Strength",
+    "強さ": "Strength",
     "写真に合わせて明るさと色を整えます。自動検出がオンなら、初回に約20 MBを取得します。": "Adjusts light and color to suit the photo. If auto detection is on, the first use downloads about 20 MB.",
     "写っているものを調べています。": "Checking what is in the photo.",
     "写真に合わせて整えました。": "Adjusted to suit the photo.",
