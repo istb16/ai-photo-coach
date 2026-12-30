@@ -265,6 +265,8 @@ legend, .position-controls label { font-size: var(--text-note); font-weight: 700
   height: 100%;
   object-fit: cover;
 }
+/* Not display or visibility: the hidden picture has to keep playing. */
+.camera-frame.connecting video { opacity: 0; }
 .camera-frame.mirrored video { transform: scaleX(-1); }
 .camera-placeholder, .camera-crop, .camera-grid { position: absolute; inset: 0; }
 .camera-crop { pointer-events: none; }

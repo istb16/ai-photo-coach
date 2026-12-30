@@ -116,7 +116,7 @@ function currentSubject(now, intent, pixels) {
 }
 
 function checkFrame() {
-  if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth || !video.videoHeight) {
+  if (!pictureReady || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth || !video.videoHeight) {
     shutter.disabled = true;
     return;
   }

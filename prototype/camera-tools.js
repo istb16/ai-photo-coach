@@ -23,6 +23,7 @@ const cameraTools = (() => {
   let lockedTrack = null;
   let zoom = 1;
   let zoomChanged = false;
+  let zoomRequest = Promise.resolve();
   let countdownTimer = null;
   const timerSteps = [0, 3, 10];
   let timerChoice = 0;
@@ -123,7 +124,11 @@ const cameraTools = (() => {
     return true;
   }
 
-  async function applyZoom(level) {
+  function applyZoom(level) {
+    zoomRequest = requestZoom(level);
+  }
+
+  async function requestZoom(level) {
     const requested = track;
     zoom = level;
     zoomChanged = true;
@@ -271,7 +276,7 @@ const cameraTools = (() => {
   });
 
   return {
-    sync, hold, zoomLevel: () => zoom, resetZoom: () => { zoom = 1; },
+    sync, hold, zoomLevel: () => zoom, zoomApplied: () => zoomRequest, resetZoom: () => { zoom = 1; },
     timerSeconds, startCountdown, cancelCountdown, isCounting: () => countdownTimer !== null,
     exposureChanged, exposureFactor, applyExposure, closeExposure: () => showExposure(false),
   };

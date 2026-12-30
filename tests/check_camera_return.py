@@ -41,6 +41,45 @@ SLOW_CAMERA = """
 """
 
 
+# Every start delivers wide frames at 0.5x first, and turns them upright a moment later.
+UNSETTLED_CAMERA = """
+    navigator.mediaDevices.getUserMedia = async ({video}) => {
+        const canvas = document.createElement("canvas");
+        [canvas.width, canvas.height] = [800, 600];
+        const drawing = canvas.getContext("2d");
+        const stream = canvas.captureStream(30);
+        const [track] = stream.getVideoTracks();
+        window.zoom = 0.5;
+        track.getConstraints = () => video;
+        track.getCapabilities = () => ({zoom: {min: 0.5, max: 4}});
+        track.getSettings = () => ({zoom: window.zoom, facingMode: "environment"});
+        track.applyConstraints = async (constraints) => {
+            await new Promise((resolve) => { setTimeout(resolve, 100); });
+            window.zoom = constraints.advanced[0].zoom ?? window.zoom;
+        };
+        setTimeout(() => { [canvas.width, canvas.height] = [600, 800]; }, 400);
+        const paint = () => {
+            if (track.readyState !== "live") return;
+            drawing.fillStyle = "#b2c1b5";
+            drawing.fillRect(0, 0, canvas.width, canvas.height);
+            requestAnimationFrame(paint);
+        };
+        paint();
+        return stream;
+    };
+    window.watchPicture = () => {
+        const video = document.querySelector("#camera-video");
+        if (video?.srcObject && video.videoWidth && getComputedStyle(video).opacity !== "0") {
+            const {x, y, width, height} = video.parentElement.getBoundingClientRect();
+            const now = [x, y, width, height].map(Math.round).join(" ")
+                + ` ${video.videoWidth}x${video.videoHeight} ${window.zoom}`;
+            if (window.shown.at(-1) !== now) window.shown.push(now);
+        }
+        requestAnimationFrame(window.watchPicture);
+    };
+"""
+
+
 def leave(page):
     page.evaluate(SHOW_PAGE, True)
     assert page.evaluate(RUNNING) == 0
@@ -189,6 +228,41 @@ def check_reload(browser, url, mode):
     context.close()
 
 
+def check_settling(browser, url):
+    """The first frames are sideways and zoomed out, as on some iPhones. The person never sees them."""
+    context = browser.new_context(**PHONE)
+    page = context.new_page()
+    errors = record_errors(page)
+    page.add_init_script(UNSETTLED_CAMERA)
+    page.goto(url)
+    page.locator("#splash").click()
+    page.evaluate("showView('camera')")
+    select_format(page, "original")
+    set_camera_option(page, "ズーム", True)
+    page.evaluate("window.shown = []; watchPicture()")
+    settled = "0 90 390 520 600x800 1"
+    page.locator("#camera-start").click()
+    expect(page.locator("#shutter")).to_be_enabled()
+    page.wait_for_timeout(300)
+    assert page.evaluate("window.shown") == [settled], page.evaluate("window.shown")
+    # The page stays in memory.
+    page.evaluate("window.shown = []")
+    page.evaluate(SHOW_PAGE, True)
+    page.evaluate(SHOW_PAGE, False)
+    expect(page.locator("#shutter")).to_be_enabled()
+    page.wait_for_timeout(300)
+    assert page.evaluate("window.shown") == [settled], page.evaluate("window.shown")
+    # The page was dropped.
+    page.evaluate(SHOW_PAGE, True)
+    page.add_init_script("window.shown = []; watchPicture()")
+    page.reload()
+    expect(page.locator("#shutter")).to_be_enabled()
+    page.wait_for_timeout(300)
+    assert page.evaluate("window.shown") == [settled], page.evaluate("window.shown")
+    assert not errors, errors
+    context.close()
+
+
 if __name__ == "__main__":
     arguments = parse_arguments(__doc__)
     with open_browser() as browser:
@@ -196,4 +270,5 @@ if __name__ == "__main__":
             check_return(browser, arguments.url, options)
         for mode in ("original", "feed", "story"):
             check_reload(browser, arguments.url, mode)
+        check_settling(browser, arguments.url)
     print("Camera return: passed")

@@ -2,12 +2,16 @@
 
 // The connection to the camera, and a camera with a locked color that keeps running between photos.
 const heldNotes = document.querySelectorAll(".camera-held");
+const heldInHand = matchMedia("(pointer: coarse)");
+const landscapeScreen = matchMedia("(orientation: landscape)");
 // Counts every start and stop, so that work begun for an earlier camera can tell that it is out of date.
 let cameraSession = 0;
 let cameraStream = null;
 let heldStream = null;
 let streamIsOriginal = false;
 let facing = "environment";
+// False while a camera has just connected and its picture may still change its size.
+let pictureReady = false;
 
 function stopStream(stream) {
   for (const track of stream.getTracks()) track.stop();
@@ -64,9 +68,42 @@ async function connectCamera(session) {
     };
   }
   setMirrored(stream.getVideoTracks()[0].getSettings().facingMode === "user");
+  hidePicture();
   video.srcObject = stream;
   await video.play();
   return session === cameraSession;
+}
+
+function hidePicture() {
+  pictureReady = false;
+  cameraFrame.classList.add("connecting");
+}
+
+// iPhones can deliver the first frames sideways or at another zoom. Show the picture once it stays the same.
+async function showSettledPicture() {
+  const session = cameraSession;
+  const startedAt = performance.now();
+  let changedAt = startedAt;
+  let size = "";
+  let zoomed = false;
+  cameraTools.zoomApplied().then(() => {
+    zoomed = true;
+    changedAt = performance.now();
+  });
+  while (performance.now() - startedAt < 1500) {
+    const { videoWidth, videoHeight } = video;
+    const current = `${videoWidth}x${videoHeight}`;
+    if (current !== size) changedAt = performance.now();
+    size = current;
+    const sideways = heldInHand.matches && (videoWidth > videoHeight) !== landscapeScreen.matches;
+    if (videoWidth && zoomed && !sideways && performance.now() - changedAt >= 250) break;
+    await new Promise((resolve) => { setTimeout(resolve, 40); });
+    if (session !== cameraSession) return;
+  }
+  pictureReady = true;
+  updateCaptureSize();
+  cameraFrame.classList.remove("connecting");
+  checkFrame();
 }
 
 // Offer the other camera only where the browser says which way this one faces and there is another.

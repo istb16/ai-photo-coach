@@ -54,14 +54,13 @@ function stopCamera(message = messages.idle, hold = false) {
 }
 
 function guideCamera() {
-  updateCaptureSize();
   syncCompositionOptions();
   cameraTools.sync(cameraStream);
   cameraLevel.sync(true);
   syncCameraSwitch();
   updateDetection();
   setGuidance(t("映像を確認しています。"));
-  checkFrame();
+  showSettledPicture();
   lightTimer = setInterval(checkFrame, 280);
 }
 

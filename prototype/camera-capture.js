@@ -21,7 +21,7 @@ function captureDimensions(width, height) {
 }
 
 function updateCaptureSize() {
-  if (!cameraStream || !video.videoWidth || !video.videoHeight) return;
+  if (!cameraStream || !pictureReady || !video.videoWidth || !video.videoHeight) return;
   captureSize.hidden = false;
   if (mode !== "original") {
     captureSize.textContent = selectedLayout().ratio;
