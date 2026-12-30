@@ -91,7 +91,7 @@ def check_camera_recovery(browser, url):
     """)
     assert page.goto(url).ok
     start = page.get_by_role("button", name="カメラを開始")
-    edit = page.get_by_role("button", name="写真を整える")
+    edit = page.get_by_role("button", name="写真の編集")
     video = page.locator("#camera-video")
     open_camera(page)
     start.click()
