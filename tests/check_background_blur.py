@@ -228,7 +228,7 @@ def check_taps(browser, url):
     for key in ("ArrowRight", "ArrowLeft", "Enter"):
         page.keyboard.press(key)
     page.wait_for_function("(count) => window.taps > count", arg=count)
-    page.wait_for_function("!document.querySelector('.preview-frame').hasAttribute('data-working')")
+    page.wait_for_function("() => !document.querySelector('.preview-frame').hasAttribute('data-working')")
     assert not sharp(saved(page), red)
 
     # The model leaves the memory when another tool opens.
