@@ -12,9 +12,9 @@ const photoCheck = (() => {
   let onChange = () => {};
 
   function drawn(picture, size, longestSide) {
-    const canvas = document.createElement("canvas");
-    Object.assign(canvas, limitedSize(size.width, size.height, longestSide));
-    canvas.getContext("2d", { willReadFrequently: true }).drawImage(picture, 0, 0, canvas.width, canvas.height);
+    const { width, height } = limitedSize(size.width, size.height, longestSide);
+    const { canvas, drawing } = createPixelCanvas(width, height);
+    drawing.drawImage(picture, 0, 0, width, height);
     return canvas;
   }
 

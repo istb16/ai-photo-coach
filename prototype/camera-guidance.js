@@ -10,10 +10,7 @@ const subjectDetector = createSubjectDetector({
 });
 const advisor = createAdvisor();
 const shakeMeter = createShakeMeter();
-const lightSample = document.createElement("canvas");
-lightSample.width = sampleWidth;
-lightSample.height = sampleHeight;
-const lightContext = lightSample.getContext("2d", { willReadFrequently: true });
+const { drawing: lightContext } = createPixelCanvas(sampleWidth, sampleHeight);
 let lightTimer;
 let shownCue = "";
 let shownGuide = "";

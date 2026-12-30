@@ -22,10 +22,8 @@ const photoLook = (() => {
   };
 
   function read(image, longestSide) {
-    const sample = document.createElement("canvas");
-    Object.assign(sample, limitedSize(image.naturalWidth, image.naturalHeight, longestSide));
-    const { width, height } = sample;
-    const drawing = sample.getContext("2d", { colorSpace: "srgb", willReadFrequently: true });
+    const { width, height } = limitedSize(image.naturalWidth, image.naturalHeight, longestSide);
+    const { drawing } = createPixelCanvas(width, height);
     drawing.drawImage(image, 0, 0, width, height);
     return { width, height, pixels: drawing.getImageData(0, 0, width, height).data };
   }
@@ -132,10 +130,8 @@ const photoLook = (() => {
   // Split a small copy into the light of each area and its structure, following the edges so that no halos appear.
   // The light at a pixel is `slope` times its brightness plus `offset`.
   function readLight(canvas, [left, top, width, height]) {
-    const small = document.createElement("canvas");
-    Object.assign(small, limitedSize(width, height, 256));
-    const drawing = small.getContext("2d", { colorSpace: "srgb", willReadFrequently: true });
-    drawing.imageSmoothingQuality = "high";
+    const small = limitedSize(width, height, 256);
+    const { drawing } = createPixelCanvas(small.width, small.height, "high");
     drawing.drawImage(canvas, left, top, width, height, 0, 0, small.width, small.height);
     const luma = lumaValues(drawing.getImageData(0, 0, small.width, small.height).data);
     const reach = Math.max(2, Math.round(Math.max(small.width, small.height) / 24));
@@ -227,8 +223,7 @@ const photoLook = (() => {
       }
       // Keep a large photo, so that moving a slider only has to blend it.
       kept = null;
-      const canvas = document.createElement("canvas");
-      Object.assign(canvas, { width, height });
+      const canvas = createCanvas(width, height);
       const drawing = canvas.getContext("2d");
       drawing.drawImage(context.canvas, 0, 0);
       apply(drawing, destination, plan(image, look, content));

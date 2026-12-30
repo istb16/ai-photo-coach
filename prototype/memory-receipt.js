@@ -51,9 +51,9 @@
   let cropAxis;
 
   function thumbnail(image) {
-    const canvas = document.createElement("canvas");
-    Object.assign(canvas, limitedSize(image.naturalWidth, image.naturalHeight, 900));
-    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+    const { width, height } = limitedSize(image.naturalWidth, image.naturalHeight, 900);
+    const canvas = createCanvas(width, height);
+    canvas.getContext("2d").drawImage(image, 0, 0, width, height);
     return canvas;
   }
 

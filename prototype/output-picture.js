@@ -32,7 +32,7 @@ function drawOutput(drawing, target, image, layout, config, adjustments, options
     const drawHeight = sourceHeight * scale;
     destination = [left + (frameWidth - drawWidth) / 2, offset + top + (photoArea - drawHeight) / 2, drawWidth, drawHeight];
   }
-  photoAdjustments.draw(drawing, image, crop, destination, adjustments);
+  photoDrawing.draw(drawing, image, crop, destination, adjustments);
   if (options.tone) carouselDesign.apply(drawing, destination, options.tone);
   drawing.save();
   drawing.globalCompositeOperation = "destination-over";

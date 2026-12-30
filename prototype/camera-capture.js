@@ -33,10 +33,10 @@ function updateCaptureSize() {
 }
 
 async function captureThumbnail(capture) {
-  const thumb = document.createElement("canvas");
-  Object.assign(thumb, limitedSize(capture.width, capture.height, 420));
+  const { width, height } = limitedSize(capture.width, capture.height, 420);
+  const thumb = createCanvas(width, height);
   try {
-    thumb.getContext("2d", { alpha: false }).drawImage(capture, 0, 0, thumb.width, thumb.height);
+    thumb.getContext("2d", { alpha: false }).drawImage(capture, 0, 0, width, height);
     return await encodeJPEG(thumb, 0.86);
   } catch {
     return null;
@@ -89,11 +89,9 @@ async function takePhoto() {
   const night = cameraOptions.night;
   setAdvice(night ? t("そのまま動かさないでください。") : t("撮った画像を準備しています。"));
 
-  const capture = document.createElement("canvas");
   const crop = frameCrop();
   const size = captureDimensions(crop[2], crop[3]);
-  capture.width = size.width;
-  capture.height = size.height;
+  const capture = createCanvas(size.width, size.height);
 
   let blob = null;
   try {

@@ -14,9 +14,7 @@ const photoDetail = (() => {
   let onChange = () => {};
 
   function sizedCanvas(width, height) {
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
+    const canvas = createCanvas(width, height);
     // The drawing code reads the size of an image from these.
     canvas.naturalWidth = width;
     canvas.naturalHeight = height;
@@ -58,9 +56,7 @@ const photoDetail = (() => {
       const finer = scale > 1 ? 2 : 1;
       const width = Math.max(1, Math.round(image.naturalWidth * reduced));
       const height = Math.max(1, Math.round(image.naturalHeight * reduced));
-      const canvas = sizedCanvas(width, height);
-      const drawing = canvas.getContext("2d", { colorSpace: "srgb", willReadFrequently: true });
-      drawing.imageSmoothingQuality = "high";
+      const { drawing } = createPixelCanvas(width, height, "high");
       drawing.drawImage(image, 0, 0, width, height);
       const { buffer } = drawing.getImageData(0, 0, width, height).data;
       const improved = await askWorker(job, { kind, buffer, width, height, finer });

@@ -15,10 +15,8 @@ const carouselDesign = (() => {
   const collageButton = document.querySelector("#prepare-collage");
   const collagePreview = document.querySelector("#collage-preview");
   const collageSave = document.querySelector("#save-collage");
-  const captionCanvas = document.createElement("canvas");
+  const captionCanvas = createCanvas(912, 100);
   captionCanvas.lang = document.documentElement.lang;
-  captionCanvas.width = 912;
-  captionCanvas.height = 100;
   const captionContext = captionCanvas.getContext("2d");
   const samples = new WeakMap();
   let reference = null;

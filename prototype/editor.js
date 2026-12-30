@@ -216,9 +216,7 @@ function render() {
   const ratio = layout.width / layout.height;
   const original = mode === "original";
   const source = activeSource();
-  const adjustments = photoAdjustments.get(source);
-  const preserveCameraJPEG = original && source.cameraJPEG
-    && !adjustments.angle && !adjustments.brightness && adjustments.look === "none" && !faceRetouch.changes(adjustments.face) && !adjustments.background && adjustments.detail.kind === "none"
+  const preserveCameraJPEG = original && source.cameraJPEG && !photoAdjustments.isChanged(source)
     && image.naturalWidth === layout.width && image.naturalHeight === layout.height;
   if (original) {
     previewFrame.style.aspectRatio = String(ratio);
@@ -231,7 +229,7 @@ function render() {
     carouselDesign.drawSlide(context, canvas, image, config);
     carouselDesign.refresh();
   } else {
-    drawOutput(context, canvas, image, layout, config, adjustments);
+    drawOutput(context, canvas, image, layout, config, photoAdjustments.get(source));
     shotReview.draw(canvas);
   }
   photoAdjustments.refresh(source, image);

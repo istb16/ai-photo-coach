@@ -8,6 +8,11 @@ const arrowSteps = {
   ArrowDown: { x: 0, y: 0.04 },
 };
 
+// Change a message only when it says something new, since screen readers read every change.
+function showText(element, text) {
+  if (element.textContent !== text) element.textContent = text;
+}
+
 function button(label, action, disabled = false, className = "secondary") {
   const element = document.createElement("button");
   element.type = "button";

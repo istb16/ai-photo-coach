@@ -17,10 +17,7 @@ function drawDetectorInput(context, picture, crop) {
 
 // Send camera frames to the detection worker, one at a time, and keep its latest candidates.
 function createSubjectDetector({ video, onStatus, onUpdate }) {
-  const frame = document.createElement("canvas");
-  frame.width = detectorInput;
-  frame.height = detectorInput;
-  const context = frame.getContext("2d", { willReadFrequently: true });
+  const { drawing: context } = createPixelCanvas(detectorInput, detectorInput);
   let worker = null;
   let ready = false;
   let busy = false;
@@ -203,9 +200,7 @@ function createSubjectDetector({ video, onStatus, onUpdate }) {
 // Look for subjects in a saved photo, one area at a time. Every call can fail, for example once it is closed.
 // `handover` is the worker that the camera just used, if there is one.
 function createPhotoDetector(handover) {
-  const frame = document.createElement("canvas");
-  frame.width = frame.height = detectorInput;
-  const context = frame.getContext("2d", { willReadFrequently: true });
+  const { drawing } = createPixelCanvas(detectorInput, detectorInput);
   const worker = handover?.worker ?? new Worker("detector-worker.js", { type: "module" });
   let settle = null;
 
@@ -239,33 +234,28 @@ function createPhotoDetector(handover) {
     return receive("ready");
   }
 
+  // Send one area of the photo with a question about it, and wait for the kind of answer it gets.
+  function ask(question, picture, crop, expected) {
+    const content = drawDetectorInput(drawing, picture, crop);
+    const { buffer } = drawing.getImageData(0, 0, detectorInput, detectorInput).data;
+    worker.postMessage({ ...question, buffer, content }, [buffer]);
+    return receive(expected);
+  }
+
   return {
     start,
     find(picture, crop, { findsFaces = false, findsFood = false, findsGuesses = false, outline = null } = {}) {
-      const content = drawDetectorInput(context, picture, crop);
-      const { data } = context.getImageData(0, 0, detectorInput, detectorInput);
-      const message = { type: "frame", buffer: data.buffer, content, findsFaces, findsFood, findsGuesses, outline, waitsForModels: true };
-      worker.postMessage(message, [data.buffer]);
-      return receive("result");
+      return ask({ type: "frame", findsFaces, findsFood, findsGuesses, outline, waitsForModels: true }, picture, crop, "result");
     },
     async compare(picture, crop, subject) {
-      const content = drawDetectorInput(context, picture, crop);
-      const { data } = context.getImageData(0, 0, detectorInput, detectorInput);
-      worker.postMessage({ type: "compare", buffer: data.buffer, content, subject, waitsForModels: true }, [data.buffer]);
-      return (await receive("compared")).sides;
+      return (await ask({ type: "compare", subject, waitsForModels: true }, picture, crop, "compared")).sides;
     },
     // How much each part of one area belongs to a subject, as a square of values. Null when that is unknown.
     async matte(picture, crop) {
-      const content = drawDetectorInput(context, picture, crop);
-      const { data } = context.getImageData(0, 0, detectorInput, detectorInput);
-      worker.postMessage({ type: "matte", buffer: data.buffer, content }, [data.buffer]);
-      return (await receive("matte")).matte;
+      return (await ask({ type: "matte" }, picture, crop, "matte")).matte;
     },
     async findFaces(picture, crop) {
-      const content = drawDetectorInput(context, picture, crop);
-      const { data } = context.getImageData(0, 0, detectorInput, detectorInput);
-      worker.postMessage({ type: "faces", buffer: data.buffer, content }, [data.buffer]);
-      return (await receive("faces")).faces;
+      return (await ask({ type: "faces" }, picture, crop, "faces")).faces;
     },
     // `pixels` show one upright face in a square of 256 pixels.
     findFacePoints(pixels) {

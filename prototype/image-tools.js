@@ -13,6 +13,27 @@ function luminance(red, green, blue) {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
 
+// From 0 to 1 between two limits, without a corner at either end.
+function smoothstep(low, high, value) {
+  const x = clamp((value - low) / (high - low), 0, 1);
+  return x * x * (3 - 2 * x);
+}
+
+function createCanvas(width, height) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
+}
+
+// A canvas for pixels that are read back. `quality` is how well pictures drawn on it at another size are smoothed.
+function createPixelCanvas(width, height, quality = "low") {
+  const canvas = createCanvas(width, height);
+  const drawing = canvas.getContext("2d", { colorSpace: "srgb", willReadFrequently: true });
+  drawing.imageSmoothingQuality = quality;
+  return { canvas, drawing };
+}
+
 function limitedSize(width, height, longestSide) {
   const scale = Math.min(1, longestSide / Math.max(width, height));
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
@@ -86,11 +107,9 @@ function boxAverage(values, width, height, reach) {
 
 // Read an image or canvas, or one [x, y, width, height] area of it, as size × size pixels.
 function samplePixels(image, size, crop = []) {
-  const sample = document.createElement("canvas");
-  sample.width = sample.height = size;
-  const context = sample.getContext("2d", { colorSpace: "srgb", willReadFrequently: true });
-  context.drawImage(image, ...crop, 0, 0, size, size);
-  return context.getImageData(0, 0, size, size).data;
+  const { drawing } = createPixelCanvas(size, size);
+  drawing.drawImage(image, ...crop, 0, 0, size, size);
+  return drawing.getImageData(0, 0, size, size).data;
 }
 
 // Draw the source photo at the size used for picking points on it.
