@@ -18,7 +18,7 @@ PAGE_ASSETS = {
     "/saved-choices.js", "/camera-settings.js",
     "/splash.css", "/splash.webp", "/vendor/shippori-mincho/shippori-mincho-splash.woff2",
     "/vendor/noto-sans-jp/noto-sans-jp-ui.css", "/vendor/noto-sans-jp/noto-sans-jp-ui.woff2",
-    "/framing-area.js", "/photo-comparison.js", "/photo-look.js", "/face-finder.js", "/face-retouch.js", "/photo-adjustments.js", "/face-tools.js", "/background-blur.js", "/background-tools.js", "/comparison-card.js", "/carousel-design.js",
+    "/framing-area.js", "/photo-comparison.js", "/photo-look.js", "/face-finder.js", "/face-retouch.js", "/photo-detail.js", "/photo-adjustments.js", "/face-tools.js", "/background-blur.js", "/background-tools.js", "/detail-tools.js", "/comparison-card.js", "/carousel-design.js",
     "/picture-measure.js", "/photo-measure.js", "/photo-suggestions.js", "/photo-subjects.js", "/photo-check.js", "/photo-advice.js", "/shot-review.js",
     "/carousel.js", "/output-format.js", "/output-picture.js", "/photo-start.js", "/editor.js",
     "/composition.js", "/subject-choice.js", "/person-advice.js", "/subject-detector.js", "/night-photo.js",

@@ -47,6 +47,12 @@
         ]
       },
       {
+        "source": "/detail-worker.js",
+        "headers": [
+          {"key": "Content-Security-Policy", "value": "default-src 'none'; script-src 'self'; connect-src 'self'; base-uri 'none'"}
+        ]
+      },
+      {
         "source": "/detector-worker.js",
         "headers": [
           {"key": "Content-Security-Policy", "value": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; base-uri 'none'"}
@@ -62,6 +68,14 @@
       },
       {
         "source": "/models/blur.0833b340.onnx",
+        "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
+      },
+      {
+        "source": "/models/ffdnet-color.43bb5034.bin",
+        "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
+      },
+      {
+        "source": "/models/realesr-general-x4v3.389516ae.bin",
         "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
       },
       {

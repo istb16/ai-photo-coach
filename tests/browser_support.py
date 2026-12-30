@@ -13,6 +13,9 @@ FIXTURES = Path(__file__).resolve().parents[1] / "docs/verification/ai-photo-coa
 GPS_PHOTO = "06-AIPC-DUMMY-GPS-ORIGINAL.jpg"
 PHONE = {"viewport": {"width": 390, "height": 844}, "is_mobile": True, "has_touch": True}
 
+# Chromium's own software GPU, for machines without one.
+SOFTWARE_GPU = ("--enable-unsafe-webgpu", "--enable-features=Vulkan", "--use-webgpu-adapter=swiftshader")
+
 
 def parse_arguments(description, default_browser=None):
     """Read the app URL, and the browser for the checks that also run on WebKit."""
@@ -24,11 +27,11 @@ def parse_arguments(description, default_browser=None):
 
 
 @contextmanager
-def open_browser(name="chromium", fake_camera=False):
+def open_browser(name="chromium", fake_camera=False, extra=()):
     arguments = ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] if fake_camera else []
     executable = os.environ.get("CHROMIUM_PATH") if name == "chromium" else None
     with sync_playwright() as playwright:
-        browser = getattr(playwright, name).launch(executable_path=executable, args=arguments)
+        browser = getattr(playwright, name).launch(executable_path=executable, args=[*arguments, *extra])
         yield browser
         browser.close()
 

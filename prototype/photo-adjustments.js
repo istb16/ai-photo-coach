@@ -21,7 +21,7 @@ const photoAdjustments = (() => {
   const lookStrength = document.querySelector("#look-strength");
   const lookAmount = document.querySelector("#look-amount");
   const lookValue = document.querySelector("#look-value");
-  const defaults = { brightness: 0, angle: 0, look: "none", amount: 100, face: faceRetouch.none, background: 0 };
+  const defaults = { brightness: 0, angle: 0, look: "none", amount: 100, face: faceRetouch.none, background: 0, detail: { kind: "none", amount: 100 } };
   const finished = {
     person: t("人物に合わせて整えました。"), animal: t("動物に合わせて整えました。"), plant: t("植物に合わせて整えました。"),
     food: t("料理に合わせて整えました。"), dish: t("料理に合わせて整えました。"), drink: t("飲み物に合わせて整えました。"),
@@ -32,6 +32,7 @@ const photoAdjustments = (() => {
   let image = null;
   let firstPoint = null;
   let lastRange;
+  let scaled = null;
 
   function chosen(item) {
     return edits.get(item) ?? defaults;
@@ -44,6 +45,7 @@ const photoAdjustments = (() => {
       ...choices, content: choices.look === "none" ? null : photoCheck.content(item),
       faces: faceRetouch.changes(choices.face) ? faceFinder.faces(item) : null,
       outline: choices.background ? backgroundTools.outline(item) : null,
+      detail: { ...choices.detail, item },
     };
   }
 
@@ -67,8 +69,30 @@ const photoAdjustments = (() => {
     context.restore();
   }
 
-  function draw(context, photo, crop, destination, adjustments) {
-    const { angle, brightness, look = "none", amount, face, faces, background, outline } = adjustments;
+  // The photo to draw. A copy with less noise or more detail has another size, so places on it move along.
+  function withDetail(photo, crop, destination, { detail, faces }) {
+    const copy = photoDetail.picture(photo, detail, destination[2] / crop[2]);
+    if (!copy) return { photo, crop, faces };
+    const across = copy.width / photo.naturalWidth;
+    const down = copy.height / photo.naturalHeight;
+    const [x, y, width, height] = crop;
+    return {
+      photo: copy, crop: [x * across, y * down, width * across, height * down],
+      faces: faces && scaledFaces(faces, copy, across, down),
+    };
+  }
+
+  // The face corrections keep their work for as long as the points stay the same object.
+  function scaledFaces(faces, copy, across, down) {
+    if (scaled?.faces !== faces || scaled.copy !== copy) {
+      scaled = { faces, copy, points: faces.map((points) => points.map(({ x, y }) => ({ x: x * across, y: y * down }))) };
+    }
+    return scaled.points;
+  }
+
+  function draw(context, original, originalCrop, destination, adjustments) {
+    const { angle, brightness, look = "none", amount, face, background, outline } = adjustments;
+    const { photo, crop, faces } = withDetail(original, originalCrop, destination, adjustments);
     if (angle) drawTurned(context, photo, crop, destination, angle, () => context.drawImage(photo, 0, 0));
     else context.drawImage(photo, ...crop, ...destination);
     const patches = faceRetouch.patches(photo, faces, face, destination[2] / crop[2]);
@@ -147,6 +171,8 @@ const photoAdjustments = (() => {
   function refresh(item, original) {
     faceTools.refresh(original ? item : null, chosen(item).face);
     backgroundTools.refresh(original ? item : null, chosen(item).background);
+    detailTools.refresh(original ? item : null, chosen(item).detail);
+    if (!original) scaled = null;
     if (item !== source) {
       setPicker(false);
       observation.textContent = "";
