@@ -7,7 +7,7 @@
 Python 3の環境に、テスト用の Playwright と Pillow を用意する。アプリの実行時には不要。
 
 ```sh
-python -m pip install playwright Pillow
+python -m pip install -r tests/requirements.txt
 python -m playwright install chromium
 python serve.py
 ```

@@ -1,6 +1,7 @@
 """Shared browser setup, photo inputs and output checks for the test scripts."""
 import argparse
 from contextlib import contextmanager
+from io import BytesIO
 import os
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -54,6 +55,13 @@ def load_photo(page, archive, name, mime_type="image/jpeg"):
     page.locator("#photo-input").set_input_files({
         "name": name, "mimeType": mime_type, "buffer": archive.read(name),
     })
+
+
+def photo_file(image, name="photo.png", file_format="PNG", **options):
+    """A drawn picture as a file for a photo input."""
+    with BytesIO() as stream:
+        image.save(stream, file_format, **options)
+        return {"name": name, "mimeType": f"image/{file_format.lower()}", "buffer": stream.getvalue()}
 
 
 def canvas_camera(width, height, paint, interval=35):
@@ -177,6 +185,19 @@ def download(page, label):
     with page.expect_download() as outcome:
         button.click()
     return outcome.value.path()
+
+
+def saved(page):
+    """The picture that the editor saves now."""
+    # Chromium can take several seconds to write a JPEG while nothing on the screen changes.
+    expect(page.locator("#save")).to_be_enabled(timeout=20_000)
+    with Image.open(download(page, "JPEGを保存")) as photo:
+        return photo.convert("RGB")
+
+
+def set_slider(page, selector, value):
+    page.locator(selector).evaluate(
+        "(slider, value) => { slider.value = value; slider.dispatchEvent(new Event('input', {bubbles: true})); }", str(value))
 
 
 def save_shot(page):

@@ -1,22 +1,16 @@
 """Verify the automatic finish and the HDR look: tone, color, subjects, strength, reset and exports."""
-from io import BytesIO
 from zipfile import ZipFile
 
 from PIL import Image, ImageDraw, ImageStat
 from playwright.sync_api import expect
 
 from browser_support import (
-    PHONE, check_jpeg, download, open_browser, open_tool, parse_arguments, record_errors, select_format, simulated_detector,
+    PHONE, check_jpeg, download, open_browser, open_tool, parse_arguments, photo_file, record_errors, saved, select_format,
+    set_slider, simulated_detector,
 )
 
 CHECKING = "写っているものを調べています"
 READY = "写真に合わせて整えました"
-
-
-def upload(image, name="photo.png"):
-    with BytesIO() as stream:
-        image.save(stream, "PNG")
-        return {"name": name, "mimeType": "image/png", "buffer": stream.getvalue()}
 
 
 def dim_room(size=(480, 640)):
@@ -44,17 +38,12 @@ def finish(page, name):
     page.locator("#looks").get_by_text(name, exact=True).click()
 
 
-def saved(page):
-    with Image.open(download(page, "JPEGを保存")) as photo:
-        return photo.convert("RGB")
-
-
 def mean(image, box=None):
     return ImageStat.Stat(image.crop(box) if box else image).mean
 
 
 def choose(page, image):
-    page.locator("#photo-input").set_input_files(upload(image))
+    page.locator("#photo-input").set_input_files(photo_file(image))
     expect(page.locator("#save")).to_be_enabled()
     open_tool(page, "補正")
 
@@ -132,7 +121,6 @@ def check_steady_size(browser, url):
     stage = page.locator(".stage")
 
     def check_saved(size):
-        # Chromium can take several seconds to write a JPEG while nothing on the screen changes.
         expect(page.locator("#save")).to_be_enabled(timeout=20_000)
         check_jpeg(download(page, "JPEGを保存"), size)
 
@@ -218,7 +206,7 @@ def check_large_photo(browser, url):
         page.locator("#look-amount").press("ArrowLeft")
     half = mean(saved(page))[1]
     assert abs(half - (original + full) / 2) < 2 and full > original + 20, (original, half, full)
-    page.locator("#straighten").evaluate("slider => { slider.value = '5'; slider.dispatchEvent(new Event('input')); }")
+    set_slider(page, "#straighten", 5)
     expect(page.locator("#save")).to_be_enabled()
     assert abs(mean(saved(page))[1] - half) < 8
     assert not errors, errors
@@ -229,7 +217,7 @@ def check_carousel(browser, url):
     page, errors = open_page(browser, url)
     choose(page, dim_room())
     select_format(page, "carousel")
-    page.locator("#photo-input").set_input_files(upload(lamp_light(), "second.png"))
+    page.locator("#photo-input").set_input_files(photo_file(lamp_light(), "second.png"))
     open_tool(page, "写真")
     page.get_by_role("button", name="ZIPを準備").click()
     with ZipFile(download(page, "ZIPを保存")) as bundle:

@@ -17,7 +17,7 @@ iPhone固有の問題が報告されたときに、同じバージョンで該�
 | 5. Instagramの投稿画面 | フィード、ストーリー、カルーセルの順に、書き出した画像を選んで見切れと順番を確認する。投稿後の表示まで確認した場合は、投稿前の結果と分けて記入する。 [#3](https://github.com/istb16/ai-photo-coach/issues/3) | |
 | 6. モデル準備後のオフライン | モデルが準備できた時点で回線を切り、開いたページで推論と手動撮影・保存が続くか確認する。本番のHTTP通信とヘッダーは配信後に別途確認する。 [#4](https://github.com/istb16/ai-photo-coach/issues/4) | |
 
-[初回・再訪の時間と発熱の記録欄](free-release.md#iphone-15-pro-safariで記録すること) · [通信の検証手順](photo-privacy.md)
+[初回・再訪の時間と発熱の記録欄](free-release.md#記録欄) · [通信の検証手順](photo-privacy.md)
 
 ## 撮影の使い勝手を確認する
 

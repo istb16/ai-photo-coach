@@ -1,5 +1,7 @@
 """Check the static app's photo privacy using synthetic inputs and Chromium."""
 from io import BytesIO
+from pathlib import Path
+import re
 from urllib.parse import urlsplit
 from zipfile import ZipFile
 
@@ -12,21 +14,12 @@ from browser_support import (
 )
 
 
+INDEX = (Path(__file__).resolve().parents[1] / "prototype/index.html").read_text(encoding="utf-8")
 PAGE_ASSETS = {
-    "/", "/index.html", "/favicon.png", "/styles.css", "/guide-still-life.webp", "/production-host.js",
-    "/language.js", "/camera-return.js", "/messages-en.js", "/ui-tools.js", "/image-tools.js", "/output-files.js", "/export-zip.js", "/photo-reader.js", "/app-views.js",
-    "/saved-choices.js", "/camera-settings.js",
+    "/", "/index.html", "/favicon.png", "/styles.css", "/guide-still-life.webp",
     "/splash.css", "/splash.webp", "/vendor/shippori-mincho/shippori-mincho-splash.woff2",
     "/vendor/noto-sans-jp/noto-sans-jp-ui.css", "/vendor/noto-sans-jp/noto-sans-jp-ui.woff2",
-    "/framing-area.js", "/photo-comparison.js", "/photo-look.js", "/background-outline.js", "/photo-finder.js", "/photo-drawing.js", "/look-tools.js", "/face-finder.js", "/face-retouch.js", "/photo-detail.js", "/photo-adjustments.js", "/face-tools.js", "/background-blur.js", "/background-tools.js", "/detail-tools.js", "/comparison-card.js", "/carousel-design.js",
-    "/picture-measure.js", "/photo-measure.js", "/photo-suggestions.js", "/photo-subjects.js", "/photo-check.js", "/photo-advice.js", "/shot-review.js",
-    "/carousel.js", "/output-format.js", "/output-picture.js", "/photo-start.js", "/editor.js",
-    "/composition.js", "/subject-choice.js", "/person-advice.js", "/subject-detector.js", "/night-photo.js",
-    "/camera-messages.js", "/camera-suggestions.js", "/camera-advisor.js", "/camera-motion.js",
-    "/camera-tools.js", "/camera-level.js", "/camera-view.js", "/camera-stream.js",
-    "/camera-subject.js", "/camera-guidance.js", "/camera-capture.js", "/camera.js",
-    "/photo-practice.js", "/receipt-design.js", "/memory-receipt.js",
-}
+} | {f"/{name}" for name in re.findall(r'<script src="/?([\w-]+\.js)"', INDEX)}
 DETECTOR_ASSETS = {
     "/detector-worker.js", "/blur-model.js", "/boxes.js", "/model-session.js", "/object-model.js", "/face-model.js", "/face-points.js", "/outline-model.js", "/outline-comparison.js", "/plush-finder.js",
     "/models/nanodet-plus-416.e15efa1c.onnx",

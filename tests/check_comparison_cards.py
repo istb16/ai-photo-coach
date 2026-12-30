@@ -1,16 +1,13 @@
 """Verify retake and edit cards, local output and sharing in Chromium."""
-from io import BytesIO
 
 from PIL import Image
 from playwright.sync_api import expect
 
-from browser_support import PHONE, check_jpeg, download, open_browser, open_tool, parse_arguments, select_format
+from browser_support import PHONE, check_jpeg, download, open_browser, open_tool, parse_arguments, photo_file, select_format
 
 
 def solid_photo(color, name):
-    with BytesIO() as stream:
-        Image.new("RGB", (480, 640), color).save(stream, "PNG")
-        return {"name": name, "mimeType": "image/png", "buffer": stream.getvalue()}
+    return photo_file(Image.new("RGB", (480, 640), color), name)
 
 
 def check_cards(page):

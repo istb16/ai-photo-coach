@@ -8,7 +8,7 @@ from PIL import Image
 from playwright.sync_api import expect
 
 from browser_support import (
-    FIXTURES, GPS_PHOTO, PHONE, check_jpeg, download, open_browser, parse_arguments, record_errors, record_requests,
+    FIXTURES, GPS_PHOTO, PHONE, check_jpeg, download, open_browser, parse_arguments, photo_file, record_errors, record_requests,
 )
 from check_photo_practice import photo
 
@@ -149,9 +149,7 @@ def check_photo_controls(page, upload, preview, design, save):
         image = Image.new("RGB", size, "#d92a36")
         image.paste("#2967d9", (0, height // 2, width, height) if vertical else
                     (width // 2, 0, width, height))
-        with BytesIO() as stream:
-            image.save(stream, "PNG")
-            return {"name": name, "mimeType": "image/png", "buffer": stream.getvalue()}
+        return photo_file(image, name)
 
     def center_color():
         return preview.evaluate("""canvas => Array.from(canvas.getContext("2d").getImageData(540, 720, 1, 1).data)""")

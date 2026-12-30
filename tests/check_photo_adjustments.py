@@ -1,11 +1,10 @@
 """Verify manual photo adjustments and optional contour comparison in Chromium."""
-from io import BytesIO
 from zipfile import ZipFile
 
 from PIL import Image, ImageDraw
 from playwright.sync_api import expect
 
-from browser_support import PHONE, check_jpeg, download, open_browser, open_tool, parse_arguments, select_format
+from browser_support import PHONE, check_jpeg, download, open_browser, open_tool, parse_arguments, photo_file, select_format
 
 
 def fixture(second=False):
@@ -16,9 +15,7 @@ def fixture(second=False):
     for index in range(55):
         x, y = 80 + index * 19 % 320, 440 + index * 7 % 110
         draw.point((x, y), fill=(170, 170, 170))
-    with BytesIO() as stream:
-        image.save(stream, "PNG")
-        return {"name": "second.png" if second else "first.png", "mimeType": "image/png", "buffer": stream.getvalue()}
+    return photo_file(image, "second.png" if second else "first.png")
 
 
 def check_adjustments(page):
