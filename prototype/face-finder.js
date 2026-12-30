@@ -36,7 +36,7 @@ const faceFinder = (() => {
 
   async function find(image, detector) {
     const { naturalWidth: width, naturalHeight: height } = image;
-    await detector.start({ onlyFaces: true });
+    await detector.start({ only: "faces" });
     const found = (await detector.findFaces(image, [0, 0, width, height]))
       .filter((face) => face.width * width >= smallestFace)
       .sort((first, second) => second.width * second.height - first.width * first.height).slice(0, mostFaces);

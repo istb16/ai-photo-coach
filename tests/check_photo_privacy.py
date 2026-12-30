@@ -21,7 +21,7 @@ PAGE_ASSETS = {
     "/vendor/noto-sans-jp/noto-sans-jp-ui.css", "/vendor/noto-sans-jp/noto-sans-jp-ui.woff2",
 } | {f"/{name}" for name in re.findall(r'<script src="/?([\w-]+\.js)"', INDEX)}
 DETECTOR_ASSETS = {
-    "/detector-worker.js", "/blur-model.js", "/boxes.js", "/model-session.js", "/object-model.js", "/face-model.js", "/face-points.js", "/outline-model.js", "/people-model.js", "/outline-comparison.js", "/plush-finder.js",
+    "/detector-worker.js", "/blur-model.js", "/boxes.js", "/model-session.js", "/object-model.js", "/face-model.js", "/face-points.js", "/outline-model.js", "/people-model.js", "/tap-model.js", "/outline-comparison.js", "/plush-finder.js",
     "/models/nanodet-plus-416.e15efa1c.onnx",
     "/models/u2netp-160.919dd292.onnx",
     "/vendor/onnxruntime/1.31.1/ort.wasm.min.isolated.mjs",
