@@ -14,7 +14,7 @@ from browser_support import (
 
 PAGE_ASSETS = {
     "/", "/index.html", "/favicon.png", "/styles.css", "/guide-still-life.webp", "/production-host.js",
-    "/language.js", "/messages-en.js", "/ui-tools.js", "/image-tools.js", "/output-files.js", "/export-zip.js", "/photo-reader.js", "/app-views.js",
+    "/language.js", "/camera-return.js", "/messages-en.js", "/ui-tools.js", "/image-tools.js", "/output-files.js", "/export-zip.js", "/photo-reader.js", "/app-views.js",
     "/saved-choices.js", "/camera-settings.js",
     "/splash.css", "/splash.webp", "/vendor/shippori-mincho/shippori-mincho-splash.woff2",
     "/vendor/noto-sans-jp/noto-sans-jp-ui.css", "/vendor/noto-sans-jp/noto-sans-jp-ui.woff2",
@@ -76,7 +76,7 @@ def check_privacy(browser, url):
     """)
     assert page.goto(url, wait_until="networkidle").ok
     initial_requests = len(requests)
-    expect(page.locator(".start-privacy")).to_contain_text("約18 MB")
+    expect(page.locator(".start-privacy")).to_contain_text("約20 MB")
 
     disclosure = page.locator(".privacy-note summary")
     explanation = page.locator(".privacy-copy")
@@ -84,7 +84,7 @@ def check_privacy(browser, url):
     disclosure.press("Enter")
     expect(explanation).to_be_visible()
     expect(explanation).to_contain_text("サーバーに送りません")
-    expect(explanation).to_contain_text("約18 MB")
+    expect(explanation).to_contain_text("約20 MB")
     disclosure.press("Enter")
     expect(explanation).to_be_hidden()
     assert len(requests) == initial_requests, requests[initial_requests:]

@@ -30,7 +30,6 @@ const photoSubjects = (() => {
     const top = clamp((item.top + item.height / 2) * size.height - height / 2, 0, size.height - height);
     const area = { left: left / size.width, top: top / size.height, width: width / size.width, height: height / size.height };
     const closer = await detector.find(image, [left, top, width, height], finds);
-    // Guesses take the place of subjects when nothing is certain.
     const [subject, guess] = [closer.subjects, closer.guesses].map((found) => found.filter(({ kind }) => kind === item.kind)
       .map((candidate) => fromArea(candidate, area)).find((candidate) => nearbySubject(candidate, item)));
     return {
@@ -83,7 +82,9 @@ const photoSubjects = (() => {
       return !confirmed.subjects.length && outlined && isPlacedAsSubject(outlined, size) ? { subjects: [outlined], faces: [] } : confirmed;
     }
     const main = mainSubject(subjects, genre, intent);
-    if (!main || longestShare(main, size) >= 0.4) return { subjects, faces };
+    // A closer look cannot improve the frame around several things. Around several people, it can still find their faces.
+    const isGroup = main && !main.people && !subjects.includes(main);
+    if (!main || isGroup || longestShare(main, size) >= 0.4) return { subjects, faces };
     const closer = await lookCloser(image, size, main, finds, detector);
     const again = closer.subject && { ...closer.subject, confidence: Math.max(closer.subject.confidence, main.confidence) };
     return {

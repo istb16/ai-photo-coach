@@ -62,6 +62,12 @@ input:focus-visible,
 
 /* language.js sets this until the English text is in place. */
 .translating body { visibility: hidden; }
+/* camera-return.js sets this until the camera screen is back. The page shows after three seconds even if a script fails. */
+.returning-to-camera body { animation: wait-for-camera 3s step-end; }
+@keyframes wait-for-camera { from { visibility: hidden; } }
+@media (max-width: 730px), (pointer: coarse) and (max-height: 560px) {
+  .returning-to-camera { background: var(--camera); }
+}
 .site-header { border-bottom: 1px solid var(--border); padding-block-start: env(safe-area-inset-top); }
 .header-content {
   position: relative;

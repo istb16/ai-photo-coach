@@ -65,9 +65,17 @@ function guideCamera() {
   lightTimer = setInterval(checkFrame, 280);
 }
 
+function openCameraScreen() {
+  placeholder.hidden = true;
+  cameraStart.hidden = true;
+  cameraStop.hidden = false;
+  setLiveCamera(true);
+  cameraAdvice.after(subjectMode);
+}
+
 async function startCamera() {
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-    showCameraProblem(t("この環境ではカメラを使えません。Safariのプレビューを開くか、写真を整える画面で既存の写真を選んでください。"));
+    showCameraProblem(t("この環境ではカメラを使えません。Safariのプレビューを開くか、写真の編集画面で既存の写真を選んでください。"));
     return;
   }
 
@@ -85,11 +93,7 @@ async function startCamera() {
     if (session !== cameraSession) return;
     if (!await connectCamera(session)) return;
 
-    placeholder.hidden = true;
-    cameraStart.hidden = true;
-    cameraStop.hidden = false;
-    setLiveCamera(true);
-    cameraAdvice.after(subjectMode);
+    openCameraScreen();
     guideCamera();
     (shutter.disabled ? cameraStop : shutter).focus({ preventScroll: true });
   } catch (error) {
@@ -144,7 +148,7 @@ async function switchCamera() {
 
 // Another app may need the camera, and the picture is of no use meanwhile. Only the screen stays.
 function leaveCamera() {
-  rememberOpenCamera();
+  rememberOpenCamera({ facing, ratio: frameRatio });
   nightPhoto.close();
   subjectDetector.close();
   setCapturing(false);
@@ -154,16 +158,25 @@ function leaveCamera() {
   cameraLevel.sync(false);
 }
 
+// After a reload, show the camera screen as it was right away. The camera itself takes a moment to connect.
+function restoreCameraScreen({ facing: remembered, ratio }) {
+  closeSplash();
+  facing = remembered;
+  showView("camera");
+  setCameraRatio(ratio);
+  photoCheck.pause();
+  modes.disabled = true;
+  openCameraScreen();
+  shutter.hidden = false;
+  setAdvice(t("カメラを再開しています。"));
+  cameraStop.focus({ preventScroll: true, focusVisible: false });
+}
+
 async function returnToCamera() {
   const remembered = takeOpenCamera();
   if (cameraStop.hidden) {
     if (!remembered) return;
-    // The page was reloaded, so open the camera screen again without the splash in front.
-    closeSplash();
-    facing = remembered === "user" ? "user" : "environment";
-    showView("camera");
-    startCamera();
-    return;
+    restoreCameraScreen(remembered);
   }
   const session = ++cameraSession;
   try {

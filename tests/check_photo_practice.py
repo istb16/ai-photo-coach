@@ -283,7 +283,7 @@ def check_missions(page, url):
     open_mission.click()
     choose_composition(page, "地上を広く")
     expect(camera_mission).to_be_hidden()
-    page.get_by_role("button", name="写真を整える", exact=True).click()
+    page.get_by_role("button", name="写真の編集", exact=True).click()
     open_tool(page, "写真")
     page.get_by_role("button", name="見本で試す").click()
     expect(page.get_by_role("button", name="JPEGを保存")).to_be_enabled()
