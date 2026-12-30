@@ -204,6 +204,11 @@ def check_corrections(browser, url):
     # The temples come in too, less than the cheeks, and the top of the forehead stays.
     share = {height: width(slim, height) / width(original, height) for height in (-320, -120, -20, 140)}
     assert share[-320] > 0.99 and share[140] - 0.01 < share[-20] < share[-120] < 0.975, share
+    # The chin comes up a little as well.
+    def chin(image):
+        return count(image, (MIDDLE[0], MIDDLE[1] + 250, MIDDLE[0] + 1, SIZE[1]), lambda red, green, blue: red > blue + 30)
+
+    assert 20 <= chin(original) - chin(slim) <= 45, (chin(original), chin(slim))
     # The eyes keep their shape.
     assert abs(eye_size(slim) / eye_size(original) - 1) < 0.06, (eye_size(slim), eye_size(original))
     assert abs(slim.getpixel((5, 840))[2] - WALL[2]) < 4

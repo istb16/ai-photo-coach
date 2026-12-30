@@ -480,11 +480,17 @@ const faceRetouch = (() => {
           const height = smoothstep(eyeLevel - 0.8 * (eyeLevel - forehead), eyeLevel + 0.35 * (chin - eyeLevel), v)
             * (1 - smoothstep(chin, chin + 0.4 * (chin - eyeLevel), v));
           const push = Math.sign(u) * 0.12 * settings.slim / 100 * reach * bump * height * balance[side];
-          offsets[i] += push * cos;
-          offsets[i + 1] += push * sin;
+          // The chin comes up a little, so that a narrower face does not look long. The mouth moves up with it.
+          const lift = smoothstep(eyeLevel + 0.15 * (chin - eyeLevel), chin, v) * (1 - smoothstep(chin, chin + 0.55 * (chin - eyeLevel), v))
+            * (1 - smoothstep(widest[side], widest[side] + 0.45 * face.width, Math.abs(u)));
+          const raise = 0.08 * settings.slim / 100 * (chin - eyeLevel) * lift;
+          offsets[i] += push * cos - raise * sin;
+          offsets[i + 1] += push * sin + raise * cos;
         }
-        offsets[i] *= own[cell];
-        offsets[i + 1] *= own[cell];
+        // There is nothing to take from beyond the photo, which may end right below the chin.
+        const room = 0.2 * face.width;
+        offsets[i] *= own[cell] * smoothstep(0, room, Math.min(x - face.left, face.left + face.areaWidth - x));
+        offsets[i + 1] *= own[cell] * smoothstep(0, room, Math.min(y - face.top, face.top + face.areaHeight - y));
       }
     }
     return { columns, rows, offsets };
