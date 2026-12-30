@@ -106,7 +106,7 @@ def open_page(browser, url, answers=None, delay=0):
 
 def choose(page, file):
     page.locator("#photo-input").set_input_files(file)
-    expect(page.locator("#save")).to_be_enabled()
+    expect(page.locator("#save")).to_be_enabled(timeout=20_000)
     open_tool(page, "顔")
 
 

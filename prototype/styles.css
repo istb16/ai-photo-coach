@@ -1188,6 +1188,11 @@ body:has(.camera-live) { overflow: hidden; }
   .editing #status:not(:empty) { margin: 0; padding: 8px 16px 0; }
   .editing .tool-panel { min-height: 0; padding: 10px 16px; overflow-y: auto; }
   .editing .tool-panel .button-row { margin-inline: -16px; padding-inline: 16px; }
+  /* The picture keeps its size while these tools show and hide controls and messages. The rest scrolls. */
+  .editing .editor-controls:has(> :is(#tool-brightness, #tool-face, #tool-background):not([hidden])) {
+    height: calc(min(336px, 42dvh) + 58px + max(4px, env(safe-area-inset-bottom)));
+  }
+  .editing :is(#tool-brightness, #tool-face, #tool-background) { flex: 1; }
   .editing #position-hint, .editing #editor-description { display: none; }
   .editing .tool-tabs {
     flex: none;
@@ -1204,6 +1209,7 @@ body:has(.camera-live) { overflow: hidden; }
 @media (orientation: landscape) and (max-height: 560px) {
   .editing .workspace { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(320px, 42%); }
   .editing .editor-controls { max-height: none; }
+  .editing .editor-controls:has(> :is(#tool-brightness, #tool-face, #tool-background):not([hidden])) { height: auto; }
   .editing .tool-panel { flex: 1; }
 }
 
