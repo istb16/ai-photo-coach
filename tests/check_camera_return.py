@@ -1,8 +1,11 @@
 """Check that the camera screen stays while another app is open, and that the camera continues on return."""
+import time
+
 from playwright.sync_api import expect
 
 from browser_support import (
-    PHONE, open_browser, open_camera, open_exposure, parse_arguments, record_errors, set_camera_option,
+    PHONE, open_browser, open_camera, open_exposure, parse_arguments, record_errors, select_format,
+    set_camera_option,
 )
 from check_camera_switch import CAMERA
 
@@ -13,6 +16,29 @@ SHOW_PAGE = """(hidden) => {
 }"""
 RUNNING = "window.streams.filter((stream) => stream.getTracks()[0].readyState === 'live').length"
 REMEMBERED = "sessionStorage.length"
+
+
+# Keep the camera of the next page waiting, and note every size the picture's frame has from the first paint on.
+SLOW_CAMERA = """
+    const connect = navigator.mediaDevices.getUserMedia;
+    navigator.mediaDevices.getUserMedia = async (constraints) => {
+        await new Promise((resolve) => { window.letCamera = resolve; });
+        return connect(constraints);
+    };
+    window.seen = [];
+    const look = () => {
+        const visible = (selector) => {
+            const element = document.querySelector(selector);
+            return Boolean(element?.checkVisibility({visibilityProperty: true}) && element.getClientRects().length);
+        };
+        const now = visible("#splash") ? "splash" : visible("#photo-start") ? "start page" : visible(".camera-frame")
+            ? ["x", "y", "width", "height"].map((side) => Math.round(document.querySelector(".camera-frame").getBoundingClientRect()[side])).join(" ")
+            : "blank";
+        if (window.seen.at(-1) !== now) window.seen.push(now);
+        requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+"""
 
 
 def leave(page):
@@ -119,9 +145,55 @@ def check_return(browser, url, options):
     context.close()
 
 
+def check_reload(browser, url, mode):
+    """A page that was dropped opens the full camera screen at once, before the camera answers."""
+    context = browser.new_context(**PHONE)
+    page = context.new_page()
+    errors = record_errors(page)
+    page.add_init_script(CAMERA)
+    page.goto(url)
+    page.locator("#splash").click()
+    page.evaluate("showView('camera')")
+    select_format(page, mode)
+    page.locator("#camera-start").click()
+    expect_running(page, "environment")
+    frame = page.locator(".camera-frame").bounding_box()
+    leave(page)
+    page.add_init_script(SLOW_CAMERA)
+    # A slow connection leaves time to paint before the scripts run.
+    page.route("**/camera.js", lambda route: (time.sleep(0.4), route.continue_()))
+    page.reload()
+    page.wait_for_function("Boolean(window.letCamera)")
+    page.wait_for_timeout(200)
+    expect(page.locator("#camera-view.camera-live")).to_have_count(1)
+    expect(page.locator("#camera-advice")).to_contain_text("カメラを再開しています。")
+    expect(page.locator("#shutter")).to_be_disabled()
+    page.evaluate("letCamera()")
+    expect_running(page, "environment")
+    page.wait_for_timeout(200)
+    expected = " ".join(str(round(frame[side])) for side in ("x", "y", "width", "height"))
+    seen = page.evaluate("window.seen")
+    assert [state for state in seen if state != "blank"] == [expected], (mode, expected, seen)
+
+    # The person can stop while the camera is still connecting.
+    leave(page)
+    page.reload()
+    page.wait_for_function("Boolean(window.letCamera)")
+    page.evaluate("showCameraControls()")
+    page.locator("#camera-stop").click()
+    page.evaluate("letCamera()")
+    expect(page.locator("#camera-start")).to_be_enabled()
+    page.wait_for_timeout(200)
+    assert page.evaluate(RUNNING) == 0
+    assert not errors, errors
+    context.close()
+
+
 if __name__ == "__main__":
     arguments = parse_arguments(__doc__)
     with open_browser() as browser:
         for options in (PHONE, {"viewport": {"width": 1280, "height": 900}}):
             check_return(browser, arguments.url, options)
+        for mode in ("original", "feed", "story"):
+            check_reload(browser, arguments.url, mode)
     print("Camera return: passed")
