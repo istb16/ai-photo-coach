@@ -10,7 +10,6 @@ const comparisonCard = (() => {
   const preview = document.querySelector("#card-preview");
   const save = document.querySelector("#save-card");
   const share = document.querySelector("#share-card");
-  const original = { brightness: 0, angle: 0, look: "none", face: faceRetouch.none, background: 0, detail: { kind: "none" } };
 
   let key = null;
   let source = null;
@@ -22,7 +21,7 @@ const comparisonCard = (() => {
 
   function capture(image, framing, adjustments) {
     const { width, height } = selectedLayout();
-    const target = document.createElement("canvas");
+    const target = createCanvas(width, height);
     const drawing = target.getContext("2d");
     if (!drawing) return null;
     drawOutput(drawing, target, image, limitedSize(width, height, 850), { fit: framing.fit, position: framing.position }, adjustments);
@@ -71,7 +70,7 @@ const comparisonCard = (() => {
       const { image } = photo;
       const config = settings();
       const second = capture(image, config, photoAdjustments.get(source));
-      const first = kind.value === "edit" ? capture(image, config, original) : reference.cardPhoto;
+      const first = kind.value === "edit" ? capture(image, config, photoAdjustments.none) : reference.cardPhoto;
       const context = preview.getContext("2d");
       if (!first || !second || !context) throw new Error("Canvas unavailable");
       preview.width = 1080;

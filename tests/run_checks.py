@@ -7,6 +7,10 @@ import sys
 from time import monotonic
 
 TESTS = Path(__file__).resolve().parent
+# These run in Chromium with the others, and once more in WebKit.
+ALSO_IN_WEBKIT = (
+    "check_instagram_outputs.py", "check_photo_detail.py", "check_photo_look.py", "check_photo_face.py", "check_background_blur.py",
+)
 
 
 def run(command):
@@ -23,7 +27,7 @@ def main():
     args = parser.parse_args()
     checks = [[str(path)] for path in sorted(TESTS.glob("check_*.py"))]
     checks += [[str(TESTS / "verify_detector_runtime.py"), "--browser", name] for name in ("chromium", "webkit")]
-    checks += [[str(TESTS / name), "--browser", "webkit"] for name in ("check_instagram_outputs.py", "check_photo_detail.py", "check_photo_look.py", "check_photo_face.py", "check_background_blur.py")]
+    checks += [[str(TESTS / name), "--browser", "webkit"] for name in ALSO_IN_WEBKIT]
     checks = [check for check in checks if not args.names or any(name in Path(check[0]).name for name in args.names)]
     failed = []
     with ThreadPoolExecutor(args.jobs) as pool:

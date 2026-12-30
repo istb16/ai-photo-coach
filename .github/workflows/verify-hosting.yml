@@ -9,6 +9,7 @@ on:
       - 'tests/browser_support.py'
       - 'tests/check_hosting.py'
       - 'tests/check_photo_privacy.py'
+      - 'tests/requirements.txt'
       - 'docs/verification/ai-photo-coach-iphone15pro-fixtures.zip'
   push:
     branches: [main]
@@ -19,6 +20,7 @@ on:
       - 'tests/browser_support.py'
       - 'tests/check_hosting.py'
       - 'tests/check_photo_privacy.py'
+      - 'tests/requirements.txt'
       - 'docs/verification/ai-photo-coach-iphone15pro-fixtures.zip'
 
 permissions:
@@ -39,7 +41,7 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/aipc-hosting"
           echo "$RUNNER_TEMP/aipc-hosting/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/aipc-hosting/bin/python" -m pip install "playwright==1.66.1" "Pillow==13.0.0"
+          "$RUNNER_TEMP/aipc-hosting/bin/python" -m pip install -r tests/requirements.txt
           "$RUNNER_TEMP/aipc-hosting/bin/python" -m playwright install --with-deps chromium
       - name: Verify Hosting with a local demo project
         run: |

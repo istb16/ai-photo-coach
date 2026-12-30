@@ -27,11 +27,6 @@ const detailTools = (() => {
     return chosen.kind === "clean" ? t("ノイズを減らしました。") : t("細かい所をはっきりさせました。文字や模様の形が少し変わることがあります。");
   }
 
-  function refreshStatus() {
-    const text = message();
-    if (status.textContent !== text) status.textContent = text;
-  }
-
   function refresh(item, detail) {
     source = item;
     chosen = detail;
@@ -41,7 +36,7 @@ const detailTools = (() => {
     strength.hidden = kind === "none";
     amount.value = String(detail.amount);
     value.value = `${detail.amount}%`;
-    refreshStatus();
+    showText(status, message());
   }
 
   // A click also counts on the choice that is already set, to try again after a failure.
@@ -56,8 +51,8 @@ const detailTools = (() => {
   });
   photoDetail.onChange((item, inProgress) => {
     if (inProgress) {
-      if (item === source) refreshStatus();
-    } else if (!exporting) photoAdjustments.redraw(item);
+      if (item === source) showText(status, message());
+    } else photoAdjustments.redraw(item);
   });
 
   return { refresh };

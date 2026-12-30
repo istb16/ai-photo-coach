@@ -298,7 +298,13 @@ def check_genre_advice(page):
     keep_controls(page)
     choose_composition(page, "右寄せ")
     expect(advice).to_contain_text("左に余白")
+    # Two of one kind get one frame. Two of different kinds are equally likely, so neither gets one.
     candidates(phone, {**phone, "left": 0.21})
+    page.wait_for_function("() => !document.querySelector('#subject-frame').hidden"
+                           " && parseFloat(document.querySelector('#subject-frame').style.width) > 50")
+    candidates(phone, {**phone, "left": 0.21, "kind": "goods"})
+    expect(overlay).to_be_hidden()
+    page.wait_for_timeout(1500)
     expect(overlay).to_be_hidden()
 
     keep_controls(page)

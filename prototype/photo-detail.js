@@ -14,9 +14,7 @@ const photoDetail = (() => {
   let onChange = () => {};
 
   function sizedCanvas(width, height) {
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
+    const canvas = createCanvas(width, height);
     // The drawing code reads the size of an image from these.
     canvas.naturalWidth = width;
     canvas.naturalHeight = height;
@@ -58,9 +56,7 @@ const photoDetail = (() => {
       const finer = scale > 1 ? 2 : 1;
       const width = Math.max(1, Math.round(image.naturalWidth * reduced));
       const height = Math.max(1, Math.round(image.naturalHeight * reduced));
-      const canvas = sizedCanvas(width, height);
-      const drawing = canvas.getContext("2d", { colorSpace: "srgb", willReadFrequently: true });
-      drawing.imageSmoothingQuality = "high";
+      const { drawing } = createPixelCanvas(width, height, "high");
       drawing.drawImage(image, 0, 0, width, height);
       const { buffer } = drawing.getImageData(0, 0, width, height).data;
       const improved = await askWorker(job, { kind, buffer, width, height, finer });
@@ -98,14 +94,12 @@ const photoDetail = (() => {
     else failures.set(job.item, failure);
     if (jobs.length) run();
     onChange(job.item);
-    job.settle();
   }
 
   function drop(job) {
     const running = jobs[0] === job;
     jobs.splice(jobs.indexOf(job), 1);
     job.stop?.();
-    job.settle();
     if (running && jobs.length) run();
   }
 
@@ -115,7 +109,6 @@ const photoDetail = (() => {
     if (queued && queued.scale >= scale * 0.98) return;
     if (queued) drop(queued);
     const job = { item, kind, scale, share: 0, onProgress: () => onChange(item, true) };
-    job.settled = new Promise((resolve) => { job.settle = resolve; });
     jobs.push(job);
     if (jobs.length === 1) run();
   }
@@ -147,14 +140,18 @@ const photoDetail = (() => {
     for (const job of jobs.filter((other) => other.item === item && other.kind !== kind)) drop(job);
   }
 
+  // Stop the work for photos that are no longer in use. It starts again when one of them is drawn.
+  function dropUnused(isUsed) {
+    for (const job of jobs.filter(({ item }) => !isUsed(item))) drop(job);
+  }
+
   const jobFor = (item) => jobs.find((job) => job.item === item);
 
   return {
-    picture, choose,
+    picture, choose, dropUnused,
     isWorking: (item) => Boolean(jobFor(item)),
     share: (item) => jobFor(item)?.share ?? 0,
     failure: (item) => failures.get(item) ?? null,
-    settled: (item) => jobFor(item)?.settled,
     onChange: (listener) => { onChange = listener; },
   };
 })();

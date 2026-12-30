@@ -1,5 +1,4 @@
 """Verify noise removal and finer detail: choices, waiting, sizes, failures and exports, and one real run on the GPU."""
-from io import BytesIO
 import random
 from zipfile import ZipFile
 
@@ -7,7 +6,8 @@ from PIL import Image, ImageStat
 from playwright.sync_api import expect
 
 from browser_support import (
-    PHONE, SOFTWARE_GPU, check_jpeg, download, open_browser, open_tool, parse_arguments, record_errors, record_requests, select_format,
+    PHONE, SOFTWARE_GPU, check_jpeg, download, open_browser, open_tool, parse_arguments, photo_file, record_errors, record_requests,
+    saved, select_format, set_slider,
 )
 
 GRAY = (120, 120, 120)
@@ -37,12 +37,6 @@ SIMULATED = """
 """
 
 
-def upload(image, name="photo.png"):
-    with BytesIO() as stream:
-        image.save(stream, "PNG")
-        return {"name": name, "mimeType": "image/png", "buffer": stream.getvalue()}
-
-
 def open_page(browser, url, image, simulated=True):
     page = browser.new_page(**PHONE)
     if simulated:
@@ -50,7 +44,7 @@ def open_page(browser, url, image, simulated=True):
     errors = record_errors(page)
     assert page.goto(url).ok
     page.keyboard.press("Escape")
-    page.locator("#photo-input").set_input_files(upload(image))
+    page.locator("#photo-input").set_input_files(photo_file(image))
     expect(page.locator("#save")).to_be_enabled(timeout=20_000)
     return page, errors
 
@@ -70,12 +64,6 @@ def wait_for(page, count, expected):
 
 def jobs(page):
     return page.evaluate("jobs.map(({message: {kind, width, height, finer}}) => [kind, width, height, finer])")
-
-
-def saved(page):
-    expect(page.locator("#save")).to_be_enabled(timeout=20_000)
-    with Image.open(download(page, "JPEGを保存")) as photo:
-        return photo.convert("RGB")
 
 
 def close_to(color, expected):
@@ -108,7 +96,7 @@ def check_choices(browser, url):
     assert jobs(page) == [["clean", 1500, 2000, 1]] and page.evaluate("stopped") == 1
 
     # The strength mixes in the original without another run.
-    page.locator("#detail-amount").evaluate("slider => { slider.value = 50; slider.dispatchEvent(new Event('input')); }")
+    set_slider(page, "#detail-amount", 50)
     assert close_to(middle(saved(page)), (80, 140, 100))
     assert len(jobs(page)) == 1
 
@@ -146,10 +134,10 @@ def check_enlarging(browser, url):
     expect(page.locator("#detail-status")).to_have_text(CLEANED)
     assert jobs(page)[-1] == ["clean", 540, 720, 1]
     open_tool(page, "補正")
-    page.locator("#brightness").evaluate("slider => { slider.value = -20; slider.dispatchEvent(new Event('input')); }")
+    set_slider(page, "#brightness", -20)
     assert close_to(middle(saved(page)), (32, 128, 64))
     open_tool(page, "水平")
-    page.locator("#straighten").evaluate("slider => { slider.value = 5; slider.dispatchEvent(new Event('input')); }")
+    set_slider(page, "#straighten", 5)
     assert close_to(middle(saved(page)), (32, 128, 64))
     assert len(jobs(page)) == 2
     assert not errors, errors
@@ -180,7 +168,7 @@ def check_carousel(browser, url):
     """The ZIP waits for every photo, also for one that was changed in another format."""
     page, errors = open_page(browser, url, Image.new("RGB", (1080, 1440), GRAY))
     select_format(page, "carousel")
-    page.locator("#photo-input").set_input_files(upload(Image.new("RGB", (1080, 1440), (200, 200, 200)), "second.png"))
+    page.locator("#photo-input").set_input_files(photo_file(Image.new("RGB", (1080, 1440), (200, 200, 200)), "second.png"))
     expect(page.locator("#save")).to_be_enabled(timeout=20_000)
     open_tool(page, "画質")
     choose(page, "ノイズ消し")

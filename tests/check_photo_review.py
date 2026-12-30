@@ -1,6 +1,5 @@
 """Check the closer look at a saved photo: what it measures, what it suggests, and what a retake changes."""
 from base64 import b64encode
-from io import BytesIO
 from math import sin
 import random
 
@@ -8,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFilter
 from playwright.sync_api import expect
 
 from browser_support import (
-    PHONE, canvas_camera, download, open_browser, open_camera, open_tool, parse_arguments, record_errors, select_format,
+    PHONE, canvas_camera, download, open_browser, open_camera, open_tool, parse_arguments, photo_file, record_errors, select_format,
     simulated_detector, start_camera,
 )
 
@@ -127,9 +126,7 @@ def night():
 
 
 def upload(name, image):
-    with BytesIO() as output:
-        image.save(output, format="JPEG", quality=95)
-        return {"name": f"{name}.jpg", "mimeType": "image/jpeg", "buffer": output.getvalue()}
+    return photo_file(image, f"{name}.jpg", "JPEG", quality=95)
 
 
 def check_conditions(page):

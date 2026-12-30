@@ -6,9 +6,7 @@ const sampleHeight = 64;
 
 // Read one area of a canvas, given as shares of it, at the size of a sample.
 function samplePicture(picture, { left, top, width, height }) {
-  const sample = document.createElement("canvas");
-  [sample.width, sample.height] = [sampleWidth, sampleHeight];
-  const drawing = sample.getContext("2d", { willReadFrequently: true });
+  const { drawing } = createPixelCanvas(sampleWidth, sampleHeight);
   drawing.drawImage(picture, left * picture.width, top * picture.height, width * picture.width, height * picture.height,
     0, 0, sampleWidth, sampleHeight);
   return drawing.getImageData(0, 0, sampleWidth, sampleHeight).data;

@@ -20,7 +20,7 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/aipc-test"
           echo "$RUNNER_TEMP/aipc-test/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/aipc-test/bin/python" -m pip install "playwright==1.66.1" "Pillow==13.0.0"
+          "$RUNNER_TEMP/aipc-test/bin/python" -m pip install -r tests/requirements.txt
           "$RUNNER_TEMP/aipc-test/bin/python" -m playwright install --with-deps chromium webkit
       - name: Run browser checks
         run: |
