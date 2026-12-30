@@ -48,6 +48,7 @@ python3 -m pip install -r tests/requirements.txt
 python3 -m playwright install chromium webkit
 python3 tests/run_checks.py          # すべて
 python3 tests/run_checks.py camera   # 名前に camera を含むものだけ
+python3 tests/run_checks.py --browser chromium --shard 1/4   # 4つに分けた1つ目だけ
 ```
 
 | フォルダ | 中身 |
