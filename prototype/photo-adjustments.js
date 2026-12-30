@@ -39,7 +39,7 @@ const photoAdjustments = (() => {
     const choices = chosen(item);
     return {
       ...choices, content: choices.look === "none" ? null : photoCheck.content(item),
-      faces: faceRetouch.changes(choices.face) ? faceFinder.faces(item) : null,
+      faces: faceRetouch.changes(choices.face) ? faceFinder.result(item) : null,
       outline: choices.background ? backgroundTools.outline(item) : null,
       detail: { ...choices.detail, item },
     };

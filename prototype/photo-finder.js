@@ -41,8 +41,14 @@ function createPhotoFinder(find) {
     if (waiting.length === 1) run();
   }
 
+  // With automatic detection on, a look can start when its tool opens, before the first change needs it.
+  function prepare(source) {
+    if (cameraOptions.detection && !failed.has(source)) look(source);
+  }
+
   return {
     look,
+    prepare,
     // Undefined until the photo has been read.
     result: (source) => results.get(source),
     isLooking: (source) => waiting.includes(source),
