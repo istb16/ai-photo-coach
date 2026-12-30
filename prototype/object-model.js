@@ -4,7 +4,7 @@ import { asSubject, confirmGuesses, pickGuesses, pickToys, rateToys, strengthAt 
 
 // Find the kinds of subjects that the camera guides understand, with NanoDet-Plus trained on COCO.
 // scripts/train_subject_head.py added an output for the kinds that COCO lacks: flowers, small things, and more food.
-// It also added one that weighs all scores of a place, to check the name of what was found there.
+// It also added two that check the name of what was found, by all scores of its place and by what fills its box.
 export const modelSize = 416;
 const strides = [8, 16, 32, 64];
 const foodClasses = [46, 47, 48, 49, 50, 51, 52, 53, 54, 55];
@@ -47,10 +47,15 @@ const addedMinimum = 0.45;
 const largestRival = { food: 0.3, plant: 1, goods: 1 };
 // COCO classes that flowers are taken for.
 const flowerGuises = ["food", "animal", "goods", "drink", "dish"];
-// The output for names has the likelihood of each of these kinds, then that of none of them.
+// The outputs for names and looks have a value for each of these kinds, then one for none of them.
 const namedKinds = ["person", "food", "dish", "phone", "animal", "vehicle", "drink", "plant", "plush", "goods"];
 const nameMinimum = 0.4;
 const newNameMinimum = 0.5;
+// Fruit, vegetables and mushrooms look a lot like flowers. What is at least this likely to be food is no plant.
+const possibleFood = 0.2;
+// Cells on each side of the two grids that the output for looks covers, one after the other.
+const lookGrids = [26, 13];
+const lookCount = lookGrids.reduce((sum, grid) => sum + grid * grid, 0);
 const sampleCount = modelSize * modelSize;
 const channels = new Float32Array(sampleCount * 3);
 
@@ -122,8 +127,8 @@ const rowCount = grids.reduce((sum, grid) => sum + grid * grid, 0);
 // Rows of the added output hold its scores, then the same bins.
 const addedRowSize = addedKinds.length + 32;
 
-function readRows(output, size) {
-  if (output.dims.at(-1) !== size || output.dims.at(-2) !== rowCount) throw new Error("Unexpected NanoDet output");
+function readRows(output, size, count = rowCount) {
+  if (output.dims.at(-1) !== size || output.dims.at(-2) !== count) throw new Error("Unexpected NanoDet output");
   return output.data;
 }
 
@@ -240,16 +245,58 @@ function withAdded(subjects, added, findsFood) {
 
 const withoutNotes = ({ row, isWholeDish, isRenamed, ...subject }) => subject;
 
-// The place is often right where the name is wrong. So a subject gets the likelier name, or none, and keeps its place.
-function withCheckedNames(subjects, output) {
+// How much of each cell in a row of them lies between two places in the photo, as shares that add up to 1.
+function shareCells(grid, start, end) {
+  const size = modelSize / grid;
+  const parts = Array.from({ length: grid }, (_, cell) =>
+    Math.max(0, Math.min(end, (cell + 1) * size) - Math.max(start, cell * size)));
+  return parts.map((part) => part / (end - start));
+}
+
+// What the inside of a box says for each name: the mean of its cells, added up over the grids.
+function lookInside(looks, content, { left, top, width, height }) {
   const size = namedKinds.length + 1;
-  const data = readRows(output, size);
+  const sums = new Array(size).fill(0);
+  let first = 0;
+  for (const grid of lookGrids) {
+    const across = shareCells(grid, content.x + left * content.width, content.x + (left + width) * content.width);
+    const down = shareCells(grid, content.y + top * content.height, content.y + (top + height) * content.height);
+    for (const [y, tall] of down.entries()) {
+      for (const [x, wide] of across.entries()) {
+        const cell = (first + y * grid + x) * size;
+        if (tall * wide > 0) for (let name = 0; name < size; name += 1) sums[name] += tall * wide * looks[cell + name];
+      }
+    }
+    first += grid * grid;
+  }
+  return sums;
+}
+
+// How likely each name is for a subject, with that of none of them last.
+function rateNames(names, looks, content, subject) {
+  const sums = lookInside(looks, content, subject).map((look, name, { length }) => look + names[subject.row * length + name]);
+  const largest = Math.max(...sums);
+  const shares = sums.map((sum) => Math.exp(sum - largest));
+  const total = shares.reduce((sum, share) => sum + share, 0);
+  return shares.map((share) => share / total);
+}
+
+function checkName(kind, likelihoods) {
+  const likelihood = (name) => likelihoods[namedKinds.indexOf(name)];
+  const [likeliest] = [...namedKinds].sort((first, second) => likelihood(second) - likelihood(first));
+  const name = likelihood(kind) >= nameMinimum ? kind : likelihood(likeliest) >= newNameMinimum ? likeliest : "main";
+  return name === "plant" && likelihood("food") >= possibleFood ? "main" : name;
+}
+
+// The place is often right where the name is wrong. So a subject gets the likelier name, or none, and keeps its place.
+function withCheckedNames(subjects, output, looks, content) {
+  const names = readRows(output, namedKinds.length + 1);
+  const cells = readRows(looks, namedKinds.length + 1, lookCount);
   const checked = subjects.map((subject) => {
-    const likelihoods = namedKinds.map((_, index) => data[subject.row * size + index]);
     // The scores at the middle of a whole dish speak for the bowl, and its rule has already asked for food.
-    if (subject.isWholeDish || likelihoods[namedKinds.indexOf(subject.kind)] >= nameMinimum) return subject;
-    const best = Math.max(...likelihoods);
-    return { ...subject, kind: best >= newNameMinimum ? namedKinds[likelihoods.indexOf(best)] : "main", isRenamed: true };
+    if (subject.isWholeDish) return subject;
+    const kind = checkName(subject.kind, rateNames(names, cells, content, subject));
+    return kind === subject.kind ? subject : { ...subject, kind, isRenamed: true };
   });
   // What got another name may be part of something found under that name.
   return checked.filter((subject, index) => !subject.isRenamed
@@ -293,16 +340,16 @@ function withoutSurroundings(pixels, content, box) {
 }
 
 export async function createObjectModel(ort) {
-  const run = await loadModel(ort, "nanodet-plus-416.59034478.onnx");
+  const run = await loadModel(ort, "nanodet-plus-416.e15efa1c.onnx");
   const look = (pixels, read) => run(normalize(ort, pixels), read);
 
   // `guesses` are less certain, and include the subjects.
   function find(pixels, content, { findsFood, findsGuesses }) {
-    return look(pixels, ({ output, added, names }) => {
+    return look(pixels, ({ output, added, names, looks }) => {
       const { subjects: known, servings } = decode(output, content, { findsFood });
       const found = withAdded(known, decodeAdded(added, content), findsFood);
       // With food chosen, the person has already said what it is.
-      const subjects = findsFood ? found : withCheckedNames(found, names);
+      const subjects = findsFood ? found : withCheckedNames(found, names, looks, content);
       const guesses = findsGuesses ? decode(output, content, { share: 0.5 }).subjects : [];
       return { subjects: subjects.map(withoutNotes), servings, guesses: guesses.map(withoutNotes) };
     });

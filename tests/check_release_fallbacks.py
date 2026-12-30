@@ -56,7 +56,7 @@ def check_fallbacks(browser, url):
 
     waiting[0].abort()
     page.unroute("**/detector-worker.js")
-    page.context.route("**/models/nanodet-plus-416.59034478.onnx", lambda route: route.abort())
+    page.context.route("**/models/nanodet-plus-416.e15efa1c.onnx", lambda route: route.abort())
     open_running_camera(page)
     expect(page.locator("#detection-status")).to_contain_text("検出を利用できません")
     expect(page.locator("#camera-grid")).to_be_visible()
