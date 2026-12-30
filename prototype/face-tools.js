@@ -52,11 +52,6 @@ const faceTools = (() => {
     markRowEnds(parts.querySelector(".button-row"));
   }
 
-  // With automatic detection on, finding the faces starts when the tool opens, before the first correction needs them.
-  function prepare() {
-    if (source && !panel.hidden && cameraOptions.detection && !failed.has(source)) faceFinder.look(source);
-  }
-
   function refresh(item, face) {
     source = item;
     if (source && !panel.hidden) faceFinder.prepare(source);
