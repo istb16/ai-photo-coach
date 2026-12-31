@@ -75,7 +75,7 @@
         "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
       },
       {
-        "source": "/models/realesr-general-x4v3.389516ae.bin",
+        "source": "/models/detail.41288645.bin",
         "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
       },
       {

@@ -135,7 +135,6 @@ def check_hosting(origin):
 
     head(origin, "/models/LICENSE.txt")
     head(origin, "/models/LICENSE-mediapipe.txt")
-    head(origin, "/models/LICENSE-realesrgan.txt")
     head(origin, "/vendor/onnxruntime/ThirdPartyNotices.txt")
     head(origin, "/vendor/noto-sans-jp/LICENSE.txt")
     head(origin, "/vendor/shippori-mincho/LICENSE.txt")
