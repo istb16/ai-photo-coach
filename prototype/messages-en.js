@@ -17,7 +17,7 @@ if (appLanguage === "en") {
     "写真の編集": "Edit a photo",
     "構図を見ながら撮る": "Shoot with live tips",
     "人物・料理・風景などに合わせて、撮り方を一言で案内します。": "Get one short tip at a time for people, food, scenery and more.",
-    "カメラの自動検出は、初回に最大約30 MBを取得します。": "The first use of auto detection in the camera downloads up to about 30 MB.",
+    "自動検出は、初回に最大約30 MBを取得します。": "The first use of auto detection in the camera downloads up to about 30 MB.",
     "写真を選ぶ": "Choose a photo",
     "ここに写真をドラッグ＆ドロップ": "Drag and drop a photo here",
     "カメラで撮る": "Use the camera",
