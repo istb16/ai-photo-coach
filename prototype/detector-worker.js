@@ -58,11 +58,11 @@ function optionalModel(create) {
 }
 
 // The live camera goes on without the other models until they are ready. A saved photo is read once, so it waits.
-async function findFaces(pixels, content, waits) {
+async function findFaces(pixels, content, people, waits) {
   const request = faces.load();
   if (waits) await request;
   try {
-    return faces.model ? await faces.model.find(pixels, modelSize, content) : [];
+    return faces.model ? await faces.model.find(pixels, modelSize, content, people) : [];
   } catch {
     faces.model = null;
     return [];
@@ -140,11 +140,11 @@ async function examine(message) {
   const { buffer, content, findsFaces, outline: wanted, waitsForModels } = message;
   const pixels = new Uint8ClampedArray(buffer);
   const { subjects, guesses } = await findObjects(pixels, content, message);
-  const hasPeople = subjects.some(({ kind }) => kind === "person");
+  const seen = subjects.filter(({ kind }) => kind === "person");
   return {
     subjects,
     guesses,
-    faces: findsFaces && hasPeople ? await findFaces(pixels, content, waitsForModels) : [],
+    faces: findsFaces && seen.length ? await findFaces(pixels, content, seen, waitsForModels) : [],
     outline: wanted && isNeeded(wanted, subjects) ? await findOutline(pixels, content, wanted, subjects, waitsForModels) : undefined,
   };
 }
@@ -152,7 +152,7 @@ async function examine(message) {
 // Correcting faces needs both models, so a model that cannot run here ends the request.
 async function findFacesOnly({ buffer, content }) {
   await faces.load();
-  return faces.model.find(new Uint8ClampedArray(buffer), modelSize, content);
+  return faces.model.findAnyWay(new Uint8ClampedArray(buffer), modelSize, content);
 }
 
 async function findFacePoints({ buffer }) {

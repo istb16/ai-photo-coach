@@ -310,6 +310,29 @@ def verify_face_points(browser, url):
     context.close()
 
 
+def verify_sideways_faces(page):
+    """Correcting faces finds one in a photo on either side, and in the right place."""
+    with Image.open(EVALUATION.parent / "composition" / "full-body.jpg") as source:
+        photo = source.convert("RGBA")
+    places = {}
+    for turn in (0, 90, 270):
+        turned = photo.rotate(turn, expand=True)
+        turned.thumbnail((416, 416))
+        frame = Image.new("RGBA", (416, 416), (0, 0, 0, 255))
+        frame.paste(turned, (0, 0))
+        answer = page.evaluate("""({data, content}) => {
+            const {buffer} = Uint8ClampedArray.from(atob(data), ch => ch.charCodeAt(0));
+            return window.sendDetectorFixture({type: "faces", buffer, content}, [buffer]);
+        }""", {"data": base64.b64encode(frame.tobytes()).decode("ascii"),
+               "content": {"x": 0, "y": 0, "width": turned.width, "height": turned.height}})
+        assert answer["faces"], (turn, answer)
+        nose = answer["faces"][0]["points"][2]
+        places[turn] = (nose["x"], nose["y"])
+    x, y = places[0]
+    for turn, expected in ((90, (y, 1 - x)), (270, (1 - y, x))):
+        assert all(abs(a - b) < 0.03 for a, b in zip(places[turn], expected)), (turn, places)
+
+
 def verify_matte(browser, url):
     """The background blur keeps the detected animals and leaves the grass around them."""
     page = browser.new_page()
@@ -463,6 +486,7 @@ def verify_runtime(browser, url, check_photos):
 
     if check_photos:
         verify_photo_detection(page)
+        verify_sideways_faces(page)
         labels = {label["file"]: label["box"] for label in json.loads((EVALUATION / "labels.json").read_text())}
         verify_whole_dishes(page, {name: labels[name] for name in WHOLE_DISHES})
         verify_lookalikes(page)
