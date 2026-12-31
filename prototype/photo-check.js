@@ -3,8 +3,6 @@
 // Look closely at a photo once it is saved, without the time limit of the live picture.
 // Everything is read from the photo on this device, and the photo itself is never changed.
 const photoCheck = (() => {
-  // Below this middle brightness, the edges alone often do not show that the camera moved.
-  const darkPhoto = 80;
   const results = new WeakMap();
   const waiting = [];
   let current = null;
@@ -60,7 +58,8 @@ const photoCheck = (() => {
           context.handover = null;
           seen = await photoSubjects.find(image, size, context, job.detector);
           sides = await photoSubjects.compare(image, size, small, context, seen, job.detector);
-          if (valueAtShare(luma, 0.5) < darkPhoto) blur = await job.detector.measureBlur(luma, picture.width, picture.height);
+          // The edges alone often do not show that the camera moved.
+          blur = await job.detector.measureBlur(luma, picture.width, picture.height);
         } catch {
           // Without detection, light, tilt and sharpness still count.
         } finally {

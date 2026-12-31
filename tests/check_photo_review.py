@@ -326,15 +326,12 @@ def check_chosen_photo(browser, url):
         choose(intended)
         expect(status).to_have_text("気になる点は見つかりませんでした。")
         expect(findings).to_be_empty()
-    # Only a dark photo gets the look that finds blur the edges do not show.
-    for image, looks in ((street(), 0), (street(brightness=0.3), 1)):
+    # Every photo gets the look that finds blur the edges do not show.
+    for image in (street(), street(brightness=0.3)):
         page.evaluate("() => { window.testBlur = 0.5; window.blurLooks = 0; }")
         choose(image)
-        if looks:
-            expect(findings).to_contain_text("全体がぼけているか、ぶれています")
-        else:
-            expect(status).to_have_text("気になる点は見つかりませんでした。")
-        assert page.evaluate("window.blurLooks") == looks
+        expect(findings).to_contain_text("全体がぼけているか、ぶれています")
+        assert page.evaluate("window.blurLooks") == 1
     page.evaluate("() => { window.testBlur = null; }")
     # Close pictures cut the subject on purpose, and a small one can show the place.
     for subject in ({"left": 0.25, "top": 0, "width": 0.5, "height": 1, "kind": "animal"},

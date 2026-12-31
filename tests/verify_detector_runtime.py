@@ -13,7 +13,7 @@ FACE_MODEL = "/models/faces.74756f64.onnx"
 NEAR_FACE_MODEL = "/models/near-faces.797e96b2.onnx"
 OUTLINE_MODEL = "/models/outline.02e56f1c.onnx"
 POINTS_MODEL = "/models/face-points.a4efef24.onnx"
-BLUR_MODEL = "/models/blur.0833b340.onnx"
+BLUR_MODEL = "/models/blur.df3361c8.onnx"
 EVALUATION = Path(__file__).with_name("fixtures") / "evaluation"
 # Photos in which the detector finds no known kind, but one thing stands out.
 OUTLINED_PHOTOS = ("flower-01.jpg", "phone-02.jpg")
