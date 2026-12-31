@@ -132,7 +132,7 @@ def check_corrections(browser, url):
     page, errors = open_page(browser, url, found_face(), delay=400)
     choose(page, photo_file(drawn_face()))
     status = page.locator("#face-status")
-    expect(status).to_contain_text("約21 MB")
+    expect(status).to_contain_text("最大約30 MB")
     original_file = download(page, "JPEGを保存").read_bytes()
     original = saved(page)
     # With automatic detection off, opening the tool loads nothing. The first correction does.

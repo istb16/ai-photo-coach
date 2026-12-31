@@ -23,6 +23,7 @@ WORKER_MODULES = (
     "/people-model.js", "/tap-model.js",
     "/outline-comparison.js", "/plush-finder.js",
 )
+STATED_LIMIT_MB = 30
 CACHED_FILES = [
     rule["source"] for rule in json.loads((ROOT / "firebase.json").read_text(encoding="utf-8"))["hosting"]["headers"]
     if {"key": "Cache-Control", "value": LONG_CACHE} in rule["headers"]
@@ -41,22 +42,16 @@ def check_cached_names():
     for path in models:
         digest = hashlib.sha256((site / path[1:]).read_bytes()).hexdigest()
         assert path.endswith(f".{digest[:8]}{Path(path).suffix}"), f"{path} must carry {digest[:8]}, the start of its SHA-256"
-    # Only the face corrections load the points model, and only the background blur the one for people. Both leave out
-    # models that the camera and the tips use. That one also loads a model for the edges,
-    # and the page states the sum.
-    [tap] = [path for path in models if path.startswith("/models/tap")]
-    # Taking out noise and bringing out detail load one file of their own each, and the page states their size too.
+    # Taking out noise and bringing out detail load one file of their own each, and the page states their size.
     alone = [path for path in models if path.endswith(".bin")]
     assert {round((site / path[1:]).stat().st_size / 1e6) for path in alone} == {2}, alone
-    total = sum((site / path[1:]).stat().st_size for path in CACHED_FILES if not path.startswith(("/models/face-points", "/models/people", tap)) and path not in alone)
-    with_tap = str(round((total + (site / tap[1:]).stat().st_size) / 1e6))
+    # The other features share files. The page states one limit for all of them, with room for new models.
+    total = sum((site / path[1:]).stat().st_size for path in CACHED_FILES if path not in alone)
+    assert total <= STATED_LIMIT_MB * 1e6, f"The page says at most {STATED_LIMIT_MB} MB, but the features load {total} bytes"
     for page in ("index.html", "camera-subject.js", "photo-advice.js", "messages-en.js"):
         stated = set(re.findall(r"(\d+) MB", (site / page).read_text(encoding="utf-8")))
-        if page in ("index.html", "messages-en.js"):
-            assert "2" in stated, page
-            assert with_tap in stated, page
-            stated -= {"2", with_tap}
-        assert stated == {str(round(total / 1e6))}, f"{page} says {stated} MB, but detection downloads {total} bytes"
+        expected = {str(STATED_LIMIT_MB)} | ({"2"} if page in ("index.html", "messages-en.js") else set())
+        assert stated == expected, f"{page} says {stated} MB instead of {expected}"
     versions = {path.split("/")[3] for path in runtime}
     assert len(versions) == 1, versions
     version = versions.pop()
@@ -139,7 +134,6 @@ def check_hosting(origin):
         model_host.check(ROOT, models)
 
     head(origin, "/models/LICENSE.txt")
-    head(origin, "/models/LICENSE-u2net.txt")
     head(origin, "/models/LICENSE-mediapipe.txt")
     head(origin, "/models/LICENSE-realesrgan.txt")
     head(origin, "/vendor/onnxruntime/ThirdPartyNotices.txt")
