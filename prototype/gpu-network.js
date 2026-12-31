@@ -85,7 +85,7 @@ const ends = {
   } }
 }`,
   }),
-  // FFDNet: 2×2 pixels of the photo in one place, and how strong the noise is.
+  // 2×2 pixels of the photo in one place, and how strong the noise is. Out comes a change to the photo.
   clean: ({ size, half }) => ({
     pack: `${header(half)}
 @group(0) @binding(0) var<storage, read> photo: array<u32>;
@@ -100,14 +100,16 @@ const ends = {
   result[to] = V(t[0]); result[to + 1u] = V(t[1]); result[to + 2u] = V(t[2]); result[to + 3u] = V(vec4f(noise.x, 0, 0, 0));
 }`,
     unpack: `${header(half)}
-@group(0) @binding(0) var<storage, read> source: array<V>;
-@group(0) @binding(1) var<storage, read_write> result: array<u32>;
+@group(0) @binding(0) var<storage, read> photo: array<u32>;
+@group(0) @binding(1) var<storage, read> source: array<V>;
+@group(0) @binding(2) var<storage, read_write> result: array<u32>;
+fn change(at: u32, by: vec4f) { result[at] = pack4x8unorm(unpack4x8unorm(photo[at]) + by); }
 @compute @workgroup_size(${group}, ${group}) fn main(@builtin(global_invocation_id) id: vec3u) {
   let start = (id.y * ${size}u + id.x) * 3u;
   let at = id.y * ${size * 4}u + id.x * 2u;
-  let t = transpose(mat4x4f(vec4f(source[start]), vec4f(source[start + 1u]), vec4f(source[start + 2u]), vec4f(1)));
-  result[at] = pack4x8unorm(t[0]); result[at + 1u] = pack4x8unorm(t[1]);
-  result[at + ${size * 2}u] = pack4x8unorm(t[2]); result[at + ${size * 2 + 1}u] = pack4x8unorm(t[3]);
+  let t = transpose(mat4x4f(vec4f(source[start]), vec4f(source[start + 1u]), vec4f(source[start + 2u]), vec4f(0)));
+  change(at, t[0]); change(at + 1u, t[1]);
+  change(at + ${size * 2}u, t[2]); change(at + ${size * 2 + 1}u, t[3]);
 }`,
   }),
 };
@@ -183,7 +185,7 @@ export async function createNetwork({ device, half }, { weights, layers, end, si
       [Math.ceil(size / 16), Math.ceil(size / 4), Math.ceil(outs / 4)]));
   });
   const last = grids[layers.length % 2];
-  steps.push(step(unpack, end === "clean" ? [last, result] : [photo, last, result], groups));
+  steps.push(step(unpack, [photo, last, result], groups));
   const ready = await Promise.all(steps);
 
   return {
