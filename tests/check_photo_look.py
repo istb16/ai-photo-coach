@@ -60,7 +60,7 @@ def open_page(browser, url, found="{}", delay=0):
 def check_looks(browser, url):
     page, errors = open_page(browser, url)
     choose(page, dim_room())
-    expect(page.locator("#look-status")).to_contain_text("約21 MB")
+    expect(page.locator("#look-status")).to_contain_text("最大約30 MB")
     expect(page.locator("#look-strength")).to_be_hidden()
     original_file = download(page, "JPEGを保存").read_bytes()
     original = saved(page)
@@ -184,6 +184,8 @@ def check_strong_colors(browser, url):
     choose(page, image)
     for name in ("おまかせ補正", "HDR風"):
         finish(page, name)
+        # The photo is drawn again once its subjects are known, and a click on the save button is lost meanwhile.
+        expect(page.locator("#look-status")).to_contain_text(READY)
         red, green, blue = mean(saved(page), (440, 620, 640, 820))
         assert red > 235 and green < 165 and blue < 70, (name, red, green, blue)
     page.close()

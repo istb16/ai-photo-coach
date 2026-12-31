@@ -51,7 +51,7 @@ function syncDetectionOption() {
   detectionOption.hidden = lightMission;
   detectionDownload.textContent = lightMission ? t("光の向きは映像の明るさを使って案内します。")
     : !cameraOptions.detection ? t("自動検出はオフです。詳細設定でオンにできます。")
-      : genre === "plush" ? t("ぬいを探して枠で示します。違うものに枠が付いたら、ぬいをタップしてください。初回に配信元から約21 MBを取得し、映像は端末内で処理します。")
+      : genre === "plush" ? t("ぬいを探して枠で示します。違うものに枠が付いたら、ぬいをタップしてください。初回に配信元から最大約30 MBを取得し、映像は端末内で処理します。")
         : objectModelNote;
 }
 
