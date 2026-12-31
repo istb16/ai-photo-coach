@@ -71,7 +71,7 @@
         "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
       },
       {
-        "source": "/models/ffdnet-color.43bb5034.bin",
+        "source": "/models/noise.133ee2bf.bin",
         "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
       },
       {

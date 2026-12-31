@@ -5,7 +5,7 @@ import { fetchModelFile } from "./model-files.js";
 const chain = (from, wide, to, count) => [[from, wide, true], ...Array(count - 2).fill([wide, wide, true]), [wide, to, false]];
 const networks = {
   // `edge` is how much of a tile is only there to be looked at, in pixels of the photo on each side.
-  clean: { file: "ffdnet-color.43bb5034.bin", layers: chain(16, 96, 12, 12), edge: 16, share: 2 },
+  clean: { file: "noise.133ee2bf.bin", layers: chain(16, 96, 12, 12), edge: 16, share: 2 },
   finer: { file: "realesr-general-x4v3.389516ae.bin", layers: chain(4, 64, 48, 34), edge: 24, share: 1 },
 };
 // Larger tiles waste less on their edges, but hold up the screen for longer.
