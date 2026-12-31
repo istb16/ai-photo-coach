@@ -63,7 +63,7 @@
         "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
       },
       {
-        "source": "/models/u2netp-160.919dd292.onnx",
+        "source": "/models/outline.02e56f1c.onnx",
         "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
       },
       {
