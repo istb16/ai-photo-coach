@@ -10,6 +10,7 @@ from browser_support import open_browser, parse_arguments, record_requests
 
 
 FACE_MODEL = "/models/faces.74756f64.onnx"
+NEAR_FACE_MODEL = "/models/near-faces.797e96b2.onnx"
 OUTLINE_MODEL = "/models/outline.02e56f1c.onnx"
 POINTS_MODEL = "/models/face-points.a4efef24.onnx"
 BLUR_MODEL = "/models/blur.0833b340.onnx"
@@ -139,7 +140,7 @@ def load_face_model(page, requests):
     fixtures = Path(__file__).with_name("fixtures") / "composition"
     detect(page, fixtures / "pizza.jpg")
     detect(page, fixtures / "full-body.jpg", finds_faces=False)
-    assert not any(url.endswith(FACE_MODEL) for url in requests), requests
+    assert not any(url.endswith((FACE_MODEL, NEAR_FACE_MODEL)) for url in requests), requests
     with page.context.expect_event("requestfinished", lambda request: request.url.endswith(FACE_MODEL)):
         assert detect(page, fixtures / "full-body.jpg")["type"] == "result"
     for _ in range(20):
@@ -310,23 +311,39 @@ def verify_face_points(browser, url):
     context.close()
 
 
+def find_faces(page, photo):
+    """Look for faces the way that correcting them does."""
+    scale = 416 / max(photo.size)
+    photo = photo.resize([round(side * scale) for side in photo.size])
+    frame = Image.new("RGBA", (416, 416), (0, 0, 0, 255))
+    frame.paste(photo, (0, 0))
+    answer = page.evaluate("""({data, content}) => {
+        const {buffer} = Uint8ClampedArray.from(atob(data), ch => ch.charCodeAt(0));
+        return window.sendDetectorFixture({type: "faces", buffer, content}, [buffer]);
+    }""", {"data": base64.b64encode(frame.tobytes()).decode("ascii"),
+           "content": {"x": 0, "y": 0, "width": photo.width, "height": photo.height}})
+    assert answer["faces"], answer
+    return answer["faces"]
+
+
+def verify_filling_face(page):
+    """A face that reaches past the edges of the photo is found as surely as one with space around it."""
+    with Image.open(EVALUATION.parent / "composition" / "full-body.jpg") as source:
+        photo = source.convert("RGBA")
+    [face] = find_faces(page, photo)
+    x, y = (face["left"] + face["width"] / 2) * photo.width, (face["top"] + face["height"] / 2) * photo.height
+    reach = face["height"] * photo.height / 2.2
+    [closer] = find_faces(page, photo.crop([round(edge) for edge in (x - reach, y - reach, x + reach, y + reach)]))
+    assert closer["height"] > 0.9 and closer["confidence"] > 0.8, closer
+
+
 def verify_sideways_faces(page):
     """Correcting faces finds one in a photo on either side, and in the right place."""
     with Image.open(EVALUATION.parent / "composition" / "full-body.jpg") as source:
         photo = source.convert("RGBA")
     places = {}
     for turn in (0, 90, 270):
-        turned = photo.rotate(turn, expand=True)
-        turned.thumbnail((416, 416))
-        frame = Image.new("RGBA", (416, 416), (0, 0, 0, 255))
-        frame.paste(turned, (0, 0))
-        answer = page.evaluate("""({data, content}) => {
-            const {buffer} = Uint8ClampedArray.from(atob(data), ch => ch.charCodeAt(0));
-            return window.sendDetectorFixture({type: "faces", buffer, content}, [buffer]);
-        }""", {"data": base64.b64encode(frame.tobytes()).decode("ascii"),
-               "content": {"x": 0, "y": 0, "width": turned.width, "height": turned.height}})
-        assert answer["faces"], (turn, answer)
-        nose = answer["faces"][0]["points"][2]
+        nose = find_faces(page, photo.rotate(turn, expand=True))[0]["points"][2]
         places[turn] = (nose["x"], nose["y"])
     x, y = places[0]
     for turn, expected in ((90, (y, 1 - x)), (270, (1 - y, x))):
@@ -407,9 +424,9 @@ def verify_slow_outlines(browser, url):
     page.close()
 
 
-def verify_missing_face_model(browser, url):
+def verify_missing_face_model(browser, url, missing):
     context = browser.new_context()
-    context.route("**" + FACE_MODEL, lambda route: route.abort())
+    context.route("**" + missing, lambda route: route.abort())
     page = context.new_page()
     assert page.goto(url, wait_until="load").ok
     start_worker(page)
@@ -486,6 +503,7 @@ def verify_runtime(browser, url, check_photos):
 
     if check_photos:
         verify_photo_detection(page)
+        verify_filling_face(page)
         verify_sideways_faces(page)
         labels = {label["file"]: label["box"] for label in json.loads((EVALUATION / "labels.json").read_text())}
         verify_whole_dishes(page, {name: labels[name] for name in WHOLE_DISHES})
@@ -505,7 +523,8 @@ if __name__ == "__main__":
         verify_blur(browser, args.url)
         verify_threads(browser, args.url)
         if args.browser == "chromium":
-            verify_missing_face_model(browser, args.url)
+            for missing in (FACE_MODEL, NEAR_FACE_MODEL):
+                verify_missing_face_model(browser, args.url, missing)
             verify_face_points(browser, args.url)
             verify_outlines(browser, args.url)
             verify_matte(browser, args.url)
