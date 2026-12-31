@@ -12,7 +12,6 @@ of Open Images that are listed as CC BY 2.0, and an hour on four CPU cores. Anot
     python3 scripts/train_noise_model.py /tmp/photos --minutes 60
 """
 import argparse
-import hashlib
 from multiprocessing import Pool
 from pathlib import Path
 import random
@@ -24,7 +23,7 @@ import torch
 from torch import nn
 from torch.nn import functional
 
-from build_detail_models import MODELS, pack
+from pack_weights import save
 
 WIDE, DEEP = 96, 12
 PATCH, CROP, BATCH = 96, 64, 16
@@ -122,17 +121,9 @@ def main():
     args = parser.parse_args()
     with Pool() as pool:
         patches = [found for found in pool.imap(read_patches, sorted(args.photos.glob("*.jpg")), 16) if found is not None]
-    weights = {name: value.numpy() for name, value in train(np.concatenate(patches), args.minutes).items()}
-    save(weights)
-
-
-def save(weights):
-    packed = pack({f"model.{name}": value for name, value in weights.items()})
-    digest = hashlib.sha256(packed).hexdigest()
-    for old in MODELS.glob("noise.*.bin"):
-        old.unlink()
-    (MODELS / f"noise.{digest[:8]}.bin").write_bytes(packed)
-    print(f"noise.{digest[:8]}.bin: {len(packed)} bytes, SHA-256 {digest}")
+    network = create_network()
+    network.load_state_dict(train(np.concatenate(patches), args.minutes))
+    save("noise", network)
 
 
 if __name__ == "__main__":

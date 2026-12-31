@@ -58,7 +58,7 @@ const convolution = ({ size, from, to, half, slopes }) => `${header(half)}
 
 // What goes in and comes out.
 const ends = {
-  // Real-ESRGAN: three channels in, 4×4 finer pixels out as a change to the photo. They are averaged to `finer` × `finer`.
+  // Finer detail: three channels in, 4×4 finer pixels out as a change to the photo. They are averaged to `finer` × `finer`.
   finer: ({ size, half, finer }) => ({
     pack: `${header(half)}
 @group(0) @binding(0) var<storage, read> photo: array<u32>;
