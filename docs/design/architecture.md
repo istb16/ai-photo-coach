@@ -42,6 +42,17 @@ HTML・CSS・JavaScriptをそのまま配る静的な配信を基準とする。
 - 風景の境目は低解像度の映像で見積もるためモデルを取得しない。
 - 自動検出オフ・準備中・失敗時もカメラと選択した構図ガイドを使える。
 
+### モデルの置き場所
+
+モデル（`.onnx`・`.bin`）と、分けた実行環境（`.bin`）は、転送量の上限がないCloudflare Pagesから配信する。アプリのほかのファイルはFirebase Hostingに置く。
+
+- 元のファイルは今までどおり `prototype/models/` と `prototype/vendor/` に置く。公開時に `scripts/model_host.py` が、`firebase.json` で1年間キャッシュさせている `.onnx` と `.bin` をCloudflareへ送り、アプリの取得先とWorkerのCSPを書き換える。置き場所のために手で直すものはない。
+- 取得には `fetchModelFile("/models/…")` を使う。Cloudflareから取れないときは、Firebase Hostingにある同じファイルを使う。
+- 手元と自動テストでは、アプリと同じ場所から読み込む。
+- 実行環境は `application/wasm` として配る。Cloudflareはこの種類を圧縮し、種類の分からないファイルは圧縮しない。
+
+[別の置き場所から読み込む検証](../../tests/check_model_host.py) · [公開の設定](../verification/free-release.md#配信を準備する)
+
 ### モデルのキャッシュ
 
 モデルと実行環境はブラウザに1年間キャッシュさせ、2回目以降は通信せずに読み込む。
@@ -174,6 +185,7 @@ HTML・CSS・JavaScriptをそのまま配る静的な配信を基準とする。
 |---|---|
 | `subject-detector.js` | 画面側のやり取り |
 | `detector-worker.js` | Workerの進行 |
+| `model-files.js` | モデルと実行環境のファイルの取得。`detail-worker.js` も使う |
 | `model-session.js` | モデルの読み込みと実行 |
 | `boxes.js` | 枠の重なり |
 | `object-model.js` | 物体 |
