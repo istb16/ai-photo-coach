@@ -1,5 +1,6 @@
 """Trains an inpainting net from random weights. No pretrained parts and no perceptual loss, because those come from ImageNet.
 usage: python eraser.py FOLDER HOURS [batch] [size]      (continues from FOLDER/eraser.pt if it exists)"""
+from awake import stay_awake
 import glob,os,sys,time,copy,random
 import cv2,numpy as np,torch,torch.nn as nn,torch.nn.functional as F
 from torch.utils.data import Dataset,DataLoader
@@ -51,6 +52,7 @@ class Photos(Dataset):
         if R.random()<.5:im=im[:,::-1]
         return torch.from_numpy(im.copy()).permute(2,0,1),torch.from_numpy(mask(n,R)[None]).float()
 def main():
+    stay_awake()
     D,H=sys.argv[1],float(sys.argv[2]);B=int(sys.argv[3]) if len(sys.argv)>3 else 16;n=int(sys.argv[4]) if len(sys.argv)>4 else 256;cv2.setNumThreads(1);dev='cuda' if torch.cuda.is_available() else 'cpu';P=sorted(glob.glob(D+'/photos/*.jpg'));held,P=P[:64],P[64:];print(dev,len(P),'photos',flush=True)
     dt=torch.bfloat16 if dev=='cpu' or torch.cuda.is_bf16_supported() else torch.float16;G,J=Net().to(dev),Judge().to(dev);E=copy.deepcopy(G).eval();og=torch.optim.AdamW(G.parameters(),2e-4,(.5,.99));oj=torch.optim.AdamW(J.parameters(),1e-4,(.5,.99));k=0;sc=torch.amp.GradScaler(dev,enabled=dt==torch.float16);f=D+'/eraser.pt'
     if os.path.exists(f):s=torch.load(f,map_location=dev);[a.load_state_dict(s[q]) for a,q in((G,'G'),(J,'J'),(E,'E'),(og,'og'),(oj,'oj'))];k=s['k'];print('continue from',k)

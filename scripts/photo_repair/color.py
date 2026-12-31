@@ -1,6 +1,7 @@
 """Trains the larger colouring net from random weights on CC BY 2.0 photos.
 usage: python color.py FOLDER HOURS [batch] [size]      (FOLDER/photos from photos.py; continues from FOLDER/color.pt)
 Object names (FOLDER/labels.csv, Open Images boxable image labels, CC BY 4.0) are a second task that teaches what things are."""
+from awake import stay_awake
 import copy,csv,glob,os,random,sys,time,urllib.request
 import cv2,numpy as np,torch,torch.nn as nn,torch.nn.functional as F
 from torch.utils.data import Dataset,DataLoader
@@ -33,6 +34,7 @@ class Photos(Dataset):
         for q in s.Y.get(os.path.basename(s.P[i])[:-4],()):y[q//2]=1 if q&1 else -1
         return torch.from_numpy(cv2.cvtColor(im,6)[None]),torch.from_numpy(ab.transpose(2,0,1).copy()),torch.from_numpy(y),torch.tensor(float(ok))
 def main():
+    stay_awake()
     D,H=sys.argv[1],float(sys.argv[2]);B=int(sys.argv[3]) if len(sys.argv)>3 else 64;n=int(sys.argv[4]) if len(sys.argv)>4 else 192;cv2.setNumThreads(1);dev='cuda' if torch.cuda.is_available() else 'cpu'
     for f,u in(('classes.csv','class-descriptions-boxable.csv'),('labels.csv','train-annotations-human-imagelabels-boxable.csv')):
         if not os.path.exists(f'{D}/{f}'):urllib.request.urlretrieve('https://storage.googleapis.com/openimages/v5/'+u,f'{D}/{f}.part');os.replace(f'{D}/{f}.part',f'{D}/{f}')
