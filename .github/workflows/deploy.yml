@@ -50,20 +50,9 @@ jobs:
         env:
           FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
         run: python3 scripts/configure_guide_analytics.py
-      - name: Verify Cloudflare authentication and the model project
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          if [[ -z "$CLOUDFLARE_API_TOKEN" || -z "$CLOUDFLARE_ACCOUNT_ID" ]]; then
-            echo "::warning::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is missing."
-          else
-            python3 scripts/model_host.py project
-          fi
-      # Before the app, so that it never points at files that are not there yet.
+      # Before the app, so that it never points at files that are not there yet. A run by hand does this too, which tests the
+      # secrets and, the first time, leaves Cloudflare the minutes that it needs to prepare the new address.
       - name: Publish the models on Cloudflare Pages
-        if: github.event_name == 'release'
         uses: ./.github/actions/publish-models
         with:
           branch: main
