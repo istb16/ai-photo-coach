@@ -33,7 +33,7 @@ DETECTOR_ASSETS = {
 }
 
 # The browser's test camera never shows a person, which the face model needs, or a dark photo, which the blur model needs.
-PERSON_ASSETS = {"/models/faces.74756f64.onnx"}
+PERSON_ASSETS = {"/models/faces.74756f64.onnx", "/models/near-faces.797e96b2.onnx"}
 DARK_ASSETS = {"/models/blur.0833b340.onnx"}
 
 
