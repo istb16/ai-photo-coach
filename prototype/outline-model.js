@@ -127,7 +127,7 @@ function regionAt(grid, point) {
 }
 
 export async function createOutlineModel(ort) {
-  const runModel = await loadModel(ort, "outline.02e56f1c.onnx");
+  const runModel = await loadModel(ort, "outline.2b758f9a.onnx");
   const outline = (colors) => runModel(modelInput(ort, colors), (outputs) => shrink(onlyOutput(outputs).data));
   const run = (pixels, frameSize, area) => outline(shrinkArea(pixels, frameSize, area));
 

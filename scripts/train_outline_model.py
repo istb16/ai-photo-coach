@@ -2,15 +2,17 @@
 
 It learns from photos of Open Images with one main subject, or several of the same sort, and from the outlines that Open
 Images has for them. The outline includes what someone holds, and the plate below the food. Few plates have an outline
-there, so for some photos of served food, an ellipse in the box of the plate stands in for it. A tenth of the time, it
-gets a view without a subject, and learns to outline nothing. The photos are listed there as CC BY 2.0, and the
-outlines, boxes and names as CC BY 4.0.
-The network is a small U-Net of MobileNet blocks that starts from random numbers.
+there, so for some photos of served food, an ellipse in the box of the plate stands in for it. Photos of several things
+of the same sort come up twice as often, and sometimes the subject of another photo is put beside the one in this photo,
+so that the network does not settle on one of them. Now and then it gets a view without a subject, and learns to outline
+nothing. The photos are listed there as CC BY 2.0, and the outlines, boxes and names as CC BY 4.0.
+The network is a small U-Net of MobileNet blocks that starts from random numbers. At its coarsest level, every place in
+the photo is compared with every other one.
 docs/verification/live-composition.md has the results.
 
-`folder` keeps the downloaded lists, outlines and prepared photos, about 14 GB. The weights in use came from about five
-hours on four CPU cores, in four runs that each went on from the one before: 135 minutes with a simpler choice of photos,
-45 with views, 90 with the photos chosen here, and 35 with the plates. This script does it in one run, which gives other
+`folder` keeps the downloaded lists, outlines and prepared photos, about 30 GB. The weights in use came from about nine
+hours on four CPU cores: five for a smaller network with fewer photos, and four for this one, which went on from there.
+Its additional layers (`more` and `Look`) started as doing nothing. This script does it in one run, which gives other
 weights, so measure the result again.
 
     python3 -m pip install numpy opencv-python-headless torch onnx
@@ -21,6 +23,8 @@ from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 import csv
 import hashlib
+import json
+from http.client import HTTPException
 from pathlib import Path
 import random
 from time import monotonic
@@ -58,12 +62,17 @@ SERVED = FOOD | {"Egg (Food)", "Shrimp", "Cheese", "Submarine sandwich", "Waffle
                  "Bagel", "Common fig", "Broccoli", "Carrot"}
 PLATES = {"Plate", "Bowl", "Platter", "Mixing bowl"}
 DISHES = PLATES | {"Tableware", "Saucer", "Wine glass", "Drinking straw", "Coffee cup", "Mug"}
-PHOTOS, VIEWS = 40000, 4000  # Before the photos without all outlines are left out, which leaves about 30,000.
-VIEW_SHARE, PLATE_SHARE = 0.1, 0.08
-MOST_PEOPLE, MOST_OF_A_KIND = 12000, 900
-PARTS = "01234567"  # The outlines come in 16 files. These are enough.
+# Worn or fixed to something else, so an outline of only this misses most of the subject.
+WORN = {"Cowboy hat", "Sun hat", "Fedora", "Sombrero", "Scarf", "Glove", "Belt", "Brassiere", "Sports uniform",
+        "Bicycle wheel", "Coat", "Skirt", "Vehicle registration plate"}
+# Often marked around a subject that is complete without it.
+AROUND = {"Plant", "Flower", "Furniture", "Food", "Tableware", "Houseplant", "Kitchen appliance", "Christmas tree", "Animal"}
+SEVERAL, SINGLE, VIEWS = 36000, 41500, 6000
+VIEW_SHARE, PLATE_SHARE, PASTE_SHARE = 0.08, 0.04, 0.12
+MOST_PEOPLE, MOST_OF_A_KIND = 30000, 3500
+PARTS = "0123456789abcdef"
 KEPT, SIZE = 192, 160
-BATCH, RATE = 32, 3e-3
+BATCH, RATE = 32, 2e-3
 # Makes the edges as clear as the limits in prototype/ expect. Which side a pixel is on stays the same.
 SHARPER = 2.5
 MEANS = torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
@@ -150,22 +159,35 @@ def choose(folder):
         if counts[name] < (MOST_PEOPLE if name == "Person" else MOST_OF_A_KIND):
             counts[name] += 1
             chosen.append(thing)
-    return chosen[:PHOTOS]
+    return chosen
 
 
 def is_complete(name, main, outlined, boxes):
-    """Whether everything like the subject has an outline. Without one, the network would learn to leave it out."""
+    """Whether everything that belongs to the subject has an outline. Without one, the network would learn to leave it out."""
+    if name in WORN:
+        return False
     for other, box, _, group, drawing in boxes:
-        size = measure_area(box)
+        size, shared = measure_area(box), measure_shared(box, main)
         alike = other in find_sort(name) and size >= 0.12 * measure_area(main)
         plate = name in FOOD and other in DISHES and size > 0.5 * measure_area(main)
         if drawing:
             return False
+        shares = [measure_shared(box, mask) / (size + measure_area(mask) - measure_shared(box, mask)) for mask in outlined]
         if alike or plate:
-            shares = [measure_shared(box, mask) / (size + measure_area(mask) - measure_shared(box, mask)) for mask in outlined]
             if group or max(shares) < 0.6:
                 return False
+        if other in SKIPPED or name in PEOPLE or max(shares) > 0.6:
+            continue
+        if other in PEOPLE:  # Someone on, in or beside the subject.
+            if shared > 0.25 * size and size > 0.1 * measure_area(main) or size > 0.5 * measure_area(main):
+                return False
+        elif size > 1.3 * measure_area(main) and shared > 0.85 * measure_area(main) and other not in AROUND:
+            return False  # The subject is a part of this.
     return True
+
+
+def count_alike(name, main, boxes):
+    return sum(other in find_sort(name) and measure_area(box) >= 0.08 * measure_area(main) for other, box, *_ in boxes)
 
 
 def find_plate(boxes):
@@ -204,10 +226,10 @@ def draw_plate(plate, cut):
 
 
 def prepare(work):
-    photo, masks, plate = work
+    photo, masks, plate, _ = work
     try:
         data = np.frombuffer(urlopen(f"{IMAGES}/{photo}.jpg", timeout=30).read(), np.uint8)
-    except OSError:
+    except (OSError, HTTPException):
         return None
     colors = cv2.imdecode(data, cv2.IMREAD_REDUCED_COLOR_2)[:, :, ::-1]
     outline = draw_plate(*plate) if plate else np.zeros((KEPT, KEPT), np.float32)
@@ -218,29 +240,36 @@ def prepare(work):
 
 
 def read_photos(folder):
-    file = folder / "photos.npz"
-    if not file.exists():
+    """The photos, their outlines, and for each one its sort and the name of its subject."""
+    files = [folder / name for name in ("photos.npy", "outlines.npy", "labels.json")]
+    if not files[2].exists():
         folder.mkdir(parents=True, exist_ok=True)
         archives = {part: ZipFile(fetch(folder, f"v5/train-masks/train-masks-{part}.zip")) for part in PARTS}
         chosen = choose(folder)
         boxes, views = read_boxes(folder, {photo for photo, *_ in chosen})
         random.Random(9).shuffle(views)
-        plates = {photo: plate for photo, marked in boxes.items() if (plate := find_plate(marked))}
-        work = {
-            "photo": [(photo, [archives[photo[0]].read(mask) for mask in subject], None)
-                      for photo, name, main, subject, outlined in chosen if is_complete(name, main, outlined, boxes[photo])],
-            "view": [(photo, [], None) for photo in views[:VIEWS]],
-            "plate": [(photo, [], plate) for photo, plate in plates.items()]}
-        ready = {}
+        things = {"several": [], "single": []}
+        for photo, name, main, subject, outlined in chosen:
+            if is_complete(name, main, outlined, boxes[photo]):
+                sort = "several" if count_alike(name, main, boxes[photo]) > 1 else "single"
+                things[sort].append((photo, subject, None, (sort, name)))
+        work = things["several"][:SEVERAL] + things["single"][:SINGLE]
+        work += [(photo, [], None, ("view", "")) for photo in views[:VIEWS]]
+        work += [(photo, [], plate, ("plate", "")) for photo, marked in boxes.items() if (plate := find_plate(marked))]
+        photos = np.lib.format.open_memmap(files[0], "w+", np.uint8, (len(work), KEPT, KEPT, 3))
+        outlines = np.lib.format.open_memmap(files[1], "w+", np.uint8, (len(work), KEPT, KEPT))
+        labels = []
         with ProcessPoolExecutor(20) as pool:
-            for sort, items in work.items():
-                pairs = [pair for pair in pool.map(prepare, items, chunksize=16) if pair]
-                ready[f"{sort}s"] = np.stack([photo for photo, _ in pairs])
-                ready[f"{sort}_outlines"] = np.stack([outline for _, outline in pairs])
-                print(f"{len(pairs)} {sort}s", flush=True)
-        np.savez(file, **ready)
-    data = np.load(file)
-    return [(data[f"{sort}s"], data[f"{sort}_outlines"]) for sort in ("photo", "view", "plate")]
+            for start in range(0, len(work), 4000):
+                part = [(photo, [archives[photo[0]].read(mask) for mask in masks], *rest)
+                        for photo, masks, *rest in work[start:start + 4000]]
+                for item, pair in zip(part, pool.map(prepare, part, chunksize=16)):
+                    if pair:
+                        photos[len(labels)], outlines[len(labels)] = pair
+                        labels.append(item[3])
+                print(f"{len(labels)} photos", flush=True)
+        files[2].write_text(json.dumps(labels))
+    return np.load(files[0], mmap_mode="r"), np.load(files[1], mmap_mode="r"), json.loads(files[2].read_text())
 
 
 class Layer(nn.Sequential):
@@ -273,25 +302,54 @@ class Block(nn.Module):
         return values + self.m(values) if self.adds else self.m(values)
 
 
+def quiet(block):
+    """A block that does nothing until it learns something."""
+    nn.init.zeros_(block.m[-1][1].weight)
+    return block
+
+
+class Look(nn.Module):
+    """Every place in the photo takes over something from the places that are like it, wherever they are."""
+
+    def __init__(self, channels, compared=48):
+        super().__init__()
+        self.compared = compared
+        self.q = nn.Conv2d(channels, 2 * compared, 1)
+        self.g = nn.Sequential(nn.Linear(channels, channels), nn.Hardswish(), nn.Linear(channels, channels))
+        nn.init.zeros_(self.g[2].weight)
+        nn.init.zeros_(self.g[2].bias)
+
+    def forward(self, values):
+        count, channels, height, width = values.shape
+        own, other = self.q(values).flatten(2).split(self.compared, 1)
+        likeness = torch.softmax(own.transpose(1, 2) @ other / self.compared ** 0.5, -1)
+        found = self.g(likeness @ values.flatten(2).transpose(1, 2))
+        return values + found.transpose(1, 2).reshape(count, channels, height, width)
+
+
 class OutlineModel(nn.Module):
     """From a photo of 160 pixels a side to a grid of 80 cells a side, coarser ones first."""
 
     def __init__(self):
         super().__init__()
 
-        def stage(inputs, outputs, count, *shape):
-            more = [Block(outputs, outputs, 1, 3, *shape) for _ in range(count - 1)]
-            return nn.Sequential(Block(inputs, outputs, 2, 4, *shape), *more)
+        def stage(inputs, outputs, count, more, *shape):
+            same = [Block(outputs, outputs, 1, 3, *shape) for _ in range(count - 1)]
+            return nn.Sequential(Block(inputs, outputs, 2, 4, *shape), *same,
+                                 *[quiet(Block(outputs, outputs, 1, 3, 5, True)) for _ in range(more)])
 
         self.d0 = nn.Sequential(Layer(3, 16, 3, 2), Block(16, 16, 1, 1))
-        self.d1 = stage(16, 24, 3)
-        self.d2 = stage(24, 40, 3, 5, True)
-        self.d3 = stage(40, 80, 5, 5, True)
-        self.d4 = stage(80, 128, 4, 5, True)
+        self.d1 = stage(16, 24, 3, 0)
+        self.d2 = stage(24, 40, 3, 1, 5, True)
+        self.d3 = stage(40, 80, 5, 3, 5, True)
+        self.d4 = stage(80, 128, 4, 1, 5, True)
+        self.look = Look(128)
         self.u = nn.ModuleList([
             nn.Sequential(Layer(below + beside, outputs), Layer(outputs, outputs, 3, 1, outputs), Layer(outputs, outputs),
                           Layer(outputs, outputs, 5, 1, outputs), Layer(outputs, outputs))
             for below, beside, outputs in ((128, 80, 80), (80, 40, 48), (48, 24, 32), (32, 16, 24))])
+        self.more = nn.ModuleList([
+            quiet(Block(channels, channels, 1, 2, 5, channels > 32)) for channels in (80, 48, 32, 24)])
         self.h = nn.ModuleList([nn.Conv2d(channels, 1, 1) for channels in (80, 48, 32, 24)])
 
     def forward(self, photo):
@@ -299,9 +357,10 @@ class OutlineModel(nn.Module):
         for down in (self.d0, self.d1, self.d2, self.d3, self.d4):
             photo = down(photo)
             seen.append(photo)
+        photo = self.look(photo)
         grids = []
-        for up, head, beside in zip(self.u, self.h, seen[-2::-1]):
-            photo = up(torch.cat([functional.interpolate(photo, scale_factor=2, mode="bilinear"), beside], 1))
+        for up, more, head, beside in zip(self.u, self.more, self.h, seen[-2::-1]):
+            photo = more(up(torch.cat([functional.interpolate(photo, scale_factor=2, mode="bilinear"), beside], 1)))
             grids.append(head(photo))
         return grids
 
@@ -341,17 +400,56 @@ def vary(pick, photo, outline):
     return photo.clip(0, 255).astype(np.uint8), outline
 
 
+def paste(pick, photo, outline, other, its_outline):
+    """Put the subject of the other photo beside this one, so that both belong to the outline."""
+    rows, columns = np.where(its_outline > 127)
+    if not 400 <= len(rows) <= 14000:
+        return photo, outline
+    place = slice(rows.min(), rows.max() + 1), slice(columns.min(), columns.max() + 1)
+    other, its_outline = other[place], its_outline[place]
+    scale = np.sqrt(max(1, (outline > 127).sum()) / len(rows)) * pick.uniform(0.5, 1.1)
+    height, width = (int(side * scale) for side in its_outline.shape)
+    if min(height, width) < 16 or max(height, width) > 170:
+        return photo, outline
+    other, its_outline = (cv2.resize(picture, (width, height), interpolation=cv2.INTER_AREA) for picture in (other, its_outline))
+    for _ in range(12):
+        top, left = pick.integers(0, KEPT + 1 - height), pick.integers(0, KEPT + 1 - width)
+        place = slice(top, top + height), slice(left, left + width)
+        if np.minimum(outline[place], its_outline).sum(dtype=float) < 0.15 * its_outline.sum(dtype=float):
+            break
+    else:
+        return photo, outline
+    photo, outline = photo.copy(), outline.copy()
+    share = cv2.GaussianBlur(its_outline, (3, 3), 0)[..., None] / 255
+    photo[place] = photo[place] * (1 - share) + other * share
+    outline[place] = np.maximum(outline[place], its_outline)
+    return photo, outline
+
+
 class Photos(torch.utils.data.IterableDataset):
-    def __init__(self, sorts):
-        self.sorts = sorts
+    def __init__(self, photos, outlines, labels):
+        self.photos, self.outlines = photos, outlines
+        self.sorts, self.names = defaultdict(list), defaultdict(list)
+        for index, (sort, name) in enumerate(labels):
+            self.sorts[sort].append(index)
+            if name:
+                self.names[name].append(index)
+        self.labels = labels
 
     def __iter__(self):
         pick = np.random.default_rng()
+        several, single = len(self.sorts["several"]), len(self.sorts["single"])
+        things = 1 - VIEW_SHARE - PLATE_SHARE
+        shares = [things * 2 * several / (2 * several + single), things * single / (2 * several + single), VIEW_SHARE, PLATE_SHARE]
         while True:
-            photos, outlines = self.sorts[pick.choice(3, p=(1 - VIEW_SHARE - PLATE_SHARE, VIEW_SHARE, PLATE_SHARE))]
-            index = pick.integers(len(photos))
-            pair = photos[index], outlines[index]
-            photo, outline = vary(pick, *pair)
+            sort = pick.choice(["several", "single", "view", "plate"], p=shares)
+            index = pick.choice(self.sorts[sort])
+            photo, outline = self.photos[index], self.outlines[index]
+            if sort in ("several", "single") and pick.random() < PASTE_SHARE / things:
+                alike = self.names[self.labels[index][1]] if pick.random() < 0.8 else self.sorts["single"]
+                index, turn = pick.choice(alike), pick.choice((1, -1))
+                photo, outline = paste(pick, photo, outline, self.photos[index][:, ::turn], self.outlines[index][:, ::turn])
+            photo, outline = vary(pick, photo, outline)
             yield torch.from_numpy(photo.transpose(2, 0, 1).copy()), torch.from_numpy(outline.copy())[None]
 
 
@@ -373,7 +471,7 @@ def train(photos, minutes):
     model = OutlineModel().to(memory_format=torch.channels_last)
     average = {name: value.clone() for name, value in model.state_dict().items()}
     optimizer = torch.optim.AdamW(model.parameters(), RATE, weight_decay=0.02)
-    batches = iter(torch.utils.data.DataLoader(Photos(photos), BATCH, num_workers=1, prefetch_factor=8))
+    batches = iter(torch.utils.data.DataLoader(Photos(*photos), BATCH, num_workers=1, prefetch_factor=8))
     started, step = monotonic(), 0
     while (done := (monotonic() - started) / 60 / minutes) < 1:
         for group in optimizer.param_groups:
@@ -418,7 +516,7 @@ def save(weights):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folder", type=Path)
-    parser.add_argument("--minutes", type=float, default=300)
+    parser.add_argument("--minutes", type=float, default=540)
     args = parser.parse_args()
     save(train(read_photos(args.folder), args.minutes))
 
