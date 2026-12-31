@@ -32,9 +32,9 @@ DETECTOR_ASSETS = {
     "/vendor/onnxruntime/1.31.1/ort-wasm-simd-threaded.3.bin",
 }
 
-# The browser's test camera never shows a person, which the face model needs, or a dark photo, which the blur model needs.
+# The browser's test camera never shows a person, which the face model needs. The blur model loads after a photo is taken.
 PERSON_ASSETS = {"/models/faces.74756f64.onnx"}
-DARK_ASSETS = {"/models/blur.0833b340.onnx"}
+PHOTO_ASSETS = {"/models/blur.df3361c8.onnx"}
 
 
 def check_privacy(browser, url):
@@ -145,7 +145,7 @@ def check_privacy(browser, url):
         assert request.method == "GET" and request.post_data is None, request.method
         is_large = target.path.endswith((".onnx", ".bin"))
         assert target.netloc == (models if models and is_large else origin) and not target.query, request.url
-        assert target.path in PAGE_ASSETS | DETECTOR_ASSETS | PERSON_ASSETS | DARK_ASSETS, request.url
+        assert target.path in PAGE_ASSETS | DETECTOR_ASSETS | PERSON_ASSETS | PHOTO_ASSETS, request.url
         loaded_assets.add(target.path)
     assert DETECTOR_ASSETS <= loaded_assets, DETECTOR_ASSETS - loaded_assets
     assert worker_headers, "No detector worker response"

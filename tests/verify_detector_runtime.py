@@ -12,7 +12,7 @@ from browser_support import open_browser, parse_arguments, record_requests
 FACE_MODEL = "/models/faces.74756f64.onnx"
 OUTLINE_MODEL = "/models/u2netp-160.919dd292.onnx"
 POINTS_MODEL = "/models/face-points.a4efef24.onnx"
-BLUR_MODEL = "/models/blur.0833b340.onnx"
+BLUR_MODEL = "/models/blur.df3361c8.onnx"
 EVALUATION = Path(__file__).with_name("fixtures") / "evaluation"
 # Photos in which the detector finds no known kind, but one thing stands out.
 OUTLINED_PHOTOS = ("flower-01.jpg", "phone-02.jpg")

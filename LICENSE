@@ -46,7 +46,7 @@ English follows the Japanese text. If the two differ, the Japanese text applies.
 (2) tests/fixtures/ の各READMEに記載した写真と注釈。
 (3) そのほか、別の権利者やライセンスを表示しているもの。
 
-prototype/THIRD-PARTY.md に記載があっても、本プロジェクトで学習した「暗い写真のぶれを
+prototype/THIRD-PARTY.md に記載があっても、本プロジェクトで学習した「写真のぶれを
 見分けるモデル」(prototype/models/blur.*.onnx)は、この文書の対象です。
 
 4. 無保証
