@@ -12,7 +12,7 @@ if (appLanguage === "en") {
     "写真の取り扱い": "Photo privacy",
     "写真・カメラ映像・入力した文字はこの端末のブラウザ内で処理し、サーバーに送りません。編集内容はこのページを開いている間だけ保持します。": "Your photos, camera video and text are processed in this browser on your device and are never sent to a server. Edits last only while this page is open.",
     "写真の用途、被写体と構図、詳細設定の選択は、次回も使えるようこのブラウザに保存します。写真や入力した文字は保存しません。": "Your choices for photo use, subject, composition and camera settings are saved in this browser for next time. Photos and text are not saved.",
-    "ページの表示には通信が発生します。自動検出、写真の提案、おまかせ補正・HDR風、顔の補正、背景ぼかしを使うと、必要に応じて配信元から検出モデルなど約21 MBを取得します。ノイズ消しと高画質化では、それぞれ約2 MBを取得します。": "Loading this page uses the network. If you use auto detection, photo suggestions, Auto enhance, the HDR look, face retouching or background blur, the app also downloads about 21 MB, including the detection model, when needed. Remove noise and Sharpen detail each download about 2 MB.",
+    "ページの表示には通信が発生します。自動検出、写真の提案、おまかせ補正・HDR風、顔の補正、背景ぼかしを使うと、必要に応じて配信元から検出モデルなど約21 MBを取得します。ノイズ消しと高画質化では、それぞれ約2 MBを取得します。モデルの配信にはCloudflareを使います。": "Loading this page uses the network. If you use auto detection, photo suggestions, Auto enhance, the HDR look, face retouching or background blur, the app also downloads about 21 MB, including the detection model, when needed. Remove noise and Sharpen detail each download about 2 MB. The models are served by Cloudflare.",
     "書き出したJPEGには元の撮影場所（GPS）を引き継ぎません。「共有」では、ご自身で選んだアプリに画像を渡せます。": "Exported JPEGs don't include the original location (GPS). With Share, you can pass the image to an app you choose.",
     "写真の編集": "Edit a photo",
     "構図を見ながら撮る": "Shoot with live tips",

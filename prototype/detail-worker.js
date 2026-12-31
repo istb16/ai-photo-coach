@@ -1,4 +1,5 @@
 import { createNetwork, openGPU } from "./gpu-network.js";
+import { fetchModelFile } from "./model-files.js";
 
 // Make one photo cleaner or finer on the GPU, tile by tile, and report how far it is. The page ends the worker.
 const chain = (from, wide, to, count) => [[from, wide, true], ...Array(count - 2).fill([wide, wide, true]), [wide, to, false]];
@@ -12,9 +13,7 @@ const smallestGrid = 96;
 const largestGrid = 352;
 
 async function readWeights(file) {
-  const response = await fetch(new URL(`./models/${file}`, import.meta.url));
-  if (!response.ok) throw new Error("Model unavailable");
-  return new Uint16Array(await response.arrayBuffer());
+  return new Uint16Array(await fetchModelFile(`/models/${file}`));
 }
 
 // The size of tile that covers this photo with the least work.

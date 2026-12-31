@@ -212,7 +212,7 @@ def check_real_run(browser, url, supported):
         assert dark.stddev[1] < noise * 0.6, (name, dark.stddev, noise)
         assert abs(dark.mean[1] - 60) < 6 and abs(light.mean[1] - 170) < 6, (name, dark.mean, light.mean)
     assert {request.split("/")[-1].split(".")[0] for request in requests} == {
-        "detail-worker", "gpu-network", "ffdnet-color", "realesr-general-x4v3"}, requests
+        "detail-worker", "gpu-network", "model-files", "ffdnet-color", "realesr-general-x4v3"}, requests
     assert not errors, errors
     page.close()
 

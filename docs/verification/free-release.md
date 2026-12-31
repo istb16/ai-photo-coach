@@ -10,13 +10,14 @@
 | --- | --- |
 | GitHubリポジトリ／本番ブランチ | `istb16/ai-photo-coach` ／ `main` |
 | 配信先 | 撮影コーチ専用のFirebase Hosting |
+| モデルの配信先 | Cloudflare Pages（無料プラン）のプロジェクト `aipc-models`。[役割と仕組み](../design/architecture.md#モデルの置き場所) |
 | 公開ディレクトリ | `prototype`。ビルドは不要 |
 | 公開予定URL | `https://aipc.tk3.biz` |
 | 既定のURL | Firebaseが付与する `https://<プロジェクトID>.web.app` |
 | デプロイ | `vMAJOR.MINOR.PATCH` のタグで通常のGitHub Releaseを公開すると `Deploy Firebase Hosting` が実行される |
 | 実行時のサービス | 静的配信とHTTPS。Functions・有料API・利用者アカウントは不要 |
 
-Firebase Hostingの無料枠は保存10 GB、転送10 GB／月で、単一ファイルの上限は2 GB。配信ファイルのうち最大は、3つに分けたWASMの1つで約4.9 MB。自動検出の取得量はすべてのモデルとランタイムを合わせて約21 MBで、実際の転送量は圧縮で減る。モデルとランタイムは1年間キャッシュされるため、キャッシュが残っている再訪では転送しない。Sparkで転送枠を超えると短い猶予後に配信が停止するため、公開後はHostingのUsageで転送を確認する。 [Firebase Hostingの使用量と料金](https://firebase.google.com/docs/hosting/usage-quotas-pricing)
+Firebase Hostingの無料枠は保存10 GB、転送10 GB／月で、単一ファイルの上限は2 GB。配信ファイルのうち最大は、3つに分けたWASMの1つで約4.9 MB。自動検出の取得量はすべてのモデルとランタイムを合わせて約21 MBで、実際の転送量は圧縮で減る。モデルとランタイムは1年間キャッシュされるため、キャッシュが残っている再訪では転送しない。モデルとランタイムの大部分はCloudflare Pagesから配り、Firebaseの転送枠を使わない。Cloudflare Pagesの制限は1ファイル25 MiB、全部で2万ファイル。 [Cloudflare Pagesの制限](https://developers.cloudflare.com/pages/platform/limits/) Sparkで転送枠を超えると短い猶予後に配信が停止するため、公開後はHostingのUsageで転送を確認する。 [Firebase Hostingの使用量と料金](https://firebase.google.com/docs/hosting/usage-quotas-pricing)
 
 ## 公開までの順序
 
@@ -38,11 +39,14 @@ Linux版Playwright WebKitでも、合成写真の読み込み、トリミング�
 
 1. 撮影コーチ専用のFirebaseプロジェクトをSparkで作成し、Hostingを有効にする。専用のサービスアカウントにだけ、本番配信に必要なFirebase Hosting Admin、API Keys Viewer、Service Usage Consumerを設定する。 [norythiaの権限設定](https://github.com/istb16/norythia/blob/main/docs/development/deployment.md#デプロイの設定)
 2. GitHubで環境 `production` を作る。配信元を制限する場合は手動確認用の `main` ブランチと、公開に使うリリースタグを許可する。環境のSecretsに `FIREBASE_PROJECT_ID` と `FIREBASE_SERVICE_ACCOUNT`（サービスアカウントのJSON）を登録する。認証情報をリポジトリ、ログ、配信ファイルへ含めない。 [GitHubの環境設定](https://github.com/istb16/ai-photo-coach/settings/environments)
-3. `main` の **Deploy Firebase Hosting** を手動実行する。Firebaseへ読み取り専用で認証し、指定したプロジェクトの既定のHostingサイトを取得できることを確認する。手動実行は配信処理をスキップする。 [Firebase Hostingのサイト取得API](https://firebase.google.com/docs/reference/hosting/rest/v1beta1/projects.sites/get)
+3. Cloudflareで、アカウントの「Cloudflare Pages」の「編集」だけを許可したAPIトークンを作り、環境 `production` のSecretsに `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` を登録する。プロジェクト `aipc-models` は、初回の実行時に自動で作る。Secretsがないときは警告を出し、モデルもFirebase Hostingから配る。 [APIトークンの作り方](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/)
+4. `main` の **Deploy Firebase Hosting** を手動実行する。Cloudflareの認証とプロジェクトも、ここで確認する。Firebaseへ読み取り専用で認証し、指定したプロジェクトの既定のHostingサイトを取得できることを確認する。手動実行は配信処理をスキップする。 [Firebase Hostingのサイト取得API](https://firebase.google.com/docs/reference/hosting/rest/v1beta1/projects.sites/get)
 
 ### 公開前の版をiPhoneで試す
 
 `main` で **Preview on Firebase Hosting** を手動実行し、試したいブランチ名を入力すると、そのブランチを一時的なURLに配信する。URLは実行結果のSummaryに出る。GitHubはSecretsの値を隠すので、`***` の部分をFirebaseのプロジェクトIDに読み替える。本番の `aipc.tk3.biz` は変わらない。URLは7日で消え、次に実行すると同じ場所が新しい内容に置き換わる。URLを知っている人は誰でも開ける。 [Firebaseのプレビュー チャンネル](https://firebase.google.com/docs/hosting/test-preview-deploy)
+
+モデルは `trial.` で始まるCloudflare Pagesの別のURLに置くので、本番のモデルは変わらない。
 
 ブランチの `tests/device/` に測定用のページがあれば、`/device/` で一緒に配信する。本番には含まれない。
 
@@ -50,12 +54,12 @@ Linux版Playwright WebKitでも、合成写真の読み込み、トリミング�
 
 1. 正式リリースを出すときに、前回の正式版からの変更をまとめて次のバージョンを決める。互換性を壊す変更はMAJOR、互換性を保つ機能追加はMINOR、互換性を保つ修正はPATCHを上げる。開発中のPRごとにバージョンは上げない。 [Semantic Versioning 2.0.0](https://semver.org/lang/ja/)
 2. 最終確認を通過した `main` のコミットに、`vMAJOR.MINOR.PATCH` の注釈付きGitタグを作ってpushする。たとえば `git tag -a v0.1.0 -m "Release v0.1.0" <確認済みコミットのSHA>` と `git push origin v0.1.0` を使う。バージョン文字列は例。公開済みのタグは付け替えない。
-3. GitHubのReleasesでそのタグを選び、タイトルと本文に同じバージョンを記載する。本文には前の正式版からの主な変更・修正と、利用者に影響する制限や変更点を記す。通常のReleaseとして公開すると、ワークフローがタグの形式、`main` との関係、Firebaseの認証を確認し、タグが指すコミットを `live` に配信する。プレリリースと下書きは配信対象外。 [GitHubのリリース画面](https://github.com/istb16/ai-photo-coach/releases)
+3. GitHubのReleasesでそのタグを選び、タイトルと本文に同じバージョンを記載する。本文には前の正式版からの主な変更・修正と、利用者に影響する制限や変更点を記す。通常のReleaseとして公開すると、ワークフローがタグの形式、`main` との関係、Firebaseの認証を確認し、タグが指すコミットを `live` に配信する。モデルは先にCloudflare Pagesへ送り、内容とヘッダーを確かめる。そこで失敗したら、アプリは配信しない。プレリリースと下書きは配信対象外。 [GitHubのリリース画面](https://github.com/istb16/ai-photo-coach/releases)
 4. `web.app` で動作を確認する。FirebaseのHostingで `aipc.tk3.biz` をカスタムドメインとして登録し、表示されたDNSレコードを追加する。Firebaseで接続とTLS証明書の状態を確認し、`python3 tests/check_hosting.py https://aipc.tk3.biz` を実行する。 [Firebaseのカスタムドメイン設定](https://firebase.google.com/docs/hosting/custom-domain)
 
 ### 配信時に確認すること
 
-- `/` で編集画面が開き、`/detector-worker.js` のCSPに `default-src 'none'` と `connect-src 'self'`、画像検出に必要な `'wasm-unsafe-eval'` があることを確認する。ページの `Permissions-Policy` は `camera=(self), microphone=(), geolocation=()`。モデルとWASMが配信され、存在しないファイルが404になることも確認する。 [Firebaseのヘッダー設定](https://firebase.google.com/docs/hosting/full-config#headers)
+- `/` で編集画面が開き、`/detector-worker.js` のCSPに `default-src 'none'` と、`connect-src` に自分のサイトとCloudflare PagesのURLだけ、画像検出に必要な `'wasm-unsafe-eval'` があることを確認する。ページの `Permissions-Policy` は `camera=(self), microphone=(), geolocation=()`。モデルとWASMが配信され、存在しないファイルが404になることも確認する。 [Firebaseのヘッダー設定](https://firebase.google.com/docs/hosting/full-config#headers)
 - Playwrightを用意し、`python tests/check_release_fallbacks.py <HTTPSルートURL>` で既存写真の編集、検出オフ、読込中、取得失敗時の手動撮影を確認する。通信と書き出しも同じ配信先で確認する。 [Issue #4](https://github.com/istb16/ai-photo-coach/issues/4)
 - 配信後に撮影や保存を妨げる問題が見つかった場合は、Firebase Hostingのリリース履歴から直前の正常な版へ戻す。初回公開で戻せる版がなければ、該当サイトの配信を止め、修正版を確認する。 [Firebaseのロールバック](https://firebase.google.com/docs/hosting/manage-hosting-resources#roll-back)
 
@@ -67,7 +71,7 @@ Firebase HostingのエミュレーターとChromiumで、ヘッダー、存在�
 
 > 撮りたいものに合わせて構図を整える、無料のWeb撮影コーチです。ブラウザのカメラでグリッドと明るさを確認し、好きなタイミングで撮影できます。人物や一部の料理は、検出できたときに位置を案内します。撮影済みの写真も、フィード、ストーリー、カルーセル用に整えて保存できます。利用に会員登録は不要です。
 >
-> 写真とカメラ映像はブラウザ内で処理します。自動検出を使う場合は、モデルなどの固定ファイルを配信元から取得します。配信元にはページや固定ファイルへの通常のアクセス情報が届きます。自動検出はいつでもオフにできます。Instagramへは、保存した画像を利用者自身が選んで投稿します。
+> 写真とカメラ映像はブラウザ内で処理します。自動検出を使う場合は、モデルなどの固定ファイルをCloudflareから取得します。配信元とCloudflareにはページや固定ファイルへの通常のアクセス情報が届きます。自動検出はいつでもオフにできます。Instagramへは、保存した画像を利用者自身が選んで投稿します。
 
 アプリでは、撮影・編集のどちらからも、ヘッダーの「写真の取り扱い」を開ける。写真を選ぶ前に、端末内処理、モデル取得時の通信、書き出し時のGPS除去と共有の扱いを確認できる。
 
