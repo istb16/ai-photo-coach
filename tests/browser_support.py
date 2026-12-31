@@ -183,7 +183,8 @@ def select_format(page, mode):
 
 def download(page, label):
     button = page.get_by_role("button", name=label, exact=True)
-    expect(button).to_be_enabled()
+    # As in saved, writing the pictures can take several seconds.
+    expect(button).to_be_enabled(timeout=20_000)
     with page.expect_download() as outcome:
         button.click()
     return outcome.value.path()

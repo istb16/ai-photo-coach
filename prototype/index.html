@@ -144,7 +144,7 @@
         <div class="privacy-copy">
           <p>写真・カメラ映像・入力した文字はこの端末のブラウザ内で処理し、サーバーに送りません。編集内容はこのページを開いている間だけ保持します。</p>
           <p>写真の用途、被写体と構図、詳細設定の選択は、次回も使えるようこのブラウザに保存します。写真や入力した文字は保存しません。</p>
-          <p>ページの表示には通信が発生します。自動検出、写真の提案、おまかせ補正・HDR風、顔の補正、背景ぼかしを使うと、必要に応じて配信元から検出モデルなど約20 MBを取得します。ノイズ消しと高画質化では、それぞれ約2 MBを取得します。モデルの配信にはCloudflareを使います。</p>
+          <p>ページの表示には通信が発生します。自動検出、写真の提案、おまかせ補正・HDR風、顔の補正、背景ぼかしを使うと、必要に応じて配信元から検出モデルなど約21 MBを取得します。ノイズ消しと高画質化では、それぞれ約2 MBを取得します。モデルの配信にはCloudflareを使います。</p>
           <p>書き出したJPEGには元の撮影場所（GPS）を引き継ぎません。「共有」では、ご自身で選んだアプリに画像を渡せます。</p>
         </div>
       </details>
@@ -165,7 +165,7 @@
           </div>
           <p class="drop-hint">ここに写真をドラッグ＆ドロップ</p>
         </div>
-        <p class="start-privacy">写真はこの端末内で処理します。<span>カメラの自動検出は、初回に約20 MBを取得します。</span></p>
+        <p class="start-privacy">写真はこの端末内で処理します。<span>カメラの自動検出は、初回に約21 MBを取得します。</span></p>
         <p id="start-message" role="status"></p>
       </div>
       <div class="start-photo" aria-hidden="true"></div>
@@ -312,7 +312,7 @@
                 <label><input type="radio" name="look" value="hdr"><span>HDR風</span></label>
               </div>
             </fieldset>
-            <p id="look-status" role="status">写真に合わせて明るさと色を整えます。自動検出がオンなら、初回に約20 MBを取得します。</p>
+            <p id="look-status" role="status">写真に合わせて明るさと色を整えます。自動検出がオンなら、初回に約21 MBを取得します。</p>
             <div id="look-strength" class="adjustment-sliders" hidden>
               <label for="look-amount">仕上げの強さ <output id="look-value" for="look-amount">100%</output></label>
               <input type="range" id="look-amount" min="0" max="100" step="5" value="100">
@@ -343,7 +343,7 @@
             <div id="face-switch" class="options" hidden>
               <label><input type="checkbox" id="face-on" disabled><span id="face-on-name"></span></label>
             </div>
-            <p id="face-status" role="status">写っている顔を見つけて整えます。初回に約20 MBを取得します。</p>
+            <p id="face-status" role="status">写っている顔を見つけて整えます。初回に約21 MBを取得します。</p>
             <button type="button" class="secondary" id="reset-face" disabled>顔の補正をすべて戻す</button>
           </div>
           <div id="tool-background" class="tool-panel" hidden>
@@ -351,7 +351,7 @@
               <label for="background-amount">背景ぼかし <output id="background-value" for="background-amount">0%</output></label>
               <input type="range" id="background-amount" min="0" max="100" step="5" value="0" disabled>
             </div>
-            <p id="background-status" role="status">主役を残して背景をぼかします。写真をタップすると、残す人や物を選べます。初回に約24 MBを取得します。</p>
+            <p id="background-status" role="status">主役を残して背景をぼかします。写真をタップすると、残す人や物を選べます。初回に約25 MBを取得します。</p>
             <div class="coach-actions">
               <button type="button" class="secondary" id="reset-background" disabled>背景ぼかしを戻す</button>
               <button type="button" class="secondary" id="reset-picks" hidden>残す人や物を自動に戻す</button>
@@ -548,7 +548,7 @@
           </div>
           <span id="camera-active-tools" class="camera-active-tools" hidden></span>
         </div>
-        <p id="detection-download" class="camera-note">人物・一部の料理・飲み物・動物・植物・乗り物・小物を検出し、ほかの物も目立てば枠で示します。初回に配信元から約20 MBを取得し、映像は端末内で処理します。</p>
+        <p id="detection-download" class="camera-note">人物・一部の料理・飲み物・動物・植物・乗り物・小物を検出し、ほかの物も目立てば枠で示します。初回に配信元から約21 MBを取得し、映像は端末内で処理します。</p>
       </div>
       <div id="camera-setup">
         <fieldset id="subject-mode" class="subject-mode">

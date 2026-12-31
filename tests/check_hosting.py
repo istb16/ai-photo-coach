@@ -139,7 +139,6 @@ def check_hosting(origin):
         model_host.check(ROOT, models)
 
     head(origin, "/models/LICENSE.txt")
-    head(origin, "/models/LICENSE-yunet.txt")
     head(origin, "/models/LICENSE-u2net.txt")
     head(origin, "/models/LICENSE-mediapipe.txt")
     head(origin, "/models/LICENSE-ffdnet.txt")
