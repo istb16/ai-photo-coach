@@ -40,7 +40,7 @@ Linux版Playwright WebKitでも、合成写真の読み込み、トリミング�
 1. 撮影コーチ専用のFirebaseプロジェクトをSparkで作成し、Hostingを有効にする。専用のサービスアカウントにだけ、本番配信に必要なFirebase Hosting Admin、API Keys Viewer、Service Usage Consumerを設定する。 [norythiaの権限設定](https://github.com/istb16/norythia/blob/main/docs/development/deployment.md#デプロイの設定)
 2. GitHubで環境 `production` を作る。配信元を制限する場合は手動確認用の `main` ブランチと、公開に使うリリースタグを許可する。環境のSecretsに `FIREBASE_PROJECT_ID` と `FIREBASE_SERVICE_ACCOUNT`（サービスアカウントのJSON）を登録する。認証情報をリポジトリ、ログ、配信ファイルへ含めない。 [GitHubの環境設定](https://github.com/istb16/ai-photo-coach/settings/environments)
 3. Cloudflareで、アカウントの「Cloudflare Pages」の「編集」だけを許可したAPIトークンを作り、環境 `production` のSecretsに `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` を登録する。プロジェクト `aipc-models` は、初回の実行時に自動で作る。Secretsがないときは警告を出し、モデルもFirebase Hostingから配る。 [APIトークンの作り方](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/)
-4. `main` の **Deploy Firebase Hosting** を手動実行する。Cloudflareの認証とプロジェクトも、ここで確認する。Firebaseへ読み取り専用で認証し、指定したプロジェクトの既定のHostingサイトを取得できることを確認する。手動実行は配信処理をスキップする。 [Firebase Hostingのサイト取得API](https://firebase.google.com/docs/reference/hosting/rest/v1beta1/projects.sites/get)
+4. `main` の **Deploy Firebase Hosting** を手動実行する。Cloudflareの認証も確認し、モデルを本番用のURLへ送る。プロジェクトを作った直後は、URLの証明書ができるまで十数分かかり、確認が失敗することがある。その場合は時間をおいて再実行する。Firebaseへ読み取り専用で認証し、指定したプロジェクトの既定のHostingサイトを取得できることを確認する。手動実行ではアプリを配信しない。 [Firebase Hostingのサイト取得API](https://firebase.google.com/docs/reference/hosting/rest/v1beta1/projects.sites/get)
 
 ### 公開前の版をiPhoneで試す
 
