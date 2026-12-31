@@ -1,5 +1,5 @@
 """Trains an inpainting net from random weights. No pretrained parts and no perceptual loss, because those come from ImageNet.
-usage: python eraser.py FOLDER HOURS [batch] [size]      (continues from FOLDER/eraser.pt if it exists)"""
+usage: python eraser.py FOLDER HOURS [batch] [size] [width] [blocks]      (continues from FOLDER/eraser.pt if it exists)"""
 from awake import stay_awake
 import glob,os,sys,time,copy,random
 import cv2,numpy as np,torch,torch.nn as nn,torch.nn.functional as F
@@ -53,8 +53,8 @@ class Photos(Dataset):
         return torch.from_numpy(im.copy()).permute(2,0,1),torch.from_numpy(mask(n,R)[None]).float()
 def main():
     stay_awake()
-    D,H=sys.argv[1],float(sys.argv[2]);B=int(sys.argv[3]) if len(sys.argv)>3 else 16;n=int(sys.argv[4]) if len(sys.argv)>4 else 256;cv2.setNumThreads(1);dev='cuda' if torch.cuda.is_available() else 'cpu';P=sorted(glob.glob(D+'/photos/*.jpg'));held,P=P[:64],P[64:];print(dev,len(P),'photos',flush=True)
-    dt=torch.bfloat16 if dev=='cpu' or torch.cuda.is_bf16_supported() else torch.float16;G,J=Net().to(dev),Judge().to(dev);E=copy.deepcopy(G).eval();og=torch.optim.AdamW(G.parameters(),2e-4,(.5,.99));oj=torch.optim.AdamW(J.parameters(),1e-4,(.5,.99));k=0;sc=torch.amp.GradScaler(dev,enabled=dt==torch.float16);f=D+'/eraser.pt'
+    D,H=sys.argv[1],float(sys.argv[2]);width=int(sys.argv[5]) if len(sys.argv)>5 else 48;blocks=int(sys.argv[6]) if len(sys.argv)>6 else 9;B=int(sys.argv[3]) if len(sys.argv)>3 else 16;n=int(sys.argv[4]) if len(sys.argv)>4 else 256;cv2.setNumThreads(1);dev='cuda' if torch.cuda.is_available() else 'cpu';P=sorted(glob.glob(D+'/photos/*.jpg'));held,P=P[:64],P[64:];print(dev,len(P),'photos',flush=True)
+    dt=torch.bfloat16 if dev=='cpu' or torch.cuda.is_bf16_supported() else torch.float16;G,J=Net(width,blocks).to(dev),Judge(width).to(dev);E=copy.deepcopy(G).eval();og=torch.optim.AdamW(G.parameters(),2e-4,(.5,.99));oj=torch.optim.AdamW(J.parameters(),1e-4,(.5,.99));k=0;sc=torch.amp.GradScaler(dev,enabled=dt==torch.float16);f=D+'/eraser.pt'
     if os.path.exists(f):s=torch.load(f,map_location=dev);[a.load_state_dict(s[q]) for a,q in((G,'G'),(J,'J'),(E,'E'),(og,'og'),(oj,'oj'))];k=s['k'];print('continue from',k)
     print('params',sum(p.numel() for p in G.parameters()));W=min(8,max(0,(os.cpu_count() or 2)-2)) if dev=='cuda' else 0;dl=DataLoader(Photos(P,n),B,True,num_workers=W,drop_last=True,persistent_workers=W>0,pin_memory=dev=='cuda');hl=DataLoader(Photos(held,n),8);T=last=time.time();s=[0]*4;c=0
     def save():torch.save(dict(G=G.state_dict(),J=J.state_dict(),E=E.state_dict(),og=og.state_dict(),oj=oj.state_dict(),k=k),f+'.part');os.replace(f+'.part',f)
