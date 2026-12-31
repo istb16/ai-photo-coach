@@ -184,6 +184,8 @@ def check_strong_colors(browser, url):
     choose(page, image)
     for name in ("おまかせ補正", "HDR風"):
         finish(page, name)
+        # The photo is drawn again once its subjects are known, and a click on the save button is lost meanwhile.
+        expect(page.locator("#look-status")).to_contain_text(READY)
         red, green, blue = mean(saved(page), (440, 620, 640, 820))
         assert red > 235 and green < 165 and blue < 70, (name, red, green, blue)
     page.close()
