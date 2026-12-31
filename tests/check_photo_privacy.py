@@ -70,7 +70,7 @@ def check_privacy(browser, url):
     """)
     assert page.goto(url, wait_until="networkidle").ok
     initial_requests = len(requests)
-    expect(page.locator(".start-privacy")).to_contain_text("約21 MB")
+    expect(page.locator(".start-privacy")).to_contain_text("最大約30 MB")
 
     disclosure = page.locator(".privacy-note summary")
     explanation = page.locator(".privacy-copy")
@@ -78,7 +78,7 @@ def check_privacy(browser, url):
     disclosure.press("Enter")
     expect(explanation).to_be_visible()
     expect(explanation).to_contain_text("サーバーに送りません")
-    expect(explanation).to_contain_text("約21 MB")
+    expect(explanation).to_contain_text("最大約30 MB")
     disclosure.press("Enter")
     expect(explanation).to_be_hidden()
     assert len(requests) == initial_requests, requests[initial_requests:]

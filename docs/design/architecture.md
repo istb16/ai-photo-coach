@@ -32,7 +32,7 @@ HTML・CSS・JavaScriptをそのまま配る静的な配信を基準とする。
 
 ## 検出
 
-検出はNanoDet-PlusとONNX Runtime WebのWASMを使用。元のモデルにない花・靴・楽器などの小物・多くの果物は、同じモデルに[足した部分](../verification/detection-accuracy.md#花小物果物を見つける部分)で見つける。物体の自動検出を最初に使うときに固定アセット約18 MB（下の3つを合わせると約21 MB）を取得し、映像の推論はWorker内の2スレッドで行う（[速さの測定](../verification/live-composition.md#複数のcpuコアでの処理時間)）。
+検出はNanoDet-PlusとONNX Runtime WebのWASMを使用。元のモデルにない花・靴・楽器などの小物・多くの果物は、同じモデルに[足した部分](../verification/detection-accuracy.md#花小物果物を見つける部分)で見つける。物体の自動検出を最初に使うときに固定アセット約18 MB（下の3つを合わせると約21 MB。圧縮前の大きさで、画面にはモデルが増えても収まるように「最大約30 MB」と表示する）を取得し、映像の推論はWorker内の2スレッドで行う（[速さの測定](../verification/live-composition.md#複数のcpuコアでの処理時間)）。
 
 - 複数スレッドには、ページ、Worker、Workerが読み込むモジュールのすべてに `firebase.json` の専用ヘッダー（COOP・COEP）が要る。Safariはモジュール1つずつにも求める。ヘッダーがない、または2つ目のスレッドが10秒以内に始まらないときは、1スレッドで動かす。
 - 人物が見つかったときだけ、顔と目の位置を調べる2つのBlazeFace（合わせて約1.3 MB）を追加で取得し、同じWorkerで動かす。

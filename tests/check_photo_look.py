@@ -60,7 +60,7 @@ def open_page(browser, url, found="{}", delay=0):
 def check_looks(browser, url):
     page, errors = open_page(browser, url)
     choose(page, dim_room())
-    expect(page.locator("#look-status")).to_contain_text("約21 MB")
+    expect(page.locator("#look-status")).to_contain_text("最大約30 MB")
     expect(page.locator("#look-strength")).to_be_hidden()
     original_file = download(page, "JPEGを保存").read_bytes()
     original = saved(page)
