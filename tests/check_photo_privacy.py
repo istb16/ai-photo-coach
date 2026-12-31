@@ -24,7 +24,7 @@ PAGE_ASSETS = {
 DETECTOR_ASSETS = {
     "/detector-worker.js", "/blur-model.js", "/boxes.js", "/model-files.js", "/model-session.js", "/object-model.js", "/face-model.js", "/face-points.js", "/outline-model.js", "/people-model.js", "/tap-model.js", "/outline-comparison.js", "/plush-finder.js",
     "/models/nanodet-plus-416.e15efa1c.onnx",
-    "/models/outline.02e56f1c.onnx",
+    "/models/outline.2b758f9a.onnx",
     "/vendor/onnxruntime/1.31.1/ort.wasm.min.isolated.mjs",
     "/vendor/onnxruntime/1.31.1/ort-wasm-simd-threaded.isolated.mjs",
     "/vendor/onnxruntime/1.31.1/ort-wasm-simd-threaded.1.bin",

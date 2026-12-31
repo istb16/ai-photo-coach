@@ -11,7 +11,7 @@ from browser_support import open_browser, parse_arguments, record_requests
 
 FACE_MODEL = "/models/faces.74756f64.onnx"
 NEAR_FACE_MODEL = "/models/near-faces.797e96b2.onnx"
-OUTLINE_MODEL = "/models/outline.02e56f1c.onnx"
+OUTLINE_MODEL = "/models/outline.2b758f9a.onnx"
 POINTS_MODEL = "/models/face-points.a4efef24.onnx"
 BLUR_MODEL = "/models/blur.df3361c8.onnx"
 EVALUATION = Path(__file__).with_name("fixtures") / "evaluation"
