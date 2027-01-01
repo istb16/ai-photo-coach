@@ -13,19 +13,9 @@ const photoDetail = (() => {
   let large = null;
   let onChange = () => {};
 
-  function sizedCanvas(width, height) {
-    const canvas = createCanvas(width, height);
-    // The drawing code reads the size of an image from these.
-    canvas.naturalWidth = width;
-    canvas.naturalHeight = height;
-    return canvas;
-  }
-
   function shrunk(canvas, share) {
-    const smaller = sizedCanvas(Math.round(canvas.width * share), Math.round(canvas.height * share));
-    const drawing = smaller.getContext("2d");
-    drawing.imageSmoothingQuality = "high";
-    drawing.drawImage(canvas, 0, 0, smaller.width, smaller.height);
+    const smaller = createPhotoCopy(Math.round(canvas.width * share), Math.round(canvas.height * share));
+    smaller.getContext("2d").drawImage(canvas, 0, 0, smaller.width, smaller.height);
     return smaller;
   }
 
@@ -46,7 +36,7 @@ const photoDetail = (() => {
   }
 
   async function improve(job) {
-    const { item, kind, scale } = job;
+    const { item, kind, scale, repaired } = job;
     const resource = openImage(item);
     try {
       const { image } = resource;
@@ -57,12 +47,12 @@ const photoDetail = (() => {
       const width = Math.max(1, Math.round(image.naturalWidth * reduced));
       const height = Math.max(1, Math.round(image.naturalHeight * reduced));
       const { drawing } = createPixelCanvas(width, height, "high");
-      drawing.drawImage(image, 0, 0, width, height);
+      drawing.drawImage(repaired?.picture ?? image, 0, 0, width, height);
       const { buffer } = drawing.getImageData(0, 0, width, height).data;
       const improved = await askWorker(job, { kind, buffer, width, height, finer });
-      const result = sizedCanvas(width * finer, height * finer);
+      const result = createPhotoCopy(width * finer, height * finer);
       result.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(improved), result.width, result.height), 0, 0);
-      return { canvas: scale < reduced * finer ? shrunk(result, scale / finer) : result, scale, blended: null };
+      return { canvas: scale < reduced * finer ? shrunk(result, scale / finer) : result, scale, version: repaired?.version, blended: null };
     } finally {
       job.worker?.terminate();
       releaseImage(resource);
@@ -103,29 +93,29 @@ const photoDetail = (() => {
     if (running && jobs.length) run();
   }
 
-  function request(item, kind, scale) {
+  function request(item, kind, scale, repaired) {
     if (failures.has(item)) return;
     const queued = jobs.find((job) => job.item === item && job.kind === kind);
-    if (queued && queued.scale >= scale * 0.98) return;
+    if (queued && queued.scale >= scale * 0.98 && queued.repaired?.version === repaired?.version) return;
     if (queued) drop(queued);
-    const job = { item, kind, scale, share: 0, onProgress: () => onChange(item, true) };
+    const job = { item, kind, scale, repaired, share: 0, onProgress: () => onChange(item, true) };
     jobs.push(job);
     if (jobs.length === 1) run();
   }
 
   // The photo with `amount` percent of the change. Null until there is one. `scale` is how large the photo is drawn.
-  function picture(photo, { kind, amount, item }, scale) {
+  // `repaired` is a copy to work on in place of the photo, with a version that tells it from others.
+  function picture(photo, { kind, amount, item }, scale, repaired = null) {
     if (kind === "none" || !amount) return null;
     const needed = Math.min(scale, largestScale[kind]);
     const result = results.get(item)?.get(kind);
-    if (!result || result.scale < needed * 0.98) request(item, kind, needed);
+    if (!result || result.scale < needed * 0.98 || result.version !== repaired?.version) request(item, kind, needed, repaired);
     if (!result || amount === 100) return result?.canvas ?? null;
     if (result.blended?.amount !== amount) {
       const { width, height } = result.canvas;
-      const canvas = sizedCanvas(width, height);
+      const canvas = createPhotoCopy(width, height);
       const drawing = canvas.getContext("2d");
-      drawing.imageSmoothingQuality = "high";
-      drawing.drawImage(photo, 0, 0, width, height);
+      drawing.drawImage(repaired?.picture ?? photo, 0, 0, width, height);
       drawing.globalCompositeOperation = "source-atop";
       drawing.globalAlpha = amount / 100;
       drawing.drawImage(result.canvas, 0, 0);

@@ -114,7 +114,7 @@ def start_worker(page):
     assert ready == {"type": "ready"}, ready
 
 
-def detect(page, path, finds_faces=True, outline=None, finds_food=False, finds_plush=False):
+def detect(page, path, finds_faces=True, outline=None, finds_food=False, finds_plush=False, waits=False):
     with Image.open(path) as source:
         photo = source.convert("RGBA")
     photo.thumbnail((416, 416))
@@ -132,6 +132,7 @@ def detect(page, path, finds_faces=True, outline=None, finds_food=False, finds_p
         "findsFood": finds_food,
         "findsPlush": finds_plush,
         "outline": outline,
+        "waitsForModels": waits,
     })
 
 
@@ -291,7 +292,8 @@ def verify_face_points(browser, url):
     detect(page, fixtures / "full-body.jpg")
     assert not any(urlsplit(request).path == POINTS_MODEL for request in requests), requests
     with Image.open(fixtures / "full-body.jpg") as photo:
-        [face] = detect(page, fixtures / "full-body.jpg")["faces"] or [None]
+        # The face model may still be loading after the first picture.
+        [face] = detect(page, fixtures / "full-body.jpg", waits=True)["faces"]
         width, height = photo.size
     x, y = (face["left"] + face["width"] / 2) * width, (face["top"] + face["height"] / 2) * height
     reach = 0.75 * max(face["width"] * width, face["height"] * height)

@@ -169,7 +169,8 @@ p { margin: 0; line-height: 1.65; }
 }
 /* The person taps the picture through this canvas, which darkens what gets blurred. */
 #background-picker { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; cursor: pointer; }
-#background-picker:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+#mark-painter { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0.55; cursor: crosshair; touch-action: none; }
+:is(#background-picker, #mark-painter):focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .empty-preview {
   display: grid;
   height: 100%;
@@ -195,7 +196,11 @@ button {
 button:hover:not(:disabled) { background: var(--accent-hover); }
 button.secondary { background: var(--surface); border-color: var(--control-border); color: var(--accent); }
 button.secondary:hover:not(:disabled) { background: var(--selected); }
+/* For what goes back or helps along, beside the one button that does the work. */
+button.quiet { display: flex; align-items: center; justify-content: center; gap: 6px; padding-inline: 8px; border-color: transparent; background: none; color: var(--accent); font-size: var(--text-note); font-weight: 500; }
+button.quiet:hover:not(:disabled) { background: var(--selected); }
 button:disabled { cursor: default; opacity: .52; }
+button.quiet:disabled { opacity: .35; }
 .source-size, #status, .position-controls p, .export p { color: var(--muted); font-size: var(--text-note); }
 .source-size { margin-top: 9px; }
 #status:not(:empty) { margin-top: 9px; }
@@ -887,6 +892,19 @@ body:has(.camera-live) { overflow: hidden; }
 #look-status { margin-top: 8px; }
 .adjustment-sliders output { margin-inline-start: 8px; font-variant-numeric: tabular-nums; }
 .adjustment-sliders p { margin-top: 0; }
+.adjustment-sliders:has(.slider-row) { gap: 2px; }
+.slider-row { display: flex; align-items: center; gap: 8px; }
+.slider-row label { flex: none; }
+.tool-panel > .slider-row { margin-top: 10px; }
+.slider-row input { flex: 1; min-width: 0; width: 100%; }
+.slider-row button { flex: none; }
+.slider-row > div { flex: 1; min-width: 0; margin-top: 0; }
+.slider-row:has(> div) { align-items: end; margin-top: 10px; }
+.main-action { display: flex; align-items: center; gap: 4px; margin-top: 10px; }
+.main-action > :last-child { flex: 1; max-width: 320px; margin-inline-start: 4px; }
+.mark-tools { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
+.mark-tools #mark-modes { min-width: 132px; margin: 0; }
+.mark-tools #mark-modes:not([hidden]) ~ #edit-marks { margin-inline-start: auto; }
 #level-line-preview { display: block; max-width: 100%; height: auto; margin-top: 8px; border-radius: var(--radius-control); cursor: crosshair; }
 .compare-photos figcaption { margin-block: 5px; color: var(--muted); font-size: var(--text-note); }
 .comparison-card { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 14px; }
@@ -1157,15 +1175,16 @@ body:has(.camera-live) { overflow: hidden; }
 .button-row output:empty { display: none; }
 :is(#face-status, #background-status, #detail-status) { margin-top: 12px; }
 #tool-format fieldset { margin-block: 0; }
-.tool-panel :is(#bundle, #reset-brightness, #reset-face) { margin-top: 12px; }
+.tool-panel #bundle { margin-top: 12px; }
+.tool-panel > button.quiet { margin-top: 4px; margin-inline-start: -8px; }
 .tool-panel .comparison-card { margin-top: 14px; }
 #editor-description, #tool-format #open-photos { margin-top: 8px; }
 /* Joined choices keep the format settings compact beside the picture. */
-#tool-format .options { flex-wrap: nowrap; gap: 0; margin: 0; padding: 2px; border-radius: var(--radius-control); background: var(--stage); }
-#tool-format .options label { flex: 1; }
-#tool-format .options span { justify-content: center; padding-inline: 8px; border-color: transparent; background: none; white-space: nowrap; }
-#tool-format .options label:has(:checked) span { border-color: var(--accent); background: var(--surface); }
-#tool-format legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+:is(#tool-format, #mark-modes) .options { flex-wrap: nowrap; gap: 0; margin: 0; padding: 2px; border-radius: var(--radius-control); background: var(--stage); }
+:is(#tool-format, #mark-modes) .options label { flex: 1; }
+:is(#tool-format, #mark-modes) .options span { justify-content: center; padding-inline: 8px; border-color: transparent; background: none; white-space: nowrap; }
+:is(#tool-format, #mark-modes) .options label:has(:checked) span { border-color: var(--accent); background: var(--surface); }
+:is(#tool-format, #mark-modes) legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #tool-format .instagram-options { gap: 6px; margin-top: 6px; padding: 0; border: 0; }
 #tool-format .instagram-options fieldset { flex: 1 1 auto; margin: 0; }
 #tool-format #feed-formats { flex-basis: 100%; }
@@ -1191,6 +1210,7 @@ body:has(.camera-live) { overflow: hidden; }
     padding: max(4px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 4px max(4px, env(safe-area-inset-left));
   }
   .editing .editor-bar .icon-button { width: 44px; padding: 0; border-color: transparent; }
+  .editing .tool-panel .icon-button { width: 44px; padding: 0; }
   .editing :is(.icon-button span, .stage-heading) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .editing .workspace { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); gap: 0; min-height: 0; align-items: stretch; }
   .editing .stage { position: relative; padding: 0; border: 0; border-radius: 0; }
@@ -1224,10 +1244,12 @@ body:has(.camera-live) { overflow: hidden; }
   .editing .tool-panel { min-height: 0; padding: 10px 16px; overflow-y: auto; }
   .editing .tool-panel .button-row { margin-inline: -16px; padding-inline: 16px; }
   /* The picture keeps its size while these tools show and hide controls and messages. The rest scrolls. */
-  .editing .editor-controls:has(> :is(#tool-brightness, #tool-face, #tool-background, #tool-detail):not([hidden])) {
-    height: calc(min(336px, 42dvh) + 58px + max(4px, env(safe-area-inset-bottom)));
+  .editing .editor-controls:has(> :is(#tool-brightness, #tool-face, #tool-background, #tool-detail, #tool-eraser, #tool-repair):not([hidden])) {
+    height: calc(min(284px, 42dvh) + 58px + max(4px, env(safe-area-inset-bottom)));
   }
-  .editing :is(#tool-brightness, #tool-face, #tool-background, #tool-detail) { flex: 1; }
+  /* Painting needs room on the picture. */
+  .editing .editor-controls:has(> #tool-eraser:not([hidden])) { height: calc(min(164px, 42dvh) + 58px + max(4px, env(safe-area-inset-bottom))); }
+  .editing :is(#tool-brightness, #tool-face, #tool-background, #tool-detail, #tool-eraser, #tool-repair) { flex: 1; }
   .editing #position-hint, .editing #editor-description { display: none; }
   .editing .tool-tabs {
     flex: none;
@@ -1244,7 +1266,7 @@ body:has(.camera-live) { overflow: hidden; }
 @media (orientation: landscape) and (max-height: 560px) {
   .editing .workspace { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(320px, 42%); }
   .editing .editor-controls { max-height: none; }
-  .editing .editor-controls:has(> :is(#tool-brightness, #tool-face, #tool-background, #tool-detail):not([hidden])) { height: auto; }
+  .editing .editor-controls:has(> :is(#tool-brightness, #tool-face, #tool-background, #tool-detail, #tool-eraser, #tool-repair):not([hidden])) { height: auto; }
   .editing .tool-panel { flex: 1; }
 }
 

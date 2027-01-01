@@ -26,6 +26,15 @@ function createCanvas(width, height) {
   return canvas;
 }
 
+// A canvas that stands in for a photo. The drawing code reads the size of an image from these two.
+function createPhotoCopy(width, height) {
+  const copy = createCanvas(width, height);
+  copy.naturalWidth = width;
+  copy.naturalHeight = height;
+  copy.getContext("2d").imageSmoothingQuality = "high";
+  return copy;
+}
+
 // A canvas for pixels that are read back. `quality` is how well pictures drawn on it at another size are smoothed.
 function createPixelCanvas(width, height, quality = "low") {
   const canvas = createCanvas(width, height);
@@ -129,6 +138,26 @@ function drawPickedPoint(context, x, y, radius = 4) {
   context.arc(x, y, radius, 0, Math.PI * 2);
   context.fill();
   context.stroke();
+}
+
+// Make a canvas over the picture as large as it needs to be, and clear it. Returns its scale.
+function clearOverlay(overlay, drawing, largestSide = 900) {
+  const { width, height } = limitedSize(canvas.width, canvas.height, largestSide);
+  if (overlay.width !== width) overlay.width = width;
+  if (overlay.height !== height) overlay.height = height;
+  drawing.clearRect(0, 0, width, height);
+  return width / canvas.width;
+}
+
+// Where an event on a canvas over the picture lies, in pixels of the picture. The picture keeps its shape inside the
+// frame, which may leave room beside it.
+function pointOnPicture(overlay, { clientX, clientY }) {
+  const bounds = overlay.getBoundingClientRect();
+  const scale = Math.min(bounds.width / canvas.width, bounds.height / canvas.height);
+  return {
+    x: (clientX - bounds.left - bounds.width / 2) / scale + canvas.width / 2,
+    y: (clientY - bounds.top - bounds.height / 2) / scale + canvas.height / 2,
+  };
 }
 
 // Break drawn text between words, or inside a word that is wider than the line.
