@@ -348,15 +348,15 @@
                 <label><input type="radio" name="face-part" value="slim"><span>小顔 <output></output></span></label>
               </div>
             </fieldset>
-            <div id="face-strength" class="adjustment-sliders">
-              <label for="face-amount"><span id="face-amount-name">美肌</span> <output id="face-value" for="face-amount">0%</output></label>
-              <div class="slider-row">
+            <div class="slider-row">
+              <div id="face-strength" class="adjustment-sliders">
+                <label for="face-amount"><span id="face-amount-name">美肌</span> <output id="face-value" for="face-amount">0%</output></label>
                 <input type="range" id="face-amount" min="0" max="100" step="5" value="0" disabled>
-                <button type="button" class="quiet icon-button" id="reset-face" disabled><svg class="icon" aria-hidden="true"><use href="#icon-reset"/></svg><span>顔の補正をすべて戻す</span></button>
               </div>
-            </div>
-            <div id="face-switch" class="options" hidden>
-              <label><input type="checkbox" id="face-on" disabled><span id="face-on-name"></span></label>
+              <div id="face-switch" class="options" hidden>
+                <label><input type="checkbox" id="face-on" disabled><span id="face-on-name"></span></label>
+              </div>
+              <button type="button" class="quiet icon-button" id="reset-face" disabled><svg class="icon" aria-hidden="true"><use href="#icon-reset"/></svg><span>顔の補正をすべて戻す</span></button>
             </div>
             <p id="face-status" role="status">写っている顔を見つけて整えます。初回に最大約30 MBを取得します。</p>
           </div>
