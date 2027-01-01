@@ -8,7 +8,7 @@ from time import monotonic
 
 TESTS = Path(__file__).resolve().parent
 # These run in Chromium with the others, and once more in WebKit.
-ALSO_IN_WEBKIT = ("check_probe.py",
+ALSO_IN_WEBKIT = (
     "check_instagram_outputs.py", "check_photo_detail.py", "check_photo_repair.py", "check_photo_look.py",
     "check_photo_face.py", "check_background_blur.py", "check_exposure_drawing.py", "verify_detector_runtime.py",
     "check_model_host.py",
@@ -29,7 +29,6 @@ OTHER_SECONDS = 12
 def all_checks():
     """Every check as its file name and browser, the longest first."""
     names = [path.name for path in TESTS.glob("check_*.py")] + ["verify_detector_runtime.py"]
-    return [("check_probe.py", "webkit")]
     checks = [(name, "chromium") for name in names] + [(name, "webkit") for name in ALSO_IN_WEBKIT]
     return sorted(checks, key=lambda check: (-expected_seconds(check), check))
 
@@ -87,7 +86,7 @@ def main():
             if result.returncode:
                 failed.append(name)
     print(f"{len(checks) - len(failed)} of {len(checks)} passed.", *(f"Failed: {name}" for name in failed), sep="\n")
-    sys.exit(bool(failed))
+    sys.exit(bool(failed) or not checks)
 
 
 if __name__ == "__main__":

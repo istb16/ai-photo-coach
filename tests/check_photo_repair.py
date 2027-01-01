@@ -278,6 +278,27 @@ def check_failures(browser, url):
     page.close()
 
 
+def check_silence(browser, url):
+    """A worker that never answers is given up, and saving works again."""
+    page, errors = open_page(browser, url, Image.new("RGB", (900, 1200), GRAY))
+    open_tool(page, "古い写真")
+    page.clock.install()
+    choose(page, "カラー化")
+    wait_for(page, "jobs.length", 1)
+    page.clock.run_for(110_000)
+    expect(page.locator("#save")).to_be_disabled()
+    page.clock.run_for(15_000)
+    expect(page.locator("#repair-status")).to_contain_text("もう一度選んでください")
+    expect(page.locator("#save")).to_be_enabled()
+    assert page.evaluate("stopped") == 1
+    page.evaluate("window.answer = 'done'")
+    choose(page, "カラー化")
+    page.clock.run_for(1000)
+    expect(page.locator("#repair-status")).to_contain_text("AIが推定した色")
+    assert not errors, errors
+    page.close()
+
+
 def check_real_run(browser, url):
     """The models themselves: a scratch goes, a dot is erased, color appears, and only files of the app are requested."""
     chance = random.Random(5)
@@ -321,5 +342,6 @@ if __name__ == "__main__":
         check_tones(browser, args.url)
         check_eraser(browser, args.url)
         check_failures(browser, args.url)
+        check_silence(browser, args.url)
         check_real_run(browser, args.url)
     print(f"{args.browser}: scratches, marks, eyes, fading, color, the eraser, failures and the real models passed.")

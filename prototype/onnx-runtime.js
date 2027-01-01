@@ -8,7 +8,7 @@ const runtimeParts = [1, 2, 3].map((part) => `/vendor/onnxruntime/1.31.1/ort-was
 
 // Browsers share memory between threads only on a page that firebase.json isolates from other origins.
 // Two threads take about half the time for 10 to 20% more work. More of them mostly add work, and with it heat.
-const mostThreads = self.name === "one" ? 1 : self.crossOriginIsolated ? Math.min(2, navigator.hardwareConcurrency || 1) : 1;
+const mostThreads = self.crossOriginIsolated ? Math.min(2, navigator.hardwareConcurrency || 1) : 1;
 
 async function prepare(runtime, wasmBinary, threads, loadFirst) {
   Object.assign(runtime.env.wasm, {

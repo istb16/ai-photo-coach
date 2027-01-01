@@ -15,6 +15,8 @@ const photoRepair = (() => {
   const scratchInput = 512;
   // The worker stays ready between two steps, and leaves the memory soon after the last one.
   const idleTime = 20000;
+  // A worker that stops answering must not hold up saving for good. Files that arrived by then stay in the browser.
+  const longestWait = 120000;
   const states = new WeakMap();
   const numbers = new WeakMap();
   const jobs = [];
@@ -53,12 +55,14 @@ const photoRepair = (() => {
     const asked = worker;
     return new Promise((resolve, reject) => {
       const settle = (act, value) => {
+        clearTimeout(limit);
         asked.removeEventListener("message", receive);
         asked.removeEventListener("error", fail);
         act(value);
       };
       const receive = ({ data }) => data.type === "done" ? settle(resolve, data.buffer) : fail();
       const fail = () => settle(reject, new Error("failed"));
+      const limit = setTimeout(fail, longestWait);
       asked.addEventListener("message", receive);
       asked.addEventListener("error", fail);
       job.stop = fail;
