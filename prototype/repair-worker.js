@@ -1,5 +1,6 @@
 import { startRuntime } from "./onnx-runtime.js";
 import { patchFill } from "./patch-fill.js";
+import { pieceFill } from "./piece-fill.js";
 import { colorPhoto, shrinkToSquare } from "./photo-colors.js";
 import { backgroundSize, createBackgroundModel, createColorModel, createScratchModel } from "./repair-models.js";
 
@@ -15,7 +16,7 @@ async function model(create) {
   return models.get(create);
 }
 
-// A rough picture of the whole with the marked place filled, or null when that is not wanted.
+// A rough picture of the whole with the marked place filled.
 async function roughPicture(pixels, marked, width, height) {
   const guess = await model(createBackgroundModel);
   // The average of each cell leaves out what is marked.
@@ -45,8 +46,9 @@ const answers = {
   async fill({ buffer, marks, width, height, guided }) {
     const pixels = new Uint8ClampedArray(buffer);
     const marked = new Uint8Array(marks);
-    const guess = guided ? await roughPicture(pixels, marked, width, height) : null;
-    return patchFill(pixels, marked, width, height, guess) ? pixels : null;
+    const isFilled = guided ? pieceFill(pixels, marked, width, height, await roughPicture(pixels, marked, width, height))
+      : patchFill(pixels, marked, width, height);
+    return isFilled ? pixels : null;
   },
   async colors({ buffer, width, height }) {
     return colorPhoto(new Uint8ClampedArray(buffer), width, height, await model(createColorModel));

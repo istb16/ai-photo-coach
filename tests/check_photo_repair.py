@@ -1,7 +1,7 @@
 """Verify the repair of old photos and the eraser: choices, marks, waiting, failures and exports, and one real run of the models."""
 import random
 
-from PIL import Image, ImageDraw, ImageStat
+from PIL import Image, ImageChops, ImageDraw, ImageStat
 from playwright.sync_api import expect
 
 from browser_support import (
@@ -191,6 +191,29 @@ def check_tones(browser, url):
     page.close()
 
 
+def check_own_color(browser, url):
+    """A photo in color keeps its colors, and does not get paler where its fading is corrected."""
+    image = Image.new("RGB", (600, 800), (190, 120, 50))
+    drawing = ImageDraw.Draw(image)
+    for i, color in enumerate([(200, 150, 60), (60, 90, 50), (170, 60, 40), (215, 190, 150), (70, 50, 30)]):
+        drawing.rectangle((60, 80 + 130 * i, 540, 170 + 130 * i), color)
+    page, errors = open_page(browser, url, image)
+    page.evaluate("window.answer = 'done'")
+    original = download(page, "JPEGを保存").read_bytes()
+    open_tool(page, "古い写真")
+    choose(page, "カラー化")
+    expect(page.locator("#repair-status")).to_contain_text("今の色を残しました")
+    expect(page.locator("#repair-strength")).to_be_hidden()
+    assert download(page, "JPEGを保存").read_bytes() == original
+    assert kinds(page) == []
+    choose(page, "カラー化")
+    choose(page, "色あせを直す")
+    vividness = [ImageStat.Stat(picture.convert("YCbCr")).mean[2] - ImageStat.Stat(picture.convert("YCbCr")).mean[1] for picture in (image, saved(page))]
+    assert vividness[1] > vividness[0], vividness
+    assert not errors, errors
+    page.close()
+
+
 def check_eraser(browser, url):
     page, errors = open_page(browser, url, Image.new("RGB", (900, 1200), GRAY))
     original = download(page, "JPEGを保存").read_bytes()
@@ -299,6 +322,28 @@ def check_silence(browser, url):
     page.close()
 
 
+def check_tiles(browser, url):
+    """Something taken off a tiled wall leaves the lines of the tiles whole."""
+    wall = Image.new("RGB", (640, 640), (205, 205, 215))
+    drawing = ImageDraw.Draw(wall)
+    for at in range(0, 640, 32):
+        drawing.line((at, 0, at, 640), (90, 95, 130), 3)
+        drawing.line((0, at, 640, at), (90, 95, 130), 3)
+    photo = wall.copy()
+    ImageDraw.Draw(photo).ellipse((270, 260, 350, 340), (150, 60, 40))
+    page, errors = open_page(browser, url, photo, simulated=False)
+    open_tool(page, "消しゴム")
+    set_slider(page, "#eraser-width", 20)
+    paint(page, [(0.43, 0.43), (0.54, 0.43), (0.54, 0.47), (0.43, 0.47), (0.43, 0.51), (0.54, 0.51)])
+    page.locator("#erase-marked").click()
+    expect(page.locator("#eraser-status")).to_contain_text("塗った所を消しました", timeout=60_000)
+    area = (250, 240, 370, 360)
+    wrong = ImageStat.Stat(ImageChops.difference(saved(page).crop(area), wall.crop(area))).mean
+    assert max(wrong) < 8, wrong
+    assert not errors, errors
+    page.close()
+
+
 def check_real_run(browser, url):
     """The models themselves: a scratch goes, a dot is erased, color appears, and only files of the app are requested."""
     chance = random.Random(5)
@@ -340,8 +385,10 @@ if __name__ == "__main__":
         check_scratches(browser, args.url)
         check_eyes(browser, args.url)
         check_tones(browser, args.url)
+        check_own_color(browser, args.url)
         check_eraser(browser, args.url)
         check_failures(browser, args.url)
         check_silence(browser, args.url)
+        check_tiles(browser, args.url)
         check_real_run(browser, args.url)
     print(f"{args.browser}: scratches, marks, eyes, fading, color, the eraser, failures and the real models passed.")

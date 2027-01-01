@@ -139,7 +139,9 @@ HTML・CSS・JavaScriptをそのまま配る静的な配信を基準とする。
 | `photo-repair.js` | 修復と消しゴムの順番待ち、結果の記憶、重ね方 |
 | `repair-worker.js` | 傷・下書き・色を計算するWorker |
 | `repair-models.js` | そのモデルの入力と出力 |
-| `patch-fill.js` | 似た模様で埋める計算 |
+| `patch-fill.js` | 傷を似た模様で埋める計算 |
+| `piece-fill.js` | 消した所を、写真のほかの所のまとまりで埋める計算 |
+| `smallest-cut.js` | つなぎ目を決めるグラフカット |
 | `photo-colors.js` | 推定した色の仕上げ |
 
 ### 撮影

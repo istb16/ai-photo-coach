@@ -29,7 +29,7 @@ const photoRepair = (() => {
 
   // `marks` and `scratches` belong together: where the damage is, and what was put there.
   function stateOf(item) {
-    if (!states.has(item)) states.set(item, { marks: null, scratches: null, colors: null, failure: null });
+    if (!states.has(item)) states.set(item, { marks: null, scratches: null, colors: null, hasColor: null, failure: null });
     return states.get(item);
   }
 
@@ -181,6 +181,11 @@ const photoRepair = (() => {
     const { data } = mask.drawing.getImageData(0, 0, width, height);
     const marked = Uint8Array.from({ length: width * height }, (_, i) => data[4 * i + 3] >= 64 ? 1 : 0);
     if (!marked.includes(1)) return null;
+    // What is painted over often leaves a thin outline of the thing, which would spoil the filling.
+    if (guided) {
+      const reach = Math.max(2, Math.round(Math.max(width, height) * 0.007));
+      marked.set(boxAverage(Float32Array.from(marked), width, height, reach).map((share) => share > 1e-4 ? 1 : 0));
+    }
     const shares = Float32Array.from(marked);
     const filled = await ask(job, { type: "fill", buffer, marks: marked.buffer, width, height, guided }, [buffer, marked.buffer]);
     if (!filled) throw new Error("full");
@@ -276,7 +281,7 @@ const photoRepair = (() => {
     if (repair.scratches && !stateOf(item).scratches) request(item, "scratches");
     const patches = patchesFor(item, { repair, erased }).filter(({ isEmpty }) => !isEmpty);
     const version = patches.map(numberOf).join();
-    if (repair.colors && !isBusy(item) && stateOf(item).colors?.version !== version) request(item, "colors", { version, patches });
+    if (repair.colors && !findOwnColor(photo, item) && !isBusy(item) && stateOf(item).colors?.version !== version) request(item, "colors", { version, patches });
     if (!patches.length) return null;
     const needed = Math.min(1, scale);
     if (repairedCopy?.item !== item || repairedCopy.version !== version || repairedCopy.scale < needed * 0.98) {
@@ -291,31 +296,64 @@ const photoRepair = (() => {
     return repairedCopy;
   }
 
-  // Where the darkest and brightest parts of each color lie. A photo in one tone keeps that tone.
-  function findLevels(photo) {
-    const size = 128;
-    const pixels = samplePixels(photo, size, [photo.naturalWidth * 0.05, photo.naturalHeight * 0.05, photo.naturalWidth * 0.9, photo.naturalHeight * 0.9]);
-    const channels = [[], [], [], []];
-    const differences = [[], []];
+  // Red, green, blue and light of points all over the photo, without the paper edge of a scan.
+  function samplePoints(photo) {
+    const { naturalWidth, naturalHeight } = photo;
+    const pixels = samplePixels(photo, 128, [naturalWidth * 0.05, naturalHeight * 0.05, naturalWidth * 0.9, naturalHeight * 0.9]);
+    const points = [];
     for (let i = 0; i < pixels.length; i += 4) {
       const [red, green, blue, opacity] = pixels.subarray(i, i + 4);
-      if (opacity < 128) continue;
-      [red, green, blue, 0.299 * red + 0.587 * green + 0.114 * blue].forEach((value, channel) => channels[channel].push(value));
-      differences[0].push(red - green);
-      differences[1].push(green - blue);
+      if (opacity >= 128) points.push([red, green, blue, 0.299 * red + 0.587 * green + 0.114 * blue]);
     }
-    if (!differences[0].length) return null;
-    const spread = (values) => {
-      const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
-      return Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length);
+    return points;
+  }
+
+  // A photo in one tone has the same tint wherever it is equally bright. Color film has other tints there.
+  function isOneTone(points) {
+    const bands = Array.from({ length: 16 }, () => []);
+    for (const [red, green, blue, light] of points) bands[Math.min(15, Math.floor(light / 16))].push([red - green, green - blue]);
+    const spread = (channel) => {
+      let sum = 0;
+      for (const band of bands) {
+        const mean = band.reduce((total, tint) => total + tint[channel], 0) / band.length;
+        for (const tint of band) sum += (tint[channel] - mean) ** 2;
+      }
+      return Math.sqrt(sum / points.length);
     };
-    const isOneTone = spread(differences[0]) + spread(differences[1]) < 14;
-    const limits = channels.map((values) => {
-      values.sort((a, b) => a - b);
+    return !points.length || spread(0) + spread(1) < 9;
+  }
+
+  // Where the darkest and brightest parts lie. Correcting each color by itself also takes away a tint, and with it some
+  // of the color, so it goes only as far as the photo stays at least as vivid. A photo in one tone keeps that tone.
+  function findLevels(photo) {
+    const points = samplePoints(photo);
+    if (!points.length) return null;
+    const limits = [0, 1, 2, 3].map((channel) => {
+      const values = points.map((point) => point[channel]).sort((a, b) => a - b);
       const at = (share) => values[Math.floor((values.length - 1) * share)];
-      return { low: at(0.007), gain: Math.max(1, 245 / Math.max(60, at(0.993) - at(0.007))) };
+      return { low: at(0.007), high: at(0.993) };
     });
-    return [0, 1, 2].map((channel) => limits[isOneTone ? 3 : channel]);
+    const levelsFor = (share) => [0, 1, 2].map((channel) => {
+      const mix = (end) => limits[3][end] + (limits[channel][end] - limits[3][end]) * share;
+      return { low: mix("low"), gain: Math.max(1, 245 / Math.max(60, mix("high") - mix("low"))) };
+    });
+    if (isOneTone(points)) return levelsFor(0);
+    const vividness = (levels) => points.reduce((sum, point) => {
+      const colors = levels.map(({ low, gain }, channel) => clamp((point[channel] - low) * gain, 0, 255));
+      return sum + Math.max(...colors) - Math.min(...colors);
+    }, 0);
+    const least = 1.05 * vividness([0, 1, 2].map(() => ({ low: 0, gain: 1 })));
+    return [1, 0.5].map(levelsFor).find((levels) => vividness(levels) >= least) ?? levelsFor(0);
+  }
+
+  // Whether the photo has colors of its own, which the model must not replace.
+  function findOwnColor(photo, item) {
+    const state = stateOf(item);
+    if (state.hasColor === null) {
+      state.hasColor = !isOneTone(samplePoints(photo));
+      if (state.hasColor) queueMicrotask(() => onChange(item));
+    }
+    return state.hasColor;
   }
 
   // The photo with its light brought back and in color. Null when neither is chosen. `photo` may be a copy already.
@@ -393,6 +431,7 @@ const photoRepair = (() => {
     // What is being worked out for a photo: "scratches", "erase" or "colors".
     step: (item) => jobs.find((job) => job.item === item)?.kind ?? null,
     isWorking: isBusy,
+    hasColor: (item) => Boolean(states.get(item)?.hasColor),
     hasScratches: (item) => Boolean(states.get(item)?.scratches && !states.get(item).scratches.isEmpty),
     dropUnused: (isUsed) => dropAll(({ item }) => !isUsed(item)),
     onChange: (listener) => { onChange = listener; },

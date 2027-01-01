@@ -29,6 +29,7 @@ const repairTools = (() => {
     if (failure) return t("処理できませんでした。通信を確かめて、もう一度選んでください。");
     if (isEditing) return t("赤い所を傷として直します。写真をなぞると印を足したり消したりできます。");
     if (chosen.scratches && !photoRepair.hasScratches(source)) return t("傷は見つかりませんでした。「傷の印を直す」で、直したい所をなぞれます。");
+    if (chosen.colors && photoRepair.hasColor(source)) return t("この写真には色があるので、カラー化はせずに今の色を残しました。");
     if (chosen.colors) return t("AIが推定した色です。実際の色とは違うことがあります。");
     return chosen.scratches ? t("傷を直しました。消えすぎた所や残った傷は「傷の印を直す」で直せます。") : t("色あせを直しました。");
   }
@@ -57,7 +58,7 @@ const repairTools = (() => {
     chosen = item ? repair : photoRepair.none.repair;
     choices.disabled = amount.disabled = !item;
     for (const input of choices.querySelectorAll("input")) input.checked = chosen[input.value];
-    strength.hidden = !chosen.colors;
+    strength.hidden = !chosen.colors || photoRepair.hasColor(item);
     amount.value = String(chosen.amount);
     value.value = `${chosen.amount}%`;
     const canEdit = chosen.scratches && Boolean(item && photoRepair.marks(item));

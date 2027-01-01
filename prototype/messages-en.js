@@ -141,6 +141,7 @@ if (appLanguage === "en") {
     "赤い所を傷として直します。写真をなぞると印を足したり消したりできます。": "The red places are repaired as scratches. Paint on the photo to add or remove marks.",
     "傷は見つかりませんでした。「傷の印を直す」で、直したい所をなぞれます。": "No scratches were found. Tap Edit scratch marks to paint over what should be repaired.",
     "AIが推定した色です。実際の色とは違うことがあります。": "AI guessed these colors. They may differ from the real ones.",
+    "この写真には色があるので、カラー化はせずに今の色を残しました。": "This photo has colors of its own, so they stay as they are.",
     "傷を直しました。消えすぎた所や残った傷は「傷の印を直す」で直せます。": "Repaired the scratches. If something is missing or still damaged, tap Edit scratch marks.",
     "色あせを直しました。": "Fixed the fading.",
     "写真の仕上げ": "Finish",

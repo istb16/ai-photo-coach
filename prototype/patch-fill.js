@@ -4,10 +4,10 @@
 // overlapping finds are averaged. The finest step copies single pixels, so that texture stays sharp.
 const reach = 3; // patches are 7×7
 let state = 1;
-const random = () => { state = Math.imul(state ^ (state >>> 15), state | 1); state ^= state + Math.imul(state ^ (state >>> 7), state | 61); return ((state ^ (state >>> 14)) >>> 0) / 4294967296; };
+export const random = () => { state = Math.imul(state ^ (state >>> 15), state | 1); state ^= state + Math.imul(state ^ (state >>> 7), state | 61); return ((state ^ (state >>> 14)) >>> 0) / 4294967296; };
 
 // Values lie as r, g, b, and how busy the place is in both directions.
-const depth = 5;
+export const depth = 5;
 
 function halve({ w, h, values, hole }) {
   const W = Math.max(1, w >> 1), H = Math.max(1, h >> 1), next = { w: W, h: H, values: new Float32Array(W * H * depth), hole: new Uint8Array(W * H) };
@@ -83,7 +83,7 @@ function follow({ w, h, values, hole }, { side, values: rough }, share) {
   }
 }
 
-function prepare(level) {
+export function prepare(level) {
   const { w, h, hole } = level;
   // Which patches can be copied from (all known, inside the photo), and which touch the hole.
   const W = w + 1, sums = new Int32Array(W * (h + 1));
@@ -98,7 +98,7 @@ function prepare(level) {
   return { ...level, source, sources, targets: Int32Array.from(targets) };
 }
 
-function distance({ w, h, values }, a, b, limit) {
+export function distance({ w, h, values }, a, b, limit) {
   const ax = a % w, ay = (a - ax) / w; let sum = 0;
   for (let dy = -reach; dy <= reach; dy += 1) {
     if (ay + dy < 0 || ay + dy >= h) continue;
@@ -168,21 +168,27 @@ function rebuild(level, match, cost, sharp) {
   return change / (next.length || 1);
 }
 
-// `pixels` is RGBA, and `marked` has one byte a pixel. Changes the marked pixels. False when there is nothing to copy from.
-// `guess` can hold a rough picture of the whole, `side`×`side` RGB values, to start from.
-export function patchFill(pixels, marked, w, h, guess = null) {
+// The photo from full size down to the size where the search starts, with the hole marked.
+export function createLevels(pixels, marked, w, h, smallest) {
   state = 12345;
   const first = { w, h, values: new Float32Array(w * h * depth), hole: Uint8Array.from(marked, (v) => v ? 1 : 0) };
   for (let i = 0; i < w * h; i += 1) for (let c = 0; c < 3; c += 1) first.values[i * depth + c] = pixels[4 * i + c];
   addTexture(first);
   const levels = [first];
-  while (Math.min(levels.at(-1).w, levels.at(-1).h) >= (guess ? 112 : 48) && levels.length < 7) {
+  while (Math.min(levels.at(-1).w, levels.at(-1).h) >= smallest && levels.length < 7) {
     const next = halve(levels.at(-1)); if (!prepare(next).sources.length) break; levels.push(next);
   }
+  return levels;
+}
+
+// Fill the hole from the coarsest level to the one numbered `last`, and return that level with the place that each patch
+// was copied from. Null when there is nothing to copy from. `roundsAt` says how often to repeat on a level.
+// `guess` can hold a rough picture of the whole, `side`×`side` RGB values, to start from.
+export function findMatches(levels, { last = 0, guess = null, roundsAt, sharp = false }) {
   let match = null, before = null;
-  for (let n = levels.length - 1; n >= 0; n -= 1) {
+  for (let n = levels.length - 1; n >= last; n -= 1) {
     const level = prepare(levels[n]), { targets, sources, source } = level;
-    if (!sources.length) return false;
+    if (!sources.length) return null;
     const now = new Int32Array(level.w * level.h).fill(-1), cost = new Float32Array(level.w * level.h);
     for (const at of targets) {
       let to = -1;
@@ -193,15 +199,23 @@ export function patchFill(pixels, marked, w, h, guess = null) {
       now[at] = to >= 0 ? to : sources[Math.floor(random() * sources.length)];
     }
     if (!match) { spreadInward(level); if (guess) follow(level, guess, 1); } else { cost.fill(1); rebuild(level, now, cost, false); }
-    const rounds = n === 0 ? 3 : n === 1 ? 5 : 14;
+    const rounds = roundsAt(n);
     for (let i = 0; i < rounds; i += 1) {
       search(level, now, cost, i ? 2 : 4);
       const pull = guess && n >= levels.length - 2 ? 0.5 * (1 - i / rounds) : 0;
-      if (rebuild(level, now, cost, i === rounds - 1 && n === 0) < 0.4 && n) break;
+      if (rebuild(level, now, cost, sharp && i === rounds - 1 && n === 0) < 0.4 && n) break;
       if (pull) follow(level, guess, pull);
     }
     match = now; before = level;
   }
-  for (let i = 0; i < w * h; i += 1) if (first.hole[i]) for (let c = 0; c < 3; c += 1) pixels[4 * i + c] = first.values[i * depth + c];
+  return { level: before, match };
+}
+
+// `pixels` is RGBA, and `marked` has one byte a pixel. Changes the marked pixels. False when there is nothing to copy from.
+export function patchFill(pixels, marked, w, h) {
+  const levels = createLevels(pixels, marked, w, h, 48);
+  if (!findMatches(levels, { roundsAt: (n) => n === 0 ? 3 : n === 1 ? 5 : 14, sharp: true })) return false;
+  const [{ values, hole }] = levels;
+  for (let i = 0; i < w * h; i += 1) if (hole[i]) for (let c = 0; c < 3; c += 1) pixels[4 * i + c] = values[i * depth + c];
   return true;
 }
