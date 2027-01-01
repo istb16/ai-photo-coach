@@ -24,7 +24,7 @@ PAGE_ASSETS = {
 DETECTOR_ASSETS = {
     "/detector-worker.js", "/blur-model.js", "/boxes.js", "/model-files.js", "/model-session.js", "/object-model.js", "/face-model.js", "/face-points.js", "/outline-model.js", "/people-model.js", "/tap-model.js", "/outline-comparison.js", "/plush-finder.js",
     "/models/nanodet-plus-416.e15efa1c.onnx",
-    "/models/u2netp-160.919dd292.onnx",
+    "/models/outline.2b758f9a.onnx",
     "/vendor/onnxruntime/1.31.1/ort.wasm.min.isolated.mjs",
     "/vendor/onnxruntime/1.31.1/ort-wasm-simd-threaded.isolated.mjs",
     "/vendor/onnxruntime/1.31.1/ort-wasm-simd-threaded.1.bin",
@@ -32,9 +32,9 @@ DETECTOR_ASSETS = {
     "/vendor/onnxruntime/1.31.1/ort-wasm-simd-threaded.3.bin",
 }
 
-# The browser's test camera never shows a person, which the face model needs, or a dark photo, which the blur model needs.
-PERSON_ASSETS = {"/models/faces.74756f64.onnx"}
-DARK_ASSETS = {"/models/blur.0833b340.onnx"}
+# The browser's test camera never shows a person, which the face model needs. The blur model loads after a photo is taken.
+PERSON_ASSETS = {"/models/faces.74756f64.onnx", "/models/near-faces.797e96b2.onnx"}
+PHOTO_ASSETS = {"/models/blur.df3361c8.onnx"}
 
 
 def check_privacy(browser, url):
@@ -70,7 +70,7 @@ def check_privacy(browser, url):
     """)
     assert page.goto(url, wait_until="networkidle").ok
     initial_requests = len(requests)
-    expect(page.locator(".start-privacy")).to_contain_text("約21 MB")
+    expect(page.locator(".start-privacy")).to_contain_text("最大約30 MB")
 
     disclosure = page.locator(".privacy-note summary")
     explanation = page.locator(".privacy-copy")
@@ -78,7 +78,7 @@ def check_privacy(browser, url):
     disclosure.press("Enter")
     expect(explanation).to_be_visible()
     expect(explanation).to_contain_text("サーバーに送りません")
-    expect(explanation).to_contain_text("約21 MB")
+    expect(explanation).to_contain_text("最大約30 MB")
     disclosure.press("Enter")
     expect(explanation).to_be_hidden()
     assert len(requests) == initial_requests, requests[initial_requests:]
@@ -135,7 +135,9 @@ def check_privacy(browser, url):
     expect(frames).to_have_attribute("data-offline-detection-completed", "yes")
     page.get_by_role("button", name="撮影する").click()
     check_jpeg(save_shot(page), (1080, 1920))
-    assert len(requests) == loaded_requests, [r.url for r in requests[loaded_requests:]]
+    # Looking at the first photo may still ask for the blur model, which fails here. The other suggestions do without it.
+    later_paths = {urlsplit(request.url).path for request in requests[loaded_requests:]}
+    assert later_paths <= PHOTO_ASSETS, later_paths
 
     origin = urlsplit(url).netloc
     models = urlsplit(models_origin(f"{urlsplit(url).scheme}://{origin}")).netloc
@@ -145,7 +147,7 @@ def check_privacy(browser, url):
         assert request.method == "GET" and request.post_data is None, request.method
         is_large = target.path.endswith((".onnx", ".bin"))
         assert target.netloc == (models if models and is_large else origin) and not target.query, request.url
-        assert target.path in PAGE_ASSETS | DETECTOR_ASSETS | PERSON_ASSETS | DARK_ASSETS, request.url
+        assert target.path in PAGE_ASSETS | DETECTOR_ASSETS | PERSON_ASSETS | PHOTO_ASSETS, request.url
         loaded_assets.add(target.path)
     assert DETECTOR_ASSETS <= loaded_assets, DETECTOR_ASSETS - loaded_assets
     assert worker_headers, "No detector worker response"

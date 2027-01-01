@@ -100,7 +100,7 @@ function alikeFrame({ colorGap, colorsAround, colorsInside }, showing) {
 function hidesInBackground({ edgeGap, alikeInside, alikeAround, unclear, unevenInside, unevenAround }, showing) {
   const slack = showing ? 0.1 : 0;
   return edgeGap < (showing ? 24 : 21) && alikeInside > 0.65 - slack && alikeAround > 0.5 - slack
-    && unclear > (showing ? 0.15 : 0.2) && unevenInside < (showing ? 19 : 16) && unevenAround < (showing ? 20 : 17);
+    && unclear > (showing ? 0.08 : 0.1) && unevenInside < (showing ? 19 : 16) && unevenAround < (showing ? 20 : 17);
 }
 
 const suggestions = {

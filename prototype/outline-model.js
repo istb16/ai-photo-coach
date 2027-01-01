@@ -48,10 +48,9 @@ function shrinkArea(pixels, frameSize, area) {
 function modelInput(ort, colors) {
   const count = size * size;
   const channels = new Float32Array(colors.length);
-  const brightest = colors.reduce((most, value) => Math.max(most, value), 1);
   for (let i = 0; i < channels.length; i += 1) {
     const channel = Math.floor(i / count);
-    channels[i] = (colors[i] / brightest - means[channel]) / deviations[channel];
+    channels[i] = (colors[i] / 255 - means[channel]) / deviations[channel];
   }
   return new ort.Tensor("float32", channels, [1, 3, size, size]);
 }
@@ -128,7 +127,7 @@ function regionAt(grid, point) {
 }
 
 export async function createOutlineModel(ort) {
-  const runModel = await loadModel(ort, "u2netp-160.919dd292.onnx");
+  const runModel = await loadModel(ort, "outline.2b758f9a.onnx");
   const outline = (colors) => runModel(modelInput(ort, colors), (outputs) => shrink(onlyOutput(outputs).data));
   const run = (pixels, frameSize, area) => outline(shrinkArea(pixels, frameSize, area));
 
