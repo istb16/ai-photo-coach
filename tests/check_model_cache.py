@@ -28,6 +28,24 @@ IMPROVE = """(kind) => new Promise((resolve) => {
     worker.postMessage({kind, buffer: new Uint8Array(32 * 32 * 4).fill(120).buffer, width: 32, height: 32, finer: 1});
 })"""
 
+# Use each model of the repairs once, and resolve with how that ended.
+REPAIR = """async () => {
+    const worker = new Worker("repair-worker.js", {type: "module"});
+    const side = 64;
+    const picture = () => new Uint8Array(side * side * 4).fill(120).buffer;
+    const marks = new Uint8Array(side * side).fill(1, side * 30 + 28, side * 30 + 36).buffer;
+    const answers = [];
+    for (const message of [{type: "scratches", buffer: new Uint8Array(side * side).buffer}, {type: "fill", buffer: picture(), marks, guided: true},
+        {type: "colors", buffer: picture()}]) {
+        answers.push(await new Promise((resolve) => {
+            worker.onmessage = ({data}) => resolve(data.type);
+            worker.postMessage({...message, width: side, height: side});
+        }));
+    }
+    worker.terminate();
+    return answers;
+}"""
+
 
 def visit(playwright, profile, url):
     """Open the browser, use every model once, and close the browser again."""
@@ -48,6 +66,7 @@ def visit(playwright, profile, url):
         assert measure_blur(page, photo)["blur"] is not None
     for kind in ("clean", "finer"):
         assert page.evaluate(IMPROVE, kind) == "done", kind
+    assert page.evaluate(REPAIR) == ["done"] * 3
     context.close()
 
 

@@ -22,8 +22,11 @@ WORKER_MODULES = (
     "/blur-model.js", "/boxes.js", "/model-files.js", "/model-session.js", "/object-model.js", "/face-model.js", "/face-points.js", "/outline-model.js",
     "/people-model.js", "/tap-model.js",
     "/outline-comparison.js", "/plush-finder.js",
+    "/onnx-runtime.js", "/patch-fill.js", "/photo-colors.js", "/repair-models.js",
 )
 STATED_LIMIT_MB = 30
+# Repairing an old photo loads the models for scratches, colors and faces.
+STATED_REPAIR_MB = 40
 CACHED_FILES = [
     rule["source"] for rule in json.loads((ROOT / "firebase.json").read_text(encoding="utf-8"))["hosting"]["headers"]
     if {"key": "Cache-Control", "value": LONG_CACHE} in rule["headers"]
@@ -46,11 +49,18 @@ def check_cached_names():
     alone = [path for path in models if path.endswith(".bin")]
     assert {round((site / path[1:]).stat().st_size / 1e6) for path in alone} == {2}, alone
     # The other features share files. The page states one limit for all of them, with room for new models.
-    total = sum((site / path[1:]).stat().st_size for path in CACHED_FILES if path not in alone)
+    def size_of(*parts):
+        return sum((site / path[1:]).stat().st_size for path in CACHED_FILES if any(part in path for part in parts))
+
+    repair = size_of("/scratches-", "/colors-")
+    eraser = size_of("/background-")
+    total = size_of("") - size_of(*alone) - repair - eraser
+    assert size_of("/vendor/") + eraser <= STATED_LIMIT_MB * 1e6, eraser
+    assert STATED_LIMIT_MB * 1e6 < size_of("/vendor/", "/faces.", "/near-faces.", "/face-points.") + repair <= STATED_REPAIR_MB * 1e6, repair
     assert total <= STATED_LIMIT_MB * 1e6, f"The page says at most {STATED_LIMIT_MB} MB, but the features load {total} bytes"
     for page in ("index.html", "camera-subject.js", "photo-advice.js", "messages-en.js"):
         stated = set(re.findall(r"(\d+) MB", (site / page).read_text(encoding="utf-8")))
-        expected = {str(STATED_LIMIT_MB)} | ({"2"} if page in ("index.html", "messages-en.js") else set())
+        expected = {str(STATED_LIMIT_MB)} | ({"2", str(STATED_REPAIR_MB)} if page in ("index.html", "messages-en.js") else set())
         assert stated == expected, f"{page} says {stated} MB instead of {expected}"
     versions = {path.split("/")[3] for path in runtime}
     assert len(versions) == 1, versions
@@ -107,7 +117,7 @@ def check_hosting(origin):
         assert page["Cross-Origin-Embedder-Policy"] == "require-corp", path
     # Safari also asks for the header on every module that a worker imports.
     runtime = [path for path in CACHED_FILES if path.endswith(".mjs")]
-    for path in ("/detector-worker.js", "/detail-worker.js", "/gpu-network.js", "/night-worker.js", *WORKER_MODULES, *runtime):
+    for path in ("/detector-worker.js", "/detail-worker.js", "/repair-worker.js", "/gpu-network.js", "/night-worker.js", *WORKER_MODULES, *runtime):
         assert head(origin, path)["Cross-Origin-Embedder-Policy"] == "require-corp", path
     threads = next(path for path in runtime if "threaded" in path)
     for path in ("/night-worker.js", threads):
@@ -117,17 +127,17 @@ def check_hosting(origin):
     assert "noindex" in metrics["X-Robots-Tag"]
     assert metrics["Referrer-Policy"] == "no-referrer"
 
-    worker = head(origin, "/detector-worker.js")
-    policy = {directive.strip() for directive in worker["Content-Security-Policy"].split(";")}
     models = models_origin(origin)
     sources = f"connect-src 'self' {models}".strip()
-    assert {"default-src 'none'", sources, "script-src 'self' 'wasm-unsafe-eval'"} <= policy
+    for path in ("/detector-worker.js", "/repair-worker.js"):
+        policy = {directive.strip() for directive in head(origin, path)["Content-Security-Policy"].split(";")}
+        assert {"default-src 'none'", sources, "script-src 'self' 'wasm-unsafe-eval'"} <= policy, path
     detail = head(origin, "/detail-worker.js")["Content-Security-Policy"]
     assert "default-src 'none'" in detail and f"{sources};" in detail and "eval" not in detail, detail
     for path in CACHED_FILES:
         assert head(origin, path)["Cache-Control"] == LONG_CACHE, path
     # These keep their names when they change, so browsers must ask again.
-    for path in ("/detector-worker.js", "/detail-worker.js", "/gpu-network.js", *WORKER_MODULES, "/models/missing-model.onnx"):
+    for path in ("/detector-worker.js", "/detail-worker.js", "/repair-worker.js", "/gpu-network.js", *WORKER_MODULES, "/models/missing-model.onnx"):
         assert cache_control(origin, path) == "no-cache", path
 
     if models:

@@ -1,7 +1,7 @@
 "use strict";
 
-// Draw a photo with everything that was chosen for it, one layer over the other: the copy with less noise or more
-// detail, the corrected faces, the blurred background, the finished light and color, and the brightness.
+// Draw a photo with everything that was chosen for it, one layer over the other: the repaired copy, with less noise or more
+// detail and in color, the corrected faces, the blurred background, the finished light and color, and the brightness.
 const photoDrawing = (() => {
   let scaled = null;
   // The face corrections of the last finished drawing. Drafts keep the layers above the faces that belong to it.
@@ -32,12 +32,16 @@ const photoDrawing = (() => {
     context.restore();
   }
 
-  // The photo to draw. A copy with less noise or more detail has another size, so places on it move along.
-  function withDetail(photo, crop, destination, { detail, faces }) {
-    const copy = photoDetail.picture(photo, detail, destination[2] / crop[2]);
-    if (!copy) return { photo, crop, faces };
-    const across = copy.width / photo.naturalWidth;
-    const down = copy.height / photo.naturalHeight;
+  // The photo to draw. A copy that was repaired, cleaned or colored can have another size, so places on it move along.
+  function withCorrections(photo, crop, destination, adjustments) {
+    const { detail, faces } = adjustments;
+    const scale = destination[2] / crop[2];
+    const repaired = photoRepair.repaired(photo, adjustments, scale);
+    const detailed = photoDetail.picture(photo, detail, scale, repaired) ?? repaired?.picture ?? photo;
+    const copy = photoRepair.toned(detailed, adjustments) ?? detailed;
+    if (copy === photo) return { photo, crop, faces };
+    const across = copy.naturalWidth / photo.naturalWidth;
+    const down = copy.naturalHeight / photo.naturalHeight;
     const [x, y, width, height] = crop;
     return {
       photo: copy, crop: [x * across, y * down, width * across, height * down],
@@ -60,7 +64,7 @@ const photoDrawing = (() => {
 
   function draw(context, original, originalCrop, destination, adjustments) {
     const { angle, brightness, look = "none", amount, face, background, outline, isDraft = false } = adjustments;
-    const { photo, crop, faces } = withDetail(original, originalCrop, destination, adjustments);
+    const { photo, crop, faces } = withCorrections(original, originalCrop, destination, adjustments);
     if (angle) drawTurned(context, photo, crop, destination, angle, () => context.drawImage(photo, 0, 0));
     else context.drawImage(photo, ...crop, ...destination);
     drawTurned(context, photo, crop, destination, angle, () => {
@@ -93,7 +97,8 @@ const photoDrawing = (() => {
   }
 
   // Let go of the work kept for the photo that was shown, as far as these adjustments no longer need it.
-  function release({ face, background, look } = {}) {
+  function release({ face, background, look, repair, erased } = {}) {
+    if (!photoRepair.changes({ repair, erased })) photoRepair.release();
     if (!look || look === "none") photoLook.release();
     if (!faceRetouch.changes(face)) faceRetouch.release();
     if (!background) backgroundBlur.release();

@@ -125,7 +125,9 @@ function syncFramingInputs() {
 async function loadActive(message = "") {
   syncEditorEntry();
   const source = activeSource();
-  photoDetail.dropUnused((item) => item === source || entries.some((entry) => entry.source === item));
+  const isUsed = (item) => item === source || entries.some((entry) => entry.source === item);
+  photoDetail.dropUnused(isUsed);
+  photoRepair.dropUnused(isUsed);
   shotReview.show(source);
   const selection = ++requestId;
   invalidateOutput();
@@ -250,7 +252,7 @@ function render({ isDraft = false } = {}) {
   photoComparison.refresh();
   photoAdvice.refresh();
   // Saving waits for a photo that is still being worked on. It is drawn again when it is ready.
-  if (photoDetail.isWorking(source)) return;
+  if (photoDetail.isWorking(source) || photoRepair.isWorking(source)) return;
   scheduleOutput(() => preserveCameraJPEG ? source.file : encodeJPEG(canvas, original ? 0.97 : 0.92));
 }
 

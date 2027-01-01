@@ -77,9 +77,9 @@ def configure(checkout, origin):
     text, settings = HOST_SETTING.subn(f'const modelHost = "{origin}";', script.read_text(encoding="utf-8"))
     hosting = checkout / "firebase.json"
     rules = hosting.read_text(encoding="utf-8")
-    # Both workers load models.
-    if settings != 1 or rules.count(f"{OWN_SITE};") != 2:
-        raise ValueError("Expected one address in model-files.js and two policies in firebase.json.")
+    # Three workers load models.
+    if settings != 1 or rules.count(f"{OWN_SITE};") != 3:
+        raise ValueError("Expected one address in model-files.js and three policies in firebase.json.")
     script.write_text(text, encoding="utf-8")
     hosting.write_text(rules.replace(f"{OWN_SITE};", f"{OWN_SITE} {origin};"), encoding="utf-8")
 

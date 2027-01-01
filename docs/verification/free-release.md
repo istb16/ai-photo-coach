@@ -17,7 +17,7 @@
 | デプロイ | `vMAJOR.MINOR.PATCH` のタグで通常のGitHub Releaseを公開すると `Deploy Firebase Hosting` が実行される |
 | 実行時のサービス | 静的配信とHTTPS。Functions・有料API・利用者アカウントは不要 |
 
-Firebase Hostingの無料枠は保存10 GB、転送10 GB／月で、単一ファイルの上限は2 GB。配信ファイルのうち最大は、3つに分けたWASMの1つで約4.9 MB。自動検出の取得量はすべてのモデルとランタイムを合わせて約21 MBで、実際の転送量は圧縮で減る。モデルとランタイムは1年間キャッシュされるため、キャッシュが残っている再訪では転送しない。モデルとランタイムの大部分はCloudflare Pagesから配り、Firebaseの転送枠を使わない。Cloudflare Pagesの制限は1ファイル25 MiB、全部で2万ファイル。 [Cloudflare Pagesの制限](https://developers.cloudflare.com/pages/platform/limits/) Sparkで転送枠を超えると短い猶予後に配信が停止するため、公開後はHostingのUsageで転送を確認する。 [Firebase Hostingの使用量と料金](https://firebase.google.com/docs/hosting/usage-quotas-pricing)
+Firebase Hostingの無料枠は保存10 GB、転送10 GB／月で、単一ファイルの上限は2 GB。配信ファイルのうち最大は、3つに分けたWASMの1つで約4.9 MB。自動検出の取得量はすべてのモデルとランタイムを合わせて約21 MBで、実際の転送量は圧縮で減る。「消しゴム」と「古い写真」のモデル（合わせて約24 MB）は、それらを初めて使うときだけ取得する。モデルとランタイムは1年間キャッシュされるため、キャッシュが残っている再訪では転送しない。モデルとランタイムの大部分はCloudflare Pagesから配り、Firebaseの転送枠を使わない。Cloudflare Pagesの制限は1ファイル25 MiB、全部で2万ファイル。 [Cloudflare Pagesの制限](https://developers.cloudflare.com/pages/platform/limits/) Sparkで転送枠を超えると短い猶予後に配信が停止するため、公開後はHostingのUsageで転送を確認する。 [Firebase Hostingの使用量と料金](https://firebase.google.com/docs/hosting/usage-quotas-pricing)
 
 ## 公開までの順序
 

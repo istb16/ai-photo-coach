@@ -169,7 +169,8 @@ p { margin: 0; line-height: 1.65; }
 }
 /* The person taps the picture through this canvas, which darkens what gets blurred. */
 #background-picker { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; cursor: pointer; }
-#background-picker:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+#mark-painter { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0.55; cursor: crosshair; touch-action: none; }
+:is(#background-picker, #mark-painter):focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .empty-preview {
   display: grid;
   height: 100%;
@@ -1224,10 +1225,10 @@ body:has(.camera-live) { overflow: hidden; }
   .editing .tool-panel { min-height: 0; padding: 10px 16px; overflow-y: auto; }
   .editing .tool-panel .button-row { margin-inline: -16px; padding-inline: 16px; }
   /* The picture keeps its size while these tools show and hide controls and messages. The rest scrolls. */
-  .editing .editor-controls:has(> :is(#tool-brightness, #tool-face, #tool-background, #tool-detail):not([hidden])) {
+  .editing .editor-controls:has(> :is(#tool-brightness, #tool-face, #tool-background, #tool-detail, #tool-eraser, #tool-repair):not([hidden])) {
     height: calc(min(336px, 42dvh) + 58px + max(4px, env(safe-area-inset-bottom)));
   }
-  .editing :is(#tool-brightness, #tool-face, #tool-background, #tool-detail) { flex: 1; }
+  .editing :is(#tool-brightness, #tool-face, #tool-background, #tool-detail, #tool-eraser, #tool-repair) { flex: 1; }
   .editing #position-hint, .editing #editor-description { display: none; }
   .editing .tool-tabs {
     flex: none;
@@ -1244,7 +1245,7 @@ body:has(.camera-live) { overflow: hidden; }
 @media (orientation: landscape) and (max-height: 560px) {
   .editing .workspace { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(320px, 42%); }
   .editing .editor-controls { max-height: none; }
-  .editing .editor-controls:has(> :is(#tool-brightness, #tool-face, #tool-background, #tool-detail):not([hidden])) { height: auto; }
+  .editing .editor-controls:has(> :is(#tool-brightness, #tool-face, #tool-background, #tool-detail, #tool-eraser, #tool-repair):not([hidden])) { height: auto; }
   .editing .tool-panel { flex: 1; }
 }
 

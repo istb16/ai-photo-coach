@@ -18,7 +18,10 @@ const photoAdjustments = (() => {
   const drawing = preview.getContext("2d");
   const edits = new WeakMap();
   const listeners = [];
-  const none = { brightness: 0, angle: 0, look: "none", amount: 100, face: faceRetouch.none, background: 0, detail: { kind: "none", amount: 100 } };
+  const none = {
+    brightness: 0, angle: 0, look: "none", amount: 100, face: faceRetouch.none, background: 0, detail: { kind: "none", amount: 100 },
+    ...photoRepair.none,
+  };
   const initialHelp = instructions.textContent;
   let source = null;
   let image = null;
@@ -31,7 +34,7 @@ const photoAdjustments = (() => {
 
   function isChanged(item) {
     const { brightness: level, angle, look, face, background, detail } = chosen(item);
-    return Boolean(level || angle || look !== "none" || faceRetouch.changes(face) || background || detail.kind !== "none");
+    return Boolean(photoRepair.changes(chosen(item)) || level || angle || look !== "none" || faceRetouch.changes(face) || background || detail.kind !== "none");
   }
 
   // What the detector found so far goes with the choices, since the look depends on it.
@@ -41,7 +44,7 @@ const photoAdjustments = (() => {
       ...choices, content: choices.look === "none" ? null : photoCheck.content(item),
       faces: faceRetouch.changes(choices.face) ? faceFinder.result(item) : null,
       outline: choices.background ? backgroundTools.outline(item) : null,
-      detail: { ...choices.detail, item },
+      detail: { ...choices.detail, item }, item,
     };
   }
 
@@ -92,6 +95,8 @@ const photoAdjustments = (() => {
     faceTools.refresh(shown, choices.face);
     backgroundTools.refresh(shown, choices.background);
     detailTools.refresh(shown, choices.detail);
+    repairTools.refresh(shown, choices.repair);
+    eraserTools.refresh(shown, choices.erased);
     photoDrawing.release(original ? choices : undefined);
     if (item !== source) {
       setPicker(false);
@@ -102,7 +107,7 @@ const photoAdjustments = (() => {
     image = original;
     previewFrame.style.setProperty("--picture-ratio", String(canvas.width / canvas.height));
     previewFrame.toggleAttribute("data-working", Boolean(shown)
-      && (faceFinder.isLooking(shown) || backgroundTools.isLooking(shown) || photoDetail.isWorking(shown)));
+      && (faceFinder.isLooking(shown) || backgroundTools.isLooking(shown) || photoDetail.isWorking(shown) || photoRepair.isWorking(shown)));
     brightness.disabled = straighten.disabled = !image;
     pickLine.disabled = !image || !drawing;
     if (!image) {
@@ -123,7 +128,7 @@ const photoAdjustments = (() => {
   // Whether something chosen for this photo is still being worked out, so that it cannot show yet.
   function isWorking(item) {
     const { look, face, background } = chosen(item);
-    return photoDetail.isWorking(item) || (faceRetouch.changes(face) && faceFinder.isLooking(item))
+    return photoDetail.isWorking(item) || photoRepair.isWorking(item) || (faceRetouch.changes(face) && faceFinder.isLooking(item))
       || (background > 0 && backgroundTools.isLooking(item)) || (look !== "none" && photoCheck.state(item) === "waiting");
   }
 
@@ -156,6 +161,16 @@ const photoAdjustments = (() => {
     if (item === source && image) refresh(item, image);
   }
 
+  // Show the controls again when something about the photo changed that is not part of the picture.
+  function show() {
+    if (source && image) refresh(source, image);
+  }
+
+  // Keep something that was worked out for a photo, which may no longer be the one that is shown.
+  function change(item, next) {
+    edits.set(item, { ...chosen(item), ...next(chosen(item)) });
+  }
+
   // Take new values from the controls or from a suggestion. The controls then show them, and the person can change them.
   function suggest(change, isMoving = false) {
     if (!source || !image) return;
@@ -163,7 +178,7 @@ const photoAdjustments = (() => {
     changePhotoAdjustments(isMoving);
   }
 
-  function change(isMoving = false) {
+  function readSliders(isMoving = false) {
     suggest({ brightness: brightness.valueAsNumber, angle: straighten.valueAsNumber }, isMoving);
   }
 
@@ -189,20 +204,20 @@ const photoAdjustments = (() => {
     straighten.value = String(angle);
     setPicker(false);
     pickLine.focus();
-    change();
+    readSliders();
   });
-  for (const slider of [brightness, straighten]) slider.addEventListener("input", () => change(true));
+  for (const slider of [brightness, straighten]) slider.addEventListener("input", () => readSliders(true));
   resetBrightness.addEventListener("click", () => {
     brightness.value = "0";
     brightness.focus();
-    change();
+    readSliders();
   });
   resetLevel.addEventListener("click", () => {
     straighten.value = "0";
     setPicker(false);
     straighten.focus();
-    change();
+    readSliders();
   });
 
-  return { none, get, isChanged, isWorking, nextNews, suggest, redraw, update, refresh, refreshObservation };
+  return { none, get, isChanged, isWorking, nextNews, suggest, change, show, redraw, update, refresh, refreshObservation };
 })();

@@ -48,12 +48,16 @@
   <script src="face-finder.js" defer></script>
   <script src="face-retouch.js" defer></script>
   <script src="photo-detail.js" defer></script>
+  <script src="photo-repair.js" defer></script>
   <script src="photo-drawing.js" defer></script>
   <script src="photo-adjustments.js" defer></script>
   <script src="look-tools.js" defer></script>
   <script src="face-tools.js" defer></script>
   <script src="background-tools.js" defer></script>
   <script src="detail-tools.js" defer></script>
+  <script src="mark-painter.js" defer></script>
+  <script src="repair-tools.js" defer></script>
+  <script src="eraser-tools.js" defer></script>
   <script src="comparison-card.js" defer></script>
   <script src="carousel-design.js" defer></script>
   <script src="picture-measure.js" defer></script>
@@ -103,6 +107,8 @@
     <symbol id="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /><path d="M12 2v2" /><path d="M12 20v2" /><path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" /><path d="M2 12h2" /><path d="M20 12h2" /><path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" /></symbol>
     <symbol id="icon-face" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M15 10V9" /><path d="M16.472 15a6 6 0 0 1-8.943 0" /><path d="M9 10V9" /></symbol>
     <symbol id="icon-background" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="m14.31 8 5.74 9.94" /><path d="M9.69 8h11.48" /><path d="m7.38 12 5.74-9.94" /><path d="M9.69 16 3.95 6.06" /><path d="M14.31 16H2.83" /><path d="m16.62 12-5.74 9.94" /></symbol>
+    <symbol id="icon-eraser" viewBox="0 0 24 24"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" /><path d="m5.082 11.09 8.828 8.828" /></symbol>
+    <symbol id="icon-repair" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l4 2" /></symbol>
     <symbol id="icon-detail" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /><path d="M20 2v4" /><path d="M22 4h-4" /><circle cx="4" cy="20" r="2" /></symbol>
     <symbol id="icon-level" viewBox="0 0 24 24"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z" /><path d="m14.5 12.5 2-2" /><path d="m11.5 9.5 2-2" /><path d="m8.5 6.5 2-2" /><path d="m17.5 15.5 2-2" /></symbol>
     <symbol id="icon-settings" viewBox="0 0 24 24"><path d="M10 5H3" /><path d="M12 19H3" /><path d="M14 3v4" /><path d="M16 17v4" /><path d="M21 12h-9" /><path d="M21 19h-5" /><path d="M21 5h-7" /><path d="M8 10v4" /><path d="M8 12H3" /></symbol>
@@ -144,7 +150,7 @@
         <div class="privacy-copy">
           <p>写真・カメラ映像・入力した文字はこの端末のブラウザ内で処理し、サーバーに送りません。編集内容はこのページを開いている間だけ保持します。</p>
           <p>写真の用途、被写体と構図、詳細設定の選択は、次回も使えるようこのブラウザに保存します。写真や入力した文字は保存しません。</p>
-          <p>ページの表示には通信が発生します。自動検出、写真の提案、おまかせ補正・HDR風、顔の補正、背景ぼかしを使うと、必要に応じて配信元から検出モデルなど最大約30 MBを取得します。ノイズ消しと高画質化では、それぞれ約2 MBを取得します。モデルの配信にはCloudflareを使います。</p>
+          <p>ページの表示には通信が発生します。自動検出、写真の提案、おまかせ補正・HDR風、顔の補正、背景ぼかしを使うと、必要に応じて配信元から検出モデルなど最大約30 MBを取得します。ノイズ消しと高画質化では、それぞれ約2 MB、消しゴムでは最大約30 MB、古い写真の修復では最大約40 MBを取得します。モデルの配信にはCloudflareを使います。</p>
           <p>書き出したJPEGには元の撮影場所（GPS）を引き継ぎません。「共有」では、ご自身で選んだアプリに画像を渡せます。</p>
         </div>
       </details>
@@ -230,6 +236,7 @@
             </div>
             <canvas id="preview" width="1080" height="1440" role="img" aria-label="投稿用画像のプレビュー" hidden></canvas>
             <canvas id="background-picker" tabindex="0" role="application" aria-label="背景をぼかすときに残す人や物を選ぶ" aria-describedby="background-status" hidden></canvas>
+            <canvas id="mark-painter" tabindex="0" role="application" aria-label="消したい所を塗る" hidden></canvas>
             <div class="preview-wait" aria-hidden="true"></div>
           </div>
         </section>
@@ -372,6 +379,44 @@
             </div>
             <p id="detail-status" role="status">ノイズ消しは暗い写真のざらつきを減らし、高画質化は粗い写真の細かい所をはっきりさせます。それぞれ初回に約2 MBを取得します。</p>
           </div>
+          <div id="tool-repair" class="tool-panel" hidden>
+            <fieldset id="repair-choices" disabled>
+              <legend>古い写真の修復</legend>
+              <div class="options button-row">
+                <label><input type="checkbox" value="scratches"><span>傷を直す</span></label>
+                <label><input type="checkbox" value="fade"><span>色あせを直す</span></label>
+                <label><input type="checkbox" value="colors"><span>カラー化</span></label>
+              </div>
+            </fieldset>
+            <div id="repair-strength" class="adjustment-sliders" hidden>
+              <label for="repair-amount">色の強さ <output id="repair-value" for="repair-amount">100%</output></label>
+              <input type="range" id="repair-amount" min="0" max="100" step="5" value="100" disabled>
+            </div>
+            <p id="repair-status" role="status">古い写真の傷と色あせを直し、白黒写真に色を付けます。初回に最大約40 MBを取得します。</p>
+            <div class="coach-actions">
+              <button type="button" class="secondary" id="edit-marks" aria-expanded="false" aria-controls="mark-modes" hidden>傷の印を直す</button>
+              <button type="button" class="secondary" id="reset-marks" hidden>印を自動に戻す</button>
+            </div>
+            <fieldset id="mark-modes" hidden>
+              <legend>なぞった所の印</legend>
+              <div class="options">
+                <label><input type="radio" name="mark-mode" value="add" checked><span>足す</span></label>
+                <label><input type="radio" name="mark-mode" value="remove"><span>消す</span></label>
+              </div>
+            </fieldset>
+          </div>
+          <div id="tool-eraser" class="tool-panel" hidden>
+            <p id="eraser-status" role="status">消したい人や物を、写真の上でなぞって塗ります。初回に最大約30 MBを取得します。</p>
+            <div class="coach-actions">
+              <button type="button" id="erase-marked" disabled>消す</button>
+              <button type="button" class="secondary" id="clear-eraser" disabled>塗りをやり直す</button>
+              <button type="button" class="secondary" id="undo-eraser" disabled>ひとつ前に戻す</button>
+            </div>
+            <div class="adjustment-sliders">
+              <label for="eraser-width">塗る太さ</label>
+              <input type="range" id="eraser-width" min="1" max="20" step="1" value="6" disabled>
+            </div>
+          </div>
           <div id="tool-level" class="tool-panel" hidden>
             <div class="adjustment-sliders">
               <label for="straighten">水平補正 <output id="straighten-value" for="straighten">0°</output></label>
@@ -454,6 +499,8 @@
             <button type="button" data-tool="face" aria-pressed="false" aria-controls="tool-face"><svg class="icon" aria-hidden="true"><use href="#icon-face"/></svg>顔</button>
             <button type="button" data-tool="background" aria-pressed="false" aria-controls="tool-background"><svg class="icon" aria-hidden="true"><use href="#icon-background"/></svg>背景</button>
             <button type="button" data-tool="detail" aria-pressed="false" aria-controls="tool-detail"><svg class="icon" aria-hidden="true"><use href="#icon-detail"/></svg>画質</button>
+            <button type="button" data-tool="eraser" aria-pressed="false" aria-controls="tool-eraser"><svg class="icon" aria-hidden="true"><use href="#icon-eraser"/></svg>消しゴム</button>
+            <button type="button" data-tool="repair" aria-pressed="false" aria-controls="tool-repair"><svg class="icon" aria-hidden="true"><use href="#icon-repair"/></svg>古い写真</button>
             <button type="button" data-tool="level" aria-pressed="false" aria-controls="tool-level"><svg class="icon" aria-hidden="true"><use href="#icon-level"/></svg>水平</button>
             <button type="button" data-tool="compare" aria-pressed="false" aria-controls="tool-compare"><svg class="icon" aria-hidden="true"><use href="#icon-compare"/></svg>比べる</button>
             <button type="button" data-tool="advice" aria-pressed="false" aria-controls="tool-advice"><svg class="icon" aria-hidden="true"><use href="#icon-tip"/></svg>提案</button>

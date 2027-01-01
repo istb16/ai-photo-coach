@@ -1,24 +1,15 @@
-import * as threadedRuntime from "./vendor/onnxruntime/1.31.1/ort.wasm.min.isolated.mjs";
 import { createBlurModel } from "./blur-model.js";
 import { overlap } from "./boxes.js";
 import { createFaceModel } from "./face-model.js";
 import { createFacePointsModel } from "./face-points.js";
-import { fetchModelFile } from "./model-files.js";
 import { createObjectModel, modelSize, withOutlinedDish } from "./object-model.js";
+import { startRuntime } from "./onnx-runtime.js";
 import { createOutlineModel } from "./outline-model.js";
 import { createPeopleModel } from "./people-model.js";
 import { createTapModel } from "./tap-model.js";
 
 // Answer the page's messages about one picture at a time, with the models that the picture needs.
 const slowestOutline = 1500;
-
-const runtimeFolder = new URL("./vendor/onnxruntime/1.31.1/", import.meta.url).href;
-// The runtime is split by scripts/split_runtime.py, so that a browser that drops one part keeps the others.
-const runtimeParts = [1, 2, 3].map((part) => `/vendor/onnxruntime/1.31.1/ort-wasm-simd-threaded.${part}.bin`);
-
-// Browsers share memory between threads only on a page that firebase.json isolates from other origins.
-// Two threads take about half the time for 10 to 20% more work. More of them mostly add work, and with it heat.
-const mostThreads = self.crossOriginIsolated ? Math.min(2, navigator.hardwareConcurrency || 1) : 1;
 
 let ort = null;
 let objectModel = null;
@@ -30,10 +21,6 @@ const people = optionalModel(createPeopleModel);
 const taps = optionalModel(createTapModel);
 const blurs = optionalModel(createBlurModel);
 let slowOutlines = 0;
-
-async function fetchRuntime() {
-  return new Blob(await Promise.all(runtimeParts.map(fetchModelFile))).arrayBuffer();
-}
 
 // Only some pictures need these models. They load beside detection, which goes on without a model that fails.
 function optionalModel(create) {
@@ -173,41 +160,18 @@ const answers = {
   blur: async (message) => ({ type: "blur", blur: await measureBlur(message) }),
 };
 
-// Correcting faces and tapping do without the large detection model. One model has to load here, since that starts the runtime.
-async function prepare(runtime, wasmBinary, threads, only) {
-  Object.assign(runtime.env.wasm, {
-    numThreads: threads,
-    proxy: false,
-    wasmBinary,
-    // The names with "isolated" say that the server sends the files with the headers that threads need. Older copies
-    // without them may stay in browsers for a year.
-    wasmPaths: { mjs: `${runtimeFolder}ort-wasm-simd-threaded.isolated.mjs` },
-    // A thread that never starts would otherwise hold up detection for good.
-    initTimeout: threads > 1 ? 10000 : 0,
-  });
-  runtime.env.logLevel = "error";
+// Correcting faces and tapping do without the large detection model.
+async function loadFirst(runtime, only) {
   if (only === "faces") faces.use(await createFaceModel(runtime));
   else if (only === "tap") taps.use(await createTapModel(runtime));
   else objectModel = await createObjectModel(runtime);
-  ort = runtime;
-  if (only === "faces") facePoints.load();
-}
-
-// A runtime that failed to start cannot start again, so going on without threads takes a second copy of it.
-async function prepareWithoutThreads(wasmBinary, only) {
-  await prepare(await import(`${runtimeFolder}ort.wasm.min.isolated.mjs?threads=1`), wasmBinary, 1, only);
 }
 
 async function start({ only }) {
   if (ort) return;
   try {
-    const wasmBinary = await fetchRuntime();
-    try {
-      await prepare(threadedRuntime, wasmBinary, mostThreads, only);
-    } catch (error) {
-      if (mostThreads === 1) throw error;
-      await prepareWithoutThreads(wasmBinary, only);
-    }
+    ort = await startRuntime((runtime) => loadFirst(runtime, only));
+    if (only === "faces") facePoints.load();
     self.postMessage({ type: "ready" });
   } catch {
     self.postMessage({ type: "unavailable" });

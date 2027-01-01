@@ -9,8 +9,9 @@ from time import monotonic
 TESTS = Path(__file__).resolve().parent
 # These run in Chromium with the others, and once more in WebKit.
 ALSO_IN_WEBKIT = (
-    "check_instagram_outputs.py", "check_photo_detail.py", "check_photo_look.py", "check_photo_face.py", "check_background_blur.py",
-    "check_exposure_drawing.py", "verify_detector_runtime.py", "check_model_host.py",
+    "check_instagram_outputs.py", "check_photo_detail.py", "check_photo_repair.py", "check_photo_look.py",
+    "check_photo_face.py", "check_background_blur.py", "check_exposure_drawing.py", "verify_detector_runtime.py",
+    "check_model_host.py",
 )
 # Rough seconds on GitHub. The longest start first and are spread over the shards, so a stale number only costs time.
 SECONDS = {
@@ -20,7 +21,7 @@ SECONDS = {
     "check_camera_controls.py": 33, "check_photo_practice.py": 32, "check_night_mode.py": 31,
     "check_photo_entry.py": 29, "check_composition.py": 28, "check_photo_look.py": 28, "check_instagram_outputs.py": 27,
     "check_release_fallbacks.py": 25, "check_ios_save.py": 24, "check_model_cache.py": 21,
-    "check_memory_receipt.py": 21, "check_photo_detail.py": 21, "check_photo_face.py": 21,
+    "check_memory_receipt.py": 21, "check_photo_detail.py": 21, "check_photo_face.py": 21, "check_photo_repair.py": 30,
 }
 OTHER_SECONDS = 12
 

@@ -12,7 +12,6 @@ const backgroundTools = (() => {
   const picker = document.querySelector("#background-picker");
   const drawing = picker.getContext("2d");
   const help = t(status.textContent);
-  const largestPicker = 900;
   // How long a tap shows what stays sharp while the blur is on.
   const showingTime = 1200;
   const finder = createPhotoFinder(backgroundOutline.find);
@@ -56,12 +55,8 @@ const backgroundTools = (() => {
     const place = source && !panel.hidden && photoDrawing.place(canvas);
     picker.hidden = !place;
     if (!place) return;
-    const { width, height } = limitedSize(canvas.width, canvas.height, largestPicker);
-    if (picker.width !== width) picker.width = width;
-    if (picker.height !== height) picker.height = height;
-    const scale = width / canvas.width;
+    const scale = clearOverlay(picker, drawing);
     const kept = outline(source);
-    drawing.clearRect(0, 0, width, height);
     if (kept && (!shownAmount || isShowing)) {
       drawing.save();
       drawing.scale(scale, scale);
@@ -78,7 +73,7 @@ const backgroundTools = (() => {
     }
     for (const point of [...picks.points(source), ...cursor ? [cursor] : []]) {
       const { x, y } = place.matrix.transformPoint(point);
-      drawPickedPoint(drawing, x * scale, y * scale, Math.max(width, height) / 90);
+      drawPickedPoint(drawing, x * scale, y * scale, Math.max(picker.width, picker.height) / 90);
     }
   }
 
@@ -134,14 +129,10 @@ const backgroundTools = (() => {
     picks.forget(source);
     showPick(source);
   });
-  picker.addEventListener("click", ({ clientX, clientY }) => {
+  picker.addEventListener("click", (event) => {
     const place = source && photoDrawing.place(canvas);
     if (!place) return;
-    // The picture keeps its shape inside the frame, which may leave room beside it.
-    const bounds = picker.getBoundingClientRect();
-    const scale = Math.min(bounds.width / canvas.width, bounds.height / canvas.height);
-    const x = (clientX - bounds.left - bounds.width / 2) / scale + canvas.width / 2;
-    const y = (clientY - bounds.top - bounds.height / 2) / scale + canvas.height / 2;
+    const { x, y } = pointOnPicture(picker, event);
     const [left, top, width, height] = place.destination;
     if (x < left || y < top || x > left + width || y > top + height) return;
     cursor = null;

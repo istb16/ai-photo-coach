@@ -38,6 +38,7 @@ HTML・CSS・JavaScriptをそのまま配る静的な配信を基準とする。
 - 人物が見つかったときだけ、顔と目の位置を調べる2つのBlazeFace（合わせて約1.3 MB）を追加で取得し、同じWorkerで動かす。
 - 知っている種類が見つからないとき、主役をタップしたとき、主役と背景の明るさや色を比べるときは、目立つものの形を切り出すモデル（約3.4 MB、`scripts/train_outline_model.py` で学習）を取得し、続けて動かす。
 - 撮影後や写真を選んだ後の提案を初めて調べるとき、ぶれを見分けるモデル（約260 KB）も取得する。
+- 「消しゴム」と「古い写真」のモデルは、検出とは別の `repair-worker.js` が、初めて使うときに取得する。実行環境を合わせて消しゴムは約22 MB、古い写真は傷・色・顔のモデルで約35 MB（圧縮前）。画面には「最大約30 MB」「最大約40 MB」と表示する。
 - 撮影中は、主役の切り出しに1.5秒を超える状態が3回続くと切り出しを止め、それまでの案内と目印に戻す。保存した写真では待つ。顔の位置は案内にだけ使い、個人の識別や容姿の評価はせず、保存も送信もしない。
 - 風景の境目は低解像度の映像で見積もるためモデルを取得しない。
 - 自動検出オフ・準備中・失敗時もカメラと選択した構図ガイドを使える。
@@ -132,6 +133,14 @@ HTML・CSS・JavaScriptをそのまま配る静的な配信を基準とする。
 | `photo-detail.js` | その順番待ちと結果の記憶 |
 | `detail-worker.js` | 写真を小さく分けて処理するWorker |
 | `gpu-network.js` | WebGPUでのモデルの計算 |
+| `repair-tools.js` | 古い写真の修復の操作 |
+| `eraser-tools.js` | 消しゴムの操作 |
+| `mark-painter.js` | 写真の上をなぞって印を付ける部品 |
+| `photo-repair.js` | 修復と消しゴムの順番待ち、結果の記憶、重ね方 |
+| `repair-worker.js` | 傷・下書き・色を計算するWorker |
+| `repair-models.js` | そのモデルの入力と出力 |
+| `patch-fill.js` | 似た模様で埋める計算 |
+| `photo-colors.js` | 推定した色の仕上げ |
 
 ### 撮影
 
@@ -186,6 +195,7 @@ HTML・CSS・JavaScriptをそのまま配る静的な配信を基準とする。
 | `subject-detector.js` | 画面側のやり取り |
 | `detector-worker.js` | Workerの進行 |
 | `model-files.js` | モデルと実行環境のファイルの取得。`detail-worker.js` も使う |
+| `onnx-runtime.js` | 実行環境の読み込み。`repair-worker.js` も使う |
 | `model-session.js` | モデルの読み込みと実行 |
 | `boxes.js` | 枠の重なり |
 | `object-model.js` | 物体 |

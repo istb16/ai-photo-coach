@@ -1,8 +1,10 @@
 import { fetchModelFile } from "./model-files.js";
 
 // Load one of the models and return a function that runs it. `read` gets the outputs by name, only until it returns.
-export async function loadModel(ort, file) {
-  const model = new Uint8Array(await fetchModelFile(`/models/${file}`));
+// A large model comes as several files.
+export async function loadModel(ort, ...files) {
+  const parts = await Promise.all(files.map((file) => fetchModelFile(`/models/${file}`)));
+  const model = new Uint8Array(await new Blob(parts).arrayBuffer());
   const session = await ort.InferenceSession.create(model, { executionProviders: ["wasm"] });
 
   return async function run(input, read) {
