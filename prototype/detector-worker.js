@@ -2,7 +2,7 @@ import { createBlurModel } from "./blur-model.js";
 import { overlap } from "./boxes.js";
 import { createFaceModel } from "./face-model.js";
 import { createFacePointsModel } from "./face-points.js";
-import { createObjectModel, modelSize, withOutlinedDish } from "./object-model.js";
+import { createObjectModel, modelSize } from "./object-model.js";
 import { startRuntime } from "./onnx-runtime.js";
 import { createOutlineModel } from "./outline-model.js";
 import { createPeopleModel } from "./people-model.js";
@@ -109,14 +109,10 @@ async function cutOutPeople({ buffer, content }) {
   return people.model ? people.model(new Uint8ClampedArray(buffer), modelSize, content) : null;
 }
 
-async function findObjects(pixels, content, { findsFood, findsPlush, findsGuesses, outline: wanted, waitsForModels }) {
+async function findObjects(pixels, content, { findsFood, findsPlush, findsGuesses, outline: wanted }) {
   if (!objectModel || wanted?.point) return { subjects: [], guesses: [] };
   if (findsPlush) return { subjects: await objectModel.findToys(pixels, content), guesses: [] };
-  const { subjects, servings, guesses } = await objectModel.find(pixels, content, { findsFood, findsGuesses });
-  // With objects chosen, food is not the subject.
-  const outline = servings.length && !wanted?.besides
-    ? await runOutline(pixels, content, { clear: true, fills: true }, waitsForModels) : null;
-  return { subjects: outline ? withOutlinedDish(subjects, servings, outline) : subjects, guesses };
+  return objectModel.find(pixels, content, { findsFood, findsGuesses });
 }
 
 async function examine(message) {

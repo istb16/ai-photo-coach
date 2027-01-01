@@ -1,16 +1,12 @@
-"""Fit the weights in prototype/plush-finder.js, which tell a plush toy from the 80 class scores of the detector.
+"""Fit the weights in prototype/plush-finder.js, which tell a plush toy from the scores of all classes of the detector.
 
-Run this again after replacing the detection model. The photos come from the training part of Open Images: marked
+Run this again after training the detection model again. The photos come from the training part of Open Images: marked
 dolls and teddy bears, and photos of people and other things without them. They are only read here, and stay outside
-the repository. Photos listed in the --skip file, one ID per line, are left out, to keep them for checking the result.
-
-Open Images has few of the dolls that people take to cafes, so add photos of those with --more, a CSV file without a
-header. Each row is one toy: the path of the photo from the folder of the file, then left, top, right and bottom as
-shares of the photo, and 1 for a box around toys too many to count, or 0. The weights in use were fitted with 253 such
-photos from public posts, which are not kept.
+the repository. Photos listed in the --skip file, one ID per line, are left out. List those that the detector learned
+from, since it is more certain about them than about new ones, and those for checking the result.
 
     python3 -m pip install numpy scipy pillow onnxruntime
-    python3 scripts/fit_plush_weights.py /tmp/plush-photos --more /tmp/own-photos/toys.csv
+    python3 scripts/fit_plush_weights.py /tmp/plush-photos --skip /tmp/objects/used.txt
 """
 import argparse
 from collections import defaultdict
@@ -25,7 +21,7 @@ from PIL import Image
 import onnxruntime
 from scipy.optimize import minimize
 
-MODEL = Path(__file__).resolve().parents[1] / "prototype/models/nanodet-plus-416.e15efa1c.onnx"
+MODEL = Path(__file__).resolve().parents[1] / "prototype/models/objects.189a381e.onnx"
 BOXES = "https://storage.googleapis.com/openimages/v6/oidv6-train-annotations-bbox.csv"
 IMAGES = "https://open-images-dataset.s3.amazonaws.com/train"
 TOYS = {"/m/0167gd", "/m/0kmg4"}  # doll, teddy bear
@@ -35,14 +31,15 @@ UNCLEAR = {"/m/0138tl", "/m/06msq", "/m/01yx86", "/m/0152hh", "/m/01j51"}
 SIZE = 416
 STRIDES = (8, 16, 32, 64)
 # These match prototype/plush-finder.js.
-SURROUNDINGS = (13, 56, 57, 59, 60, 61, 62, 69, 71, 72)
-ANIMALS = range(14, 24)
+CLASSES = 64
+PERSON = 0
+PLUSH, DOLL = 42, 43
+ANIMALS = range(16, 27)
+SURROUNDINGS = (11, 15, 41, 62, 63)  # table, computer, tree, furniture, building
 SMALLEST_SCORE = 0.1
 MOST_CANDIDATES = 14
 SHARED_PART = 0.7
 NOTHING = -6
-# One added photo counts as much as this many of Open Images.
-ADDED_WEIGHT = 20
 
 
 def read_boxes():
@@ -98,19 +95,19 @@ def detect(session, path):
     frame = Image.new("RGB", (SIZE, SIZE))
     frame.paste(photo, (x, y))
     pixels = np.asarray(frame, np.float32)[:, :, ::-1]
-    pixels = (pixels - np.float32([103.53, 116.28, 123.675])) / np.float32([57.375, 57.12, 58.395])
+    pixels = (pixels - 116) / 57.6
     [[rows]] = session.run(["output"], {session.get_inputs()[0].name: pixels.transpose(2, 0, 1)[None]})
-    bins = rows[:, 80:].reshape(-1, 4, 8)
+    bins = rows[:, CLASSES:].reshape(-1, 4, 8)
     shares = np.exp(bins - bins.max(axis=2, keepdims=True))
     sides = (shares * np.arange(8)).sum(axis=2) / shares.sum(axis=2) * POINTS[:, 2:]
     corners = np.concatenate([POINTS[:, :2] - sides[:, :2], POINTS[:, :2] + sides[:, 2:]], axis=1)
     boxes = (corners - [x, y, x, y]) / [photo.width, photo.height, photo.width, photo.height]
-    return rows[:, :80].astype(float), boxes.clip(0, 1)
+    return rows[:, :CLASSES].astype(float), boxes.clip(0, 1)
 
 
 def candidates(scores, boxes):
     things = np.delete(scores, SURROUNDINGS, axis=1).max(axis=1)
-    living = scores[:, 0] + scores[:, 77] + scores[:, ANIMALS].sum(axis=1)
+    living = scores[:, [PERSON, PLUSH, DOLL]].sum(axis=1) + scores[:, ANIMALS].sum(axis=1)
     strength = things + 0.5 * np.minimum(living, 1)
     width, height = boxes[:, 2] - boxes[:, 0], boxes[:, 3] - boxes[:, 1]
     large = (width >= 0.045) & (height >= 0.045) & (width * height >= 0.006)
@@ -153,40 +150,27 @@ def logit(scores):
     return np.log(scores / (1 - scores))
 
 
-def fit(inputs, targets, importance):
+def fit(inputs, targets):
     """Logistic regression with a small penalty on the weights of the standardized inputs."""
-    importance = importance / importance.sum()
-    middle = importance @ inputs
-    spread = np.sqrt(importance @ (inputs - middle) ** 2) + 1e-6
+    middle, spread = inputs.mean(axis=0), inputs.std(axis=0) + 1e-6
     inputs = (inputs - middle) / spread
 
     def loss(weights):
         values = inputs @ weights[:-1] + weights[-1]
-        error = importance * (1 / (1 + np.exp(-values)) - targets)
+        error = (1 / (1 + np.exp(-values)) - targets) / len(targets)
         gradient = np.append(inputs.T @ error + 6e-4 * weights[:-1], error.sum())
-        cost = importance @ (np.logaddexp(0, values) - targets * values)
+        cost = (np.logaddexp(0, values) - targets * values).mean()
         return cost + 3e-4 * (weights[:-1] ** 2).sum(), gradient
 
     weights = minimize(loss, np.zeros(inputs.shape[1] + 1), jac=True, method="L-BFGS-B", options={"maxiter": 300}).x
     return weights[:-1] / spread, weights[-1] - (weights[:-1] / spread * middle).sum()
 
 
-def read_added(path):
-    toys = defaultdict(list)
-    if path:
-        with path.open(newline="") as rows:
-            for photo, *box, uncountable in csv.reader(rows):
-                toys[path.parent / photo].append(([float(side) for side in box], uncountable == "1"))
-    return toys
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folder", type=Path, help="where to keep the photos, outside the repository")
     parser.add_argument("--skip", type=Path, help="a file with the IDs of photos to leave out")
-    parser.add_argument("--more", type=Path, help="a CSV file with the toys in photos of your own")
     args = parser.parse_args()
-    added = read_added(args.more)
     skipped = set(args.skip.read_text().split()) if args.skip else set()
     toys, people, others = read_boxes()
     pick = random.Random(1)
@@ -206,24 +190,22 @@ def main():
     options = onnxruntime.SessionOptions()
     options.intra_op_num_threads = 1
     session = onnxruntime.InferenceSession(MODEL, options)
-    photos = [(args.folder / f"{image}.jpg", toys.get(image, []), 1) for image in chosen]
-    photos += [(path, boxes, ADDED_WEIGHT) for path, boxes in added.items()]
+    photos = [(args.folder / f"{image}.jpg", toys.get(image, [])) for image in chosen]
     with ThreadPoolExecutor() as pool:
         found = list(pool.map(lambda photo: examples(session, photo[0], photo[1]), photos))
-    found = [(*example, photo[2]) for example, photo in zip(found, photos) if example]
-    clear = np.array([answer is not None for _, _, answers, _ in found for answer in answers])
-    targets = np.array([answer is True for _, _, answers, _ in found for answer in answers], float)[clear]
-    importance = np.array([weight for _, _, answers, weight in found for _ in answers], float)[clear]
-    weights, bias = fit(np.concatenate([values for values, *_ in found])[clear], targets, importance)
+    found = [example for example in found if example]
+    clear = np.array([answer is not None for _, _, answers in found for answer in answers])
+    targets = np.array([answer is True for _, _, answers in found for answer in answers], float)[clear]
+    weights, bias = fit(np.concatenate([values for values, *_ in found])[clear], targets)
     pairs = np.concatenate([with_inside(values @ weights + bias, boxes) for values, boxes, *_ in found])
-    (own, inside), rest = fit(pairs[clear], targets, importance)
+    (own, inside), rest = fit(pairs[clear], targets)
     print(f"{len(photos)} photos, {len(targets)} candidates, {targets.sum():.0f} toys")
     # Scale the weights, so that the certainty is the weighted sum plus a share of the highest sum inside. That share
     # counts `rest` a second time, which is too little to matter.
     print(f"const bias = {bias * own + rest:.2f};")
     print(f"const insideShare = {inside / own:.3f};\nconst nothingInside = {NOTHING * own + rest:.2f};")
     print("const weights = [")
-    for start in range(0, 80, 10):
+    for start in range(0, CLASSES, 10):
         print("  " + " ".join(f"{weight:.2f}," for weight in weights[start:start + 10] * own))
     print("];")
 

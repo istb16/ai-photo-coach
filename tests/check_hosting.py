@@ -21,7 +21,7 @@ RUNTIME_SHA256 = "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda00
 WORKER_MODULES = (
     "/blur-model.js", "/boxes.js", "/model-files.js", "/model-session.js", "/object-model.js", "/face-model.js", "/face-points.js", "/outline-model.js",
     "/people-model.js", "/tap-model.js",
-    "/outline-comparison.js", "/plush-finder.js",
+    "/outline-comparison.js", "/plush-finder.js", "/name-model.js",
     "/onnx-runtime.js", "/patch-fill.js", "/piece-fill.js", "/smallest-cut.js", "/photo-colors.js", "/repair-models.js",
 )
 STATED_LIMIT_MB = 30

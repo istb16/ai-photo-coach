@@ -87,7 +87,11 @@
         "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
       },
       {
-        "source": "/models/nanodet-plus-416.e15efa1c.onnx",
+        "source": "/models/objects.189a381e.onnx",
+        "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
+      },
+      {
+        "source": "/models/names.bb6712ca.onnx",
         "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
       },
       {

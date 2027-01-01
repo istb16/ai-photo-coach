@@ -1,14 +1,13 @@
 import { overlap, sharedArea } from "./boxes.js";
 
-// Find plush toys in the scores of the object detector, which has no class for toys shaped like people.
-// It spreads such a toy over several classes, for example a person, a teddy bear, a cat and a cake, so weigh all of them.
+// Find plush toys in the scores of the object detector. It often spreads a toy over several classes, for example a doll,
+// a person and a cat, so weigh all of them.
 // scripts/fit_plush_weights.py calculates the weights, and docs/verification/live-composition.md has the measurements.
-const classCount = 80;
+const classCount = 64;
 const personClass = 0;
-const teddyClass = 77;
-const animalClasses = [14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
-// Bench, chair, couch, bed, dining table, toilet, TV, oven, sink and refrigerator surround a subject.
-const surroundings = [13, 56, 57, 59, 60, 61, 62, 69, 71, 72];
+const toyClasses = [42, 43]; // plush, doll
+const animalClasses = [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26];
+const surroundings = [11, 15, 41, 62, 63]; // table, computer, tree, furniture, building
 const things = Array.from({ length: classCount }, (_, id) => id).filter((id) => !surroundings.includes(id));
 const smallestStrength = 0.1;
 const mostCandidates = 14;
@@ -18,30 +17,29 @@ const largestGap = 2.5;
 // What looks like a person often is one, so it ranks behind a toy of the same certainty that does not.
 const personPenalty = 1;
 // A toy inside a box adds this share of its own sum, which tells a toy in a bag from a bag.
-const insideShare = 0.095;
-const nothingInside = -5.54;
+const insideShare = 0.132;
+const nothingInside = -5.22;
 // When nothing is certain, the best guesses get a second look without their surroundings, such as the dish beside a
 // toy. They may then be a little less certain, because few other things look like a toy twice.
 const secondLook = { count: 2, longestSide: 0.6, smallestCertainty: -4, minimumCertainty: -0.7, overlap: 0.4 };
-// One weight for each class, in the order of COCO.
-const bias = 2.11;
+// One weight for each class, in the order of the model.
+const bias = 1.63;
 const weights = [
-  0.32, -0.19, 0.03, 0.21, 0.11, 0.09, 0.09, -0.27, 0.08, -0.32,
-  0.38, -0.06, 0.13, -0.60, 0.27, 0.19, -0.03, -0.03, -0.59, -0.35,
-  0.20, 0.17, 0.47, -0.25, -0.14, -0.35, 0.09, 0.18, -0.39, 0.39,
-  0.04, -0.19, -0.11, -0.13, -0.06, 0.23, 0.39, 0.15, -0.05, -0.59,
-  0.30, -0.29, 0.04, 0.22, -0.29, 0.20, -0.26, -0.00, 0.28, -0.26,
-  0.05, 0.10, 0.30, -0.27, -0.03, 0.47, 0.02, 0.18, -0.02, 0.34,
-  -0.29, 0.67, 0.30, 0.13, -0.07, -0.17, -0.41, -0.06, -0.04, -0.15,
-  0.41, -0.13, 0.11, -0.33, -0.27, 0.13, 0.42, 0.71, -0.03, -0.30,
+  0.20, -0.20, -0.23, -0.02, 0.18, -0.05, -0.06, -0.32, 0.01, 0.45,
+  -0.11, -0.01, -0.19, 0.02, -0.01, -0.17, -0.14, 0.36, -0.19, 0.45,
+  -0.94, 0.19, 0.09, 0.24, 0.13, 0.06, -0.41, -0.50, 0.21, -0.13,
+  0.30, -0.22, -0.45, -0.02, 0.00, 0.17, -0.23, 0.38, 0.12, -0.26,
+  0.14, 0.00, 0.38, 0.98, -0.22, 0.85, 0.08, 0.20, -0.12, 0.25,
+  -0.20, 0.00, 0.01, 0.03, -0.17, -0.04, -0.39, 0.25, 0.11, -0.09,
+  0.47, 0.37, -0.06, 0.11,
 ];
 
 // How much something stands in this place, whatever it is.
 export function strengthAt(data, offset) {
   let strongest = 0;
   for (const id of things) strongest = Math.max(strongest, data[offset + id]);
-  let living = data[offset + personClass] + data[offset + teddyClass];
-  for (const id of animalClasses) living += data[offset + id];
+  let living = data[offset + personClass];
+  for (const id of [...toyClasses, ...animalClasses]) living += data[offset + id];
   const strength = strongest + 0.5 * Math.min(living, 1);
   return strength >= smallestStrength ? strength : 0;
 }

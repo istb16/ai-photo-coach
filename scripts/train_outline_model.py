@@ -38,7 +38,7 @@ import torch
 from torch import nn
 from torch.nn import functional
 
-from build_detection_model import halve_weights
+from halve_weights import halve_weights
 
 MODELS = Path(__file__).resolve().parents[1] / "prototype/models"
 SOURCE = "https://storage.googleapis.com/openimages"
