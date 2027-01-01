@@ -308,19 +308,22 @@ const photoRepair = (() => {
     return points;
   }
 
-  // A photo in one tone has the same tint wherever it is equally bright. Color film has other tints there.
+  // In a photo of one tone, the tint follows the light along a smooth curve. In color film it goes its own ways.
   function isOneTone(points) {
-    const bands = Array.from({ length: 16 }, () => []);
-    for (const [red, green, blue, light] of points) bands[Math.min(15, Math.floor(light / 16))].push([red - green, green - blue]);
-    const spread = (channel) => {
-      let sum = 0;
-      for (const band of bands) {
-        const mean = band.reduce((total, tint) => total + tint[channel], 0) / band.length;
-        for (const tint of band) sum += (tint[channel] - mean) ** 2;
-      }
-      return Math.sqrt(sum / points.length);
+    if (!points.length) return true;
+    const product = (a, b) => a.reduce((sum, value, i) => sum + value * b[i], 0);
+    const without = (values, parts) => parts.reduce((rest, part) => {
+      const share = product(rest, part) / (product(part, part) || 1);
+      return rest.map((value, i) => value - share * part[i]);
+    }, values);
+    const even = points.map(() => 1);
+    const light = without(points.map((point) => point[3]), [even]);
+    const curve = without(light.map((value) => value ** 2), [even, light]);
+    const spread = (tints) => {
+      const rest = without(tints, [even, light, curve]);
+      return Math.sqrt(product(rest, rest) / rest.length);
     };
-    return !points.length || spread(0) + spread(1) < 9;
+    return spread(points.map(([red, green]) => red - green)) + spread(points.map(([, green, blue]) => green - blue)) < 9;
   }
 
   // Where the darkest and brightest parts lie. Correcting each color by itself also takes away a tint, and with it some
