@@ -65,7 +65,7 @@ const repairTools = (() => {
     if (!canEdit) isEditing = false;
     editMarks.hidden = !canEdit;
     editMarks.setAttribute("aria-expanded", String(isEditing));
-    showText(editMarks, isEditing ? t("印を閉じる") : t("傷の印を直す"));
+    showText(editMarks.querySelector("span"), isEditing ? t("印を閉じる") : t("傷の印を直す"));
     markModes.hidden = !isEditing;
     resetMarks.hidden = !isEditing || !hasChangedMarks.has(item);
     showText(status, message());

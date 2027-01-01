@@ -110,6 +110,9 @@
     <symbol id="icon-eraser" viewBox="0 0 24 24"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" /><path d="m5.082 11.09 8.828 8.828" /></symbol>
     <symbol id="icon-repair" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l4 2" /></symbol>
     <symbol id="icon-detail" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /><path d="M20 2v4" /><path d="M22 4h-4" /><circle cx="4" cy="20" r="2" /></symbol>
+    <symbol id="icon-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" /></symbol>
+    <symbol id="icon-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></symbol>
+    <symbol id="icon-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /><path d="m15 5 4 4" /></symbol>
     <symbol id="icon-level" viewBox="0 0 24 24"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z" /><path d="m14.5 12.5 2-2" /><path d="m11.5 9.5 2-2" /><path d="m8.5 6.5 2-2" /><path d="m17.5 15.5 2-2" /></symbol>
     <symbol id="icon-settings" viewBox="0 0 24 24"><path d="M10 5H3" /><path d="M12 19H3" /><path d="M14 3v4" /><path d="M16 17v4" /><path d="M21 12h-9" /><path d="M21 19h-5" /><path d="M21 5h-7" /><path d="M8 10v4" /><path d="M8 12H3" /></symbol>
     <symbol id="icon-light" viewBox="0 0 24 24"><path d="M12 13v1" /><path d="M17 2a1 1 0 0 1 1 1v4a3 3 0 0 1-.6 1.8l-.6.8A4 4 0 0 0 16 12v8a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-8a4 4 0 0 0-.8-2.4l-.6-.8A3 3 0 0 1 6 7V3a1 1 0 0 1 1-1z" /><path d="M6 6h12" /></symbol>
@@ -270,7 +273,7 @@
                   <p id="match-reference" role="status"></p>
                   <div class="coach-actions">
                     <button type="button" class="secondary" id="set-match-reference">この写真を見本にする</button>
-                    <button type="button" class="secondary" id="clear-match-reference" hidden>色合わせを解除</button>
+                    <button type="button" class="quiet" id="clear-match-reference" hidden>色合わせを解除</button>
                   </div>
                   <div id="match-controls" hidden>
                     <label for="match-strength">この写真の色合わせ <output id="match-value" for="match-strength"></output></label>
@@ -326,10 +329,12 @@
             </div>
             <div class="adjustment-sliders">
               <label for="brightness">明るさ <output id="brightness-value" for="brightness">0</output></label>
-              <input type="range" id="brightness" min="-30" max="30" value="0">
+              <div class="slider-row">
+                <input type="range" id="brightness" min="-30" max="30" value="0">
+                <button type="button" class="quiet icon-button" id="reset-brightness" disabled><svg class="icon" aria-hidden="true"><use href="#icon-reset"/></svg><span>明るさを元に戻す</span></button>
+              </div>
               <p id="brightness-observation"></p>
             </div>
-            <button type="button" class="secondary" id="reset-brightness" disabled>明るさを元に戻す</button>
           </div>
           <div id="tool-face" class="tool-panel" hidden>
             <fieldset id="face-parts" disabled>
@@ -345,24 +350,26 @@
             </fieldset>
             <div id="face-strength" class="adjustment-sliders">
               <label for="face-amount"><span id="face-amount-name">美肌</span> <output id="face-value" for="face-amount">0%</output></label>
-              <input type="range" id="face-amount" min="0" max="100" step="5" value="0" disabled>
+              <div class="slider-row">
+                <input type="range" id="face-amount" min="0" max="100" step="5" value="0" disabled>
+                <button type="button" class="quiet icon-button" id="reset-face" disabled><svg class="icon" aria-hidden="true"><use href="#icon-reset"/></svg><span>顔の補正をすべて戻す</span></button>
+              </div>
             </div>
             <div id="face-switch" class="options" hidden>
               <label><input type="checkbox" id="face-on" disabled><span id="face-on-name"></span></label>
             </div>
             <p id="face-status" role="status">写っている顔を見つけて整えます。初回に最大約30 MBを取得します。</p>
-            <button type="button" class="secondary" id="reset-face" disabled>顔の補正をすべて戻す</button>
           </div>
           <div id="tool-background" class="tool-panel" hidden>
             <div class="adjustment-sliders">
               <label for="background-amount">背景ぼかし <output id="background-value" for="background-amount">0%</output></label>
-              <input type="range" id="background-amount" min="0" max="100" step="5" value="0" disabled>
+              <div class="slider-row">
+                <input type="range" id="background-amount" min="0" max="100" step="5" value="0" disabled>
+                <button type="button" class="quiet icon-button" id="reset-background" disabled><svg class="icon" aria-hidden="true"><use href="#icon-reset"/></svg><span>背景ぼかしを戻す</span></button>
+              </div>
             </div>
             <p id="background-status" role="status">主役を残して背景をぼかします。写真をタップすると、残す人や物を選べます。初回に最大約30 MBを取得します。</p>
-            <div class="coach-actions">
-              <button type="button" class="secondary" id="reset-background" disabled>背景ぼかしを戻す</button>
-              <button type="button" class="secondary" id="reset-picks" hidden>残す人や物を自動に戻す</button>
-            </div>
+            <button type="button" class="quiet" id="reset-picks" hidden><svg class="icon" aria-hidden="true"><use href="#icon-reset"/></svg>残す人や物を自動に戻す</button>
           </div>
           <div id="tool-detail" class="tool-panel" hidden>
             <fieldset id="detail-kinds" disabled>
@@ -393,40 +400,40 @@
               <input type="range" id="repair-amount" min="0" max="100" step="5" value="100" disabled>
             </div>
             <p id="repair-status" role="status">古い写真の傷と色あせを直し、白黒写真に色を付けます。初回に最大約40 MBを取得します。</p>
-            <div class="coach-actions">
-              <button type="button" class="secondary" id="edit-marks" aria-expanded="false" aria-controls="mark-modes" hidden>傷の印を直す</button>
-              <button type="button" class="secondary" id="reset-marks" hidden>印を自動に戻す</button>
+            <div class="mark-tools">
+              <fieldset id="mark-modes" hidden>
+                <legend>なぞった所の印</legend>
+                <div class="options">
+                  <label><input type="radio" name="mark-mode" value="add" checked><span>足す</span></label>
+                  <label><input type="radio" name="mark-mode" value="remove"><span>消す</span></label>
+                </div>
+              </fieldset>
+              <button type="button" class="quiet icon-button" id="reset-marks" hidden><svg class="icon" aria-hidden="true"><use href="#icon-reset"/></svg><span>印を自動に戻す</span></button>
+              <button type="button" class="quiet" id="edit-marks" aria-expanded="false" aria-controls="mark-modes" hidden><svg class="icon" aria-hidden="true"><use href="#icon-pencil"/></svg><span>傷の印を直す</span></button>
             </div>
-            <fieldset id="mark-modes" hidden>
-              <legend>なぞった所の印</legend>
-              <div class="options">
-                <label><input type="radio" name="mark-mode" value="add" checked><span>足す</span></label>
-                <label><input type="radio" name="mark-mode" value="remove"><span>消す</span></label>
-              </div>
-            </fieldset>
           </div>
           <div id="tool-eraser" class="tool-panel" hidden>
             <p id="eraser-status" role="status">消したい人や物を、写真の上でなぞって塗ります。初回に最大約30 MBを取得します。</p>
-            <div class="coach-actions">
-              <button type="button" id="erase-marked" disabled>消す</button>
-              <button type="button" class="secondary" id="clear-eraser" disabled>塗りをやり直す</button>
-              <button type="button" class="secondary" id="undo-eraser" disabled>ひとつ前に戻す</button>
-            </div>
-            <div class="adjustment-sliders">
+            <div class="slider-row">
               <label for="eraser-width">塗る太さ</label>
               <input type="range" id="eraser-width" min="1" max="20" step="1" value="6" disabled>
+            </div>
+            <div class="main-action">
+              <button type="button" class="quiet icon-button" id="undo-eraser" disabled><svg class="icon" aria-hidden="true"><use href="#icon-undo"/></svg><span>ひとつ前に戻す</span></button>
+              <button type="button" class="quiet icon-button" id="clear-eraser" disabled><svg class="icon" aria-hidden="true"><use href="#icon-reset"/></svg><span>塗りをやり直す</span></button>
+              <button type="button" id="erase-marked" disabled>消す</button>
             </div>
           </div>
           <div id="tool-level" class="tool-panel" hidden>
             <div class="adjustment-sliders">
               <label for="straighten">水平補正 <output id="straighten-value" for="straighten">0°</output></label>
-              <input type="range" id="straighten" min="-15" max="15" step="0.1" value="0" aria-describedby="straighten-notice">
+              <div class="slider-row">
+                <input type="range" id="straighten" min="-15" max="15" step="0.1" value="0" aria-describedby="straighten-notice">
+                <button type="button" class="quiet icon-button" id="reset-level" disabled><svg class="icon" aria-hidden="true"><use href="#icon-reset"/></svg><span>水平を元に戻す</span></button>
+              </div>
               <p id="straighten-notice" role="status" hidden>傾きを補正すると写真の周囲が切れます。仕上がりを確認してから保存してください。</p>
             </div>
-            <div class="coach-actions">
-              <button type="button" class="secondary" id="pick-level-line" aria-expanded="false">水平にしたい線を指定</button>
-              <button type="button" class="secondary" id="reset-level" disabled>水平を元に戻す</button>
-            </div>
+            <button type="button" class="quiet" id="pick-level-line" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#icon-pencil"/></svg><span>水平にしたい線を指定</span></button>
             <div id="level-line-picker" hidden>
               <p id="level-line-help" role="status">水平にしたい線の両端を選んでください。角度はスライダーでも調整できます。</p>
               <canvas id="level-line-preview" role="img" aria-label="水平にしたい線を選ぶ元の写真" aria-describedby="level-line-help"></canvas>
@@ -436,7 +443,7 @@
             <div id="photo-coach" hidden>
               <div class="coach-actions">
                 <button type="button" class="secondary" id="mark-area">残す範囲を指定</button>
-                <button type="button" class="secondary" id="clear-area" hidden>範囲の指定を解除</button>
+                <button type="button" class="quiet" id="clear-area" hidden>範囲の指定を解除</button>
               </div>
               <div id="area-picker" hidden>
                 <p id="area-instructions">残したい範囲の角を、対角線上の二か所で選んでください。キーボードでは矢印キーとEnterを使えます。</p>
@@ -449,7 +456,7 @@
                 <p id="compare-guidance">最初の一枚を指定してから、次の写真を選ぶかカメラで撮ってください。</p>
                 <div class="coach-actions">
                   <button type="button" class="secondary" id="mark-before" disabled>最初の一枚にする</button>
-                  <button type="button" class="secondary" id="clear-before" hidden>比較を終える</button>
+                  <button type="button" class="quiet" id="clear-before" hidden>比較を終える</button>
                 </div>
                 <div class="compare-photos" id="compare-photos" hidden>
                   <figure><img id="compare-before" alt="最初に選んだ写真の仕上がり"><figcaption>最初の写真</figcaption></figure>
