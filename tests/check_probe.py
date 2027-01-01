@@ -30,25 +30,27 @@ CODE = """async ({name, kinds}) => {
 
 
 def run(args, name, kinds, until):
-    results = []
-    with open_browser(args.browser) as browser:
-        while time.time() < until:
-            page = browser.new_page()
-            page.goto(args.url)
-            found = page.evaluate(CODE, {"name": name, "kinds": kinds})
-            page.close()
-            results.append(found["ms"])
-            if found["result"] != "done" or len(results) == 1:
-                print(name, kinds, found, flush=True)
-    return f"{name} {kinds}: {len(results)} runs, {sum(ms > 15000 for ms in results)} stuck, {sorted(results)}"
+    times, bad = [], []
+    while time.time() < until:
+        try:
+            with open_browser(args.browser) as browser:
+                while time.time() < until:
+                    page = browser.new_page()
+                    page.goto(args.url)
+                    found = page.evaluate(CODE, {"name": name, "kinds": kinds})
+                    page.close()
+                    times.append(found["ms"])
+                    if found["result"] != "done":
+                        bad.append("stuck after " + str(found["stages"][-3:]))
+        except Exception as error:
+            bad.append(str(error)[:90])
+    return f"{name} {kinds}: {len(times)} runs, median {sorted(times)[len(times) // 2]} ms, bad {bad}"
 
 
 if __name__ == "__main__":
     args = parse_arguments(__doc__, "chromium")
-    every = ["scratches", "fill", "colors"]
-    limit = float(sys.argv[sys.argv.index("--seconds") + 1]) if "--seconds" in sys.argv else 75
     with ThreadPoolExecutor(3) as pool:
-        for name, kinds in (("two", every), ("one", every), ("two", ["colors"])):
-            until = time.time() + limit
-            for line in [job.result() for job in [pool.submit(run, args, name, kinds, until) for _ in range(3)]]:
-                print(line, flush=True)
+        for name in ("two", "one", "two", "one"):
+            until = time.time() + 75
+            for line in [job.result() for job in [pool.submit(run, args, name, ["colors"], until) for _ in range(3)]]:
+                print("PROBE", line, flush=True)
