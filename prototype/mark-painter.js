@@ -10,6 +10,8 @@ const markPainter = (() => {
   let open = null;
   let last = null;
   let pointer = null;
+  // When the stroke began, and the marks before it.
+  let began = null;
   let cursor = null;
 
   function draw() {
@@ -58,8 +60,23 @@ const markPainter = (() => {
 
   function finish() {
     if (pointer === null) return;
-    pointer = null;
+    pointer = began = null;
     open?.onPaint();
+  }
+
+  // A second finger right after the first one means to move the picture, not to paint. Take the short stroke away again.
+  // Returns false for a stroke that is well under way.
+  function giveWay() {
+    if (pointer === null) return true;
+    if (performance.now() - began.time > 400) return false;
+    const painted = open.marks.getContext("2d");
+    painted.save();
+    painted.globalCompositeOperation = "copy";
+    painted.drawImage(began.marks, 0, 0);
+    painted.restore();
+    pointer = began = null;
+    draw();
+    return true;
   }
 
   overlay.addEventListener("pointerdown", (event) => {
@@ -68,6 +85,8 @@ const markPainter = (() => {
     overlay.setPointerCapture(event.pointerId);
     pointer = event.pointerId;
     cursor = null;
+    began = { time: event.timeStamp, marks: createCanvas(open.marks.width, open.marks.height) };
+    began.marks.getContext("2d").drawImage(open.marks, 0, 0);
     last = pointAt(event);
     paint(last, last);
   });
@@ -115,5 +134,5 @@ const markPainter = (() => {
     draw();
   }
 
-  return { show, hide };
+  return { show, hide, giveWay };
 })();

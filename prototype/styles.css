@@ -143,12 +143,83 @@ p { margin: 0; line-height: 1.65; }
   background: var(--surface);
   box-shadow: 0 8px 23px #26352b13;
 }
-#preview { display: block; width: 100%; height: 100%; }
+/* The picture can be larger than the pane that shows it. To compare, the earlier picture lies on it, up to the bar. */
+.picture-pane { position: absolute; inset: 0; overflow: hidden; container-type: size; touch-action: pan-x pan-y; }
+.picture-layer { position: absolute; inset: 0; transform-origin: 0 0; }
+:is(#preview, #before-picture) { display: block; width: 100%; height: 100%; object-fit: contain; }
+.preview-frame[data-zoomed] .picture-pane { touch-action: none; }
+.preview-frame[data-zoomed] :is(#preview, #before-picture) { cursor: grab; }
+#before-picture { position: absolute; inset: 0; pointer-events: none; }
+.picture-label {
+  position: absolute;
+  top: calc(var(--above, 0px) + 6px);
+  left: calc(var(--beside, 0px) + 6px);
+  padding: 2px 8px;
+  border-radius: var(--radius-round);
+  background: #24322dc7;
+  color: white;
+  font-size: var(--text-icon);
+  pointer-events: none;
+}
+.picture-label + .picture-label { right: calc(var(--beside, 0px) + 6px); left: auto; }
+/* The line is thin, and the strip that takes the finger is wider. */
+#compare-bar {
+  position: absolute;
+  top: var(--above, 0px);
+  bottom: var(--above, 0px);
+  display: grid;
+  place-content: center;
+  width: 44px;
+  margin-left: -22px;
+  background: linear-gradient(white, white) center / 3px 100% no-repeat;
+  filter: drop-shadow(0 0 2px #24322d99);
+  cursor: ew-resize;
+  touch-action: none;
+}
+#compare-bar .icon { width: 40px; height: 40px; padding: 9px; border-radius: 50%; background: white; color: var(--accent); }
+#compare-bar:focus-visible { outline: none; }
+#compare-bar:focus-visible .icon { outline: 3px solid var(--focus); outline-offset: 2px; }
+#picture-tools {
+  position: absolute;
+  inset: auto 6px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  pointer-events: none;
+  transition: opacity 150ms;
+}
+#picture-tools button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 44px;
+  padding: 0 10px;
+  border-color: transparent;
+  border-radius: var(--radius-round);
+  background: #fffdf8e0;
+  box-shadow: 0 1px 4px #24322d40;
+  color: var(--accent);
+  font-size: var(--text-icon);
+  pointer-events: auto;
+}
+#picture-tools #compare-edits { margin-inline-end: auto; }
+#picture-tools [aria-pressed="true"] { background: var(--accent); color: white; }
+#picture-tools button:disabled { opacity: 1; color: var(--muted); }
+#picture-tools .icon { width: 20px; height: 20px; }
+#zoom-level { padding: 2px 8px; border-radius: var(--radius-round); background: #24322dc7; color: white; font-size: var(--text-icon); font-variant-numeric: tabular-nums; }
+/* A finger on the picture also needs to see what lies below the buttons. */
+.preview-frame[data-touched] #picture-tools { opacity: 0.15; }
 /* A light passes over the picture while something in it is looked for or worked out. */
 .preview-frame { position: relative; }
 .preview-wait {
   position: absolute;
   inset: 0;
+  /* The light stays on the picture, which rarely has the shape of its pane. */
+  width: min(100cqw, 100cqh * var(--picture-ratio, 1));
+  height: min(100cqh, 100cqw / var(--picture-ratio, 1));
+  margin: auto;
   overflow: hidden;
   pointer-events: none;
   opacity: 0;
@@ -1278,14 +1349,7 @@ fieldset:has(> .picture-choices) legend { position: absolute; width: 1px; height
     background: none;
     box-shadow: none;
   }
-  .editing #preview { object-fit: contain; }
-  /* The light stays on the picture, which rarely has the shape of the screen. */
-  .editing .preview-frame { container-type: size; }
-  .editing .preview-wait {
-    width: min(100cqw, 100cqh * var(--picture-ratio, 1));
-    height: min(100cqh, 100cqw / var(--picture-ratio, 1));
-    margin: auto;
-  }
+  .editing .picture-pane { touch-action: none; }
   .editing .editor-controls {
     max-height: 52dvh;
     min-height: 0;
