@@ -48,6 +48,7 @@ const faceTools = (() => {
     for (const input of parts.querySelectorAll("input")) {
       const value = settings[input.value];
       input.parentElement.querySelector("output").value = value === true ? t("オン") : value ? String(value) : "";
+      showStrength(input, value === true ? 100 : Number(value));
     }
     markRowEnds(parts.querySelector(".button-row"));
   }
