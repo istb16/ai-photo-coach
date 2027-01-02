@@ -103,7 +103,7 @@
         "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
       },
       {
-        "source": "/models/detail.41288645.bin",
+        "source": "/models/detail.7fc31586.bin",
         "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
       },
       {
