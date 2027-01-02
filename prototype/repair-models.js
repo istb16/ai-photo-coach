@@ -1,6 +1,6 @@
 import { loadModel, onlyOutput } from "./model-session.js";
 
-// The three models for old photos and for taking things out. scripts/photo_repair trains them and writes their files.
+// The models for old photos and for taking things out. scripts/photo_repair trains them and writes their files.
 
 // How likely each pixel is part of a scratch, a crease or a chip, from 0 to 255.
 export async function createScratchModel(ort) {
@@ -31,6 +31,46 @@ export async function createColorModel(ort) {
       return [data.slice(0, colorCells ** 2), data.slice(colorCells ** 2)];
     });
   };
+}
+
+// Where the shadow or the reflection of the marked thing lies.
+const shadowSize = 128;
+
+export async function createShadowModel(ort) {
+  const run = await loadModel(ort, "shadows-1.917af601.onnx");
+  const count = shadowSize ** 2;
+
+  // `pixels` are red, green, blue and opacity, and `marks` is 1 on the thing. The result is 1 where the shadow is.
+  return function find(pixels, marks) {
+    const input = new Float32Array(count * 4);
+    for (let i = 0; i < count; i += 1) {
+      for (let channel = 0; channel < 3; channel += 1) input[channel * count + i] = pixels[4 * i + channel] / 255;
+      input[3 * count + i] = marks[i];
+    }
+    return run(new ort.Tensor("float32", input, [1, 4, shadowSize, shadowSize]), (outputs) => connected(onlyOutput(outputs).data, marks));
+  };
+}
+
+// The likely places that lie near the marked ones or near each other, and their soft edges. Others belong to something else.
+function connected(chances, marks) {
+  const result = new Uint8Array(marks.length);
+  const visit = (i, reach, act) => {
+    const [x, y] = [i % shadowSize, Math.floor(i / shadowSize)];
+    for (let row = Math.max(0, y - reach); row <= Math.min(shadowSize - 1, y + reach); row += 1) {
+      for (let column = Math.max(0, x - reach); column <= Math.min(shadowSize - 1, x + reach); column += 1) act(row * shadowSize + column);
+    }
+  };
+  const seen = Uint8Array.from(marks);
+  const waiting = [...seen.keys()].filter((i) => seen[i]);
+  while (waiting.length) {
+    visit(waiting.pop(), 10, (i) => {
+      if (seen[i] || chances[i] < 0.35) return;
+      seen[i] = 1;
+      waiting.push(i);
+      visit(i, 1, (near) => { if (!marks[near]) result[near] = 1; });
+    });
+  }
+  return result;
 }
 
 // A rough picture of what may be behind the marked place.

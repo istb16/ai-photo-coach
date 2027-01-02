@@ -11,6 +11,8 @@ const photoRepair = (() => {
   const erasedSize = 640;
   // What was erased is then copied again at this size, from the photo itself.
   const sharpSize = 2048;
+  // The model that finds shadows looks at a square of this many pixels.
+  const shadowSize = 128;
   const colorSize = 1024;
   const marksSize = 1024;
   // The scratch model expects this on the shortest side.
@@ -156,9 +158,9 @@ const photoRepair = (() => {
     return right < 0 ? null : { left: left / width, top: top / height, right: right / width, bottom: bottom / height };
   }
 
-  // The surroundings of the marked place that are used to fill it, in whole pixels of the photo. Half a pixel would blur them.
-  function surroundings({ naturalWidth, naturalHeight }, { left, top, right, bottom }) {
-    const side = Math.ceil(Math.max(256, 2.6 * Math.max((right - left) * naturalWidth, (bottom - top) * naturalHeight)));
+  // The marked place and its surroundings, this many times as wide, in whole pixels of the photo. Half a pixel would blur them.
+  function surroundings({ naturalWidth, naturalHeight }, { left, top, right, bottom }, times) {
+    const side = Math.ceil(Math.max(256, times * Math.max((right - left) * naturalWidth, (bottom - top) * naturalHeight)));
     const width = Math.min(naturalWidth, side);
     const height = Math.min(naturalHeight, side);
     return [
@@ -174,6 +176,34 @@ const photoRepair = (() => {
     drawing.drawImage(image, 0, 0);
     drawPatches(drawing, patches, image.naturalWidth, image.naturalHeight);
     return drawing.getImageData(0, 0, width, height).data.buffer;
+  }
+
+  // The marks together with the shadow or the reflection of what is marked. Null when there is none.
+  async function addShadow(job, area) {
+    const { image, marks, patches } = job;
+    const size = { width: shadowSize, height: shadowSize };
+    const [toMarksX, toMarksY] = [marks.width / image.naturalWidth, marks.height / image.naturalHeight];
+    const both = createMarks(image);
+    const painted = both.getContext("2d");
+    painted.drawImage(marks, 0, 0);
+    let isFound = false;
+    // What the model misses from one distance, it often finds from another.
+    for (const times of [1.9, 2.4, 3.1]) {
+      const [x, y, across, down] = surroundings(image, area, times);
+      const place = [x * toMarksX, y * toMarksY, across * toMarksX, down * toMarksY];
+      const { drawing } = createPixelCanvas(shadowSize, shadowSize, "high");
+      drawing.drawImage(marks, ...place, 0, 0, shadowSize, shadowSize);
+      const { data } = drawing.getImageData(0, 0, shadowSize, shadowSize);
+      const marked = Uint8Array.from({ length: shadowSize ** 2 }, (_, i) => data[4 * i + 3] >= 64 ? 1 : 0);
+      const buffer = readArea(job, [x, y, across, down], patches, size);
+      const found = new Uint8Array(await ask(job, { type: "shadow", buffer, marks: marked.buffer }, [buffer, marked.buffer]));
+      if (!found.includes(1)) continue;
+      isFound = true;
+      const pixels = new Uint8ClampedArray(found.length * 4);
+      found.forEach((isShadow, i) => { pixels[4 * i + 3] = isShadow * 255; });
+      painted.drawImage(putPixels(pixels.buffer, shadowSize, shadowSize), ...place);
+    }
+    return isFound ? both : null;
   }
 
   // The part of a filled area that is used: what was marked, fading out just outside of it.
@@ -245,8 +275,11 @@ const photoRepair = (() => {
     },
     async erase(job) {
       const area = markedArea(job.marks);
-      const patch = area && await fill(job, job.marks, surroundings(job.image, area), job.patches, { guided: true, size: erasedSize, sharp: sharpSize });
-      if (patch) job.onDone(patch);
+      if (!area) return;
+      const both = job.withShadow ? await addShadow(job, area) : null;
+      const marks = both ?? job.marks;
+      const patch = await fill(job, marks, surroundings(job.image, markedArea(marks), 2.6), job.patches, { guided: true, size: erasedSize, sharp: sharpSize });
+      if (patch) job.onDone({ ...patch, hasShadow: Boolean(both) });
     },
     async colors(job) {
       const { naturalWidth, naturalHeight } = job.image;
@@ -452,11 +485,11 @@ const photoRepair = (() => {
     Object.assign(stateOf(item), { marks, scratches: null, failure: null });
   }
 
-  // `onDone` gets the patch for the marked place, unless it fails.
-  function erase(item, marks, adjustments, onDone) {
+  // `onDone` gets the patch for the marked place, and for its shadow if wanted, unless it fails.
+  function erase(item, marks, withShadow, adjustments, onDone) {
     dropAll((job) => job.item === item && job.kind === "colors");
     stateOf(item).failure = null;
-    add({ item, kind: "erase", marks, patches: patchesFor(item, adjustments), onDone });
+    add({ item, kind: "erase", marks, withShadow, patches: patchesFor(item, adjustments), onDone });
   }
 
   function isBusy(item) {

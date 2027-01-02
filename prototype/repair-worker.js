@@ -2,7 +2,7 @@ import { startRuntime } from "./onnx-runtime.js";
 import { patchFill } from "./patch-fill.js";
 import { copySharp, pieceFill } from "./piece-fill.js";
 import { colorPhoto, shrinkToSquare } from "./photo-colors.js";
-import { backgroundSize, createBackgroundModel, createColorModel, createScratchModel } from "./repair-models.js";
+import { backgroundSize, createBackgroundModel, createColorModel, createScratchModel, createShadowModel } from "./repair-models.js";
 
 // Find scratches, fill marked places and color photos, one request at a time. Each model loads when it is first needed.
 let runtime = null;
@@ -41,6 +41,9 @@ async function roughPicture(pixels, marked, width, height) {
 const answers = {
   async scratches({ buffer, width, height }) {
     return (await model(createScratchModel))(new Uint8Array(buffer), width, height);
+  },
+  async shadow({ buffer, marks }) {
+    return (await model(createShadowModel))(new Uint8ClampedArray(buffer), new Uint8Array(marks));
   },
   // `guided` asks the model what may be behind. Scratches are narrow enough without it. `large` is a finer picture of the
   // same place, which is filled and returned instead.
