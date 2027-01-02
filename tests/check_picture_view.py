@@ -1,4 +1,6 @@
-"""Verify the view of the picture in the editor: the photo before the edits beside it, and zooming with fingers and buttons."""
+"""Verify the view of the picture in the editor: the photo before the edits up to a bar, and zooming with fingers and buttons."""
+from io import BytesIO
+
 from PIL import Image, ImageDraw
 from playwright.sync_api import expect
 
@@ -37,7 +39,7 @@ def box(page, selector="#preview"):
 
 
 def zoom(page):
-    return box(page)["width"] / page.locator(".picture-pane.is-after").bounding_box()["width"]
+    return box(page)["width"] / page.locator(".picture-pane").bounding_box()["width"]
 
 
 def touch(page, steps):
@@ -52,9 +54,34 @@ def touch(page, steps):
         held = len(points)
 
 
-def center(page, selector=".picture-pane.is-after"):
+def center(page, selector=".picture-pane"):
     area = box(page, selector)
     return area["x"] + area["width"] / 2, area["y"] + area["height"] / 2
+
+
+def bar_at(page):
+    """Where the bar stands on a picture that is shown whole, from 0 to 1."""
+    shown = page.locator("#preview").evaluate("""(canvas) => {
+        const { width, height } = canvas.getBoundingClientRect();
+        return Math.min(width, height * canvas.width / canvas.height);
+    }""")
+    return round((center(page, "#compare-bar")[0] - center(page)[0]) / shown + 0.5, 3)
+
+
+def border(page):
+    """Where the earlier picture ends on the screen."""
+    return page.locator("#before-picture").evaluate("""(canvas) => {
+        const { left, width } = canvas.getBoundingClientRect();
+        const cut = parseFloat(getComputedStyle(canvas).clipPath.split(" ")[1]);
+        return left + width * (1 - cut / canvas.clientWidth);
+    }""")
+
+
+def seen(page):
+    """The colors on the screen on both sides of the bar."""
+    x, y = center(page)
+    with Image.open(BytesIO(page.screenshot())) as screen:
+        return tuple(list(screen.convert("RGB").getpixel((round(x + side), round(y + 60)))) for side in (-60, 60))
 
 
 def pinch(page, x, y, start=40, end=100):
@@ -70,12 +97,23 @@ def check_comparison(browser, url):
     open_tool(page, "補正")
     set_slider(page, "#brightness", -30)
     edited = saved(page)
+    alone = box(page)
     compare.click()
     expect(before).to_be_visible()
     expect(compare).to_have_attribute("aria-pressed", "true")
     assert middle(page, "#before-picture") == list(GRAY) and middle(page, "#preview") == [84, 84, 84]
-    left, right = box(page, ".picture-pane.is-before"), box(page, ".picture-pane.is-after")
-    assert left["width"] == right["width"] and left["x"] + left["width"] < right["x"], (left, right)
+    # The bar starts in the middle, and the earlier picture ends at it. Nothing moves or shrinks.
+    assert box(page) == alone
+    assert abs(bar_at(page) - 0.5) < 0.01 and seen(page) == ([120, 120, 120], [84, 84, 84])
+    x, y = center(page, "#compare-bar")
+    touch(page, [[(x, y)], [(x + 40, y)], [(x + 80, y)], []])
+    assert abs(center(page, "#compare-bar")[0] - x - 80) < 1
+    touch(page, [[(x + 80, y)], [(x - 300, y)], []])
+    assert bar_at(page) == 0
+    expect(page.locator(".picture-label").first).to_be_hidden()
+    page.locator("#compare-bar").focus()
+    page.keyboard.press("ArrowRight")
+    expect(page.locator("#compare-bar")).to_have_attribute("aria-valuenow", "5")
     assert saved(page).tobytes() == edited.tobytes()
 
     # The edited side follows the controls, and stacking keeps the very first photo on the other side.
@@ -98,13 +136,11 @@ def check_comparison(browser, url):
     expect(before).to_be_hidden()
     assert before.evaluate("(canvas) => canvas.width") == 0
 
-    # A new photo starts alone. A wide one sits above the other.
+    # A new photo starts alone.
     compare.click()
     add_photo(page, (1200, 600), "wide.png")
     expect(before).to_be_hidden()
-    compare.click()
-    top, bottom = box(page, ".picture-pane.is-before"), box(page, ".picture-pane.is-after")
-    assert top["y"] + top["height"] < bottom["y"] and top["x"] == bottom["x"], (top, bottom)
+    expect(page.locator("#compare-bar")).to_be_hidden()
     assert not errors, errors
     page.close()
 
@@ -141,13 +177,16 @@ def check_zoom(browser, url):
     assert abs(box(page)["x"] - moved["x"] - 60) < 1, (box(page), moved)
     for _ in range(4):
         touch(page, [[(x - 100, y)], [(x, y)], [(x + 100, y)], []])
-    edge = box(page, ".picture-pane.is-after")
+    edge = box(page, ".picture-pane")
     assert abs(box(page)["x"] - edge["x"]) < 20, box(page)
 
-    # Both pictures show the same place.
+    # The bar stays where it is on the screen while the picture below it moves, and the border goes with the bar.
     page.locator("#compare-edits").click()
-    before, after = box(page, "#before-picture"), box(page)
-    assert before["width"] == after["width"] and abs(after["x"] - before["x"] - (center(page)[0] - center(page, ".is-before")[0])) < 0.1
+    bar = center(page, "#compare-bar")
+    assert box(page, "#before-picture") == box(page)
+    assert abs(border(page) - bar[0]) < 1, (border(page), bar)
+    touch(page, [[(x + 100, y + 60)], [(x + 50, y + 60)], [(x, y + 60)], []])
+    assert center(page, "#compare-bar") == bar and abs(border(page) - bar[0]) < 1
     page.locator("#compare-edits").click()
 
     # A double tap shows the whole picture, and the place at the tap again. Another photo starts whole.
@@ -218,7 +257,12 @@ def check_mouse(browser, url):
     x, y = center(page)
     alone = box(page)
     page.locator("#compare-edits").click()
-    assert box(page)["width"] > alone["width"] * 0.55, box(page)
+    assert box(page) == alone
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x - 400, y)
+    page.mouse.up()
+    assert bar_at(page) == 0
     page.locator("#compare-edits").click()
     page.mouse.move(x, y)
     page.keyboard.down("Control")

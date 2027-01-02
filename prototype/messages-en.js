@@ -204,6 +204,7 @@ if (appLanguage === "en") {
     "比べる": "Compare",
     "写真の見かた": "View of the photo",
     "前後を比べる": "Before & after",
+    "調整前と調整後の境目": "Line between before and after",
     "調整前の写真": "The photo before the edits",
     "写真を拡大": "Zoom in",
     "写真を縮小": "Zoom out",
