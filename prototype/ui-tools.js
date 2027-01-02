@@ -39,6 +39,13 @@ function markRowEnds(row) {
   row.toggleAttribute("data-after", row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
 }
 
+// Draw the strength of a choice, from 0 to 100, as a ring around its picture.
+function showStrength(option, strength) {
+  const label = option.parentElement;
+  label.toggleAttribute("data-strength", strength > 0);
+  label.style.setProperty("--strength", strength);
+}
+
 for (const row of document.querySelectorAll(".tool-tabs, .button-row")) {
   row.addEventListener("scroll", () => markRowEnds(row), { passive: true });
   if (typeof ResizeObserver === "function") new ResizeObserver(() => markRowEnds(row)).observe(row);

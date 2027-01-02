@@ -33,6 +33,9 @@ const detailTools = (() => {
     const kind = item ? detail.kind : "none";
     kinds.disabled = amount.disabled = !item;
     kinds.querySelector(`[value="${kind}"]`).checked = true;
+    for (const input of kinds.querySelectorAll("input")) {
+      showStrength(input, input.checked && kind !== "none" ? detail.amount : 0);
+    }
     strength.hidden = kind === "none";
     amount.value = String(detail.amount);
     value.value = `${detail.amount}%`;
