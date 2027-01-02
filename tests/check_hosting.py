@@ -53,7 +53,7 @@ def check_cached_names():
         return sum((site / path[1:]).stat().st_size for path in CACHED_FILES if any(part in path for part in parts))
 
     repair = size_of("/scratches-", "/colors-")
-    eraser = size_of("/background-")
+    eraser = size_of("/background-", "/shadows-")
     total = size_of("") - size_of(*alone) - repair - eraser
     assert size_of("/vendor/") + eraser <= STATED_LIMIT_MB * 1e6, eraser
     assert STATED_LIMIT_MB * 1e6 < size_of("/vendor/", "/faces.", "/near-faces.", "/face-points.") + repair <= STATED_REPAIR_MB * 1e6, repair

@@ -395,7 +395,7 @@ def check_tiles(browser, url):
     set_slider(page, "#eraser-width", 20)
     paint(page, [(0.43, 0.43), (0.54, 0.43), (0.54, 0.47), (0.43, 0.47), (0.43, 0.51), (0.54, 0.51)])
     page.locator("#erase-marked").click()
-    expect(page.locator("#eraser-status")).to_contain_text("塗った所を消しました", timeout=60_000)
+    expect(page.locator("#eraser-status")).to_contain_text("消しました。続けて", timeout=60_000)
     area = (250, 240, 370, 360)
     wrong = ImageStat.Stat(ImageChops.difference(saved(page).crop(area), wall.crop(area))).mean
     assert max(wrong) < 8, wrong
@@ -413,7 +413,7 @@ def check_sharpness(browser, url):
     set_slider(page, "#eraser-width", 20)
     paint(page, [(0.43, 0.43), (0.57, 0.43), (0.57, 0.5), (0.43, 0.5), (0.43, 0.57), (0.57, 0.57)])
     page.locator("#erase-marked").click()
-    expect(page.locator("#eraser-status")).to_contain_text("塗った所を消しました", timeout=60_000)
+    expect(page.locator("#eraser-status")).to_contain_text("消しました。続けて", timeout=60_000)
     result = saved(page).convert("L")
     inside, outside = (ImageStat.Stat(result.crop(area)).stddev[0] for area in [(620, 620, 880, 880), (40, 40, 300, 300)])
     assert inside > 0.8 * outside, (inside, outside)
@@ -441,7 +441,7 @@ def check_real_run(browser, url):
     set_slider(page, "#eraser-width", 20)
     paint(page, [(0.73, 0.23), (0.74, 0.25)])
     page.locator("#erase-marked").click()
-    expect(page.locator("#eraser-status")).to_contain_text("塗った所を消しました", timeout=60_000)
+    expect(page.locator("#eraser-status")).to_contain_text("消しました。続けて", timeout=60_000)
     dot = ImageStat.Stat(saved(page).convert("L").crop((245, 95, 285, 135))).mean[0]
     assert dot > 140, dot
     open_tool(page, "古い写真")
