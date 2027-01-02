@@ -97,6 +97,7 @@ const photoAdjustments = (() => {
     detailTools.refresh(shown, choices.detail);
     repairTools.refresh(shown, choices.repair);
     eraserTools.refresh(shown, choices.erased);
+    photoLayers.refresh(shown, choices);
     photoDrawing.release(original ? choices : undefined);
     if (item !== source) {
       setPicker(false);
@@ -219,5 +220,5 @@ const photoAdjustments = (() => {
     readSliders();
   });
 
-  return { none, get, isChanged, isWorking, nextNews, suggest, change, show, redraw, update, refresh, refreshObservation };
+  return { none, chosen, get, isChanged, isWorking, nextNews, tellNews, suggest, change, show, redraw, update, refresh, refreshObservation };
 })();

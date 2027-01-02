@@ -68,7 +68,10 @@ const photoDrawing = (() => {
     if (angle) drawTurned(context, photo, crop, destination, angle, () => context.drawImage(photo, 0, 0));
     else context.drawImage(photo, ...crop, ...destination);
     drawTurned(context, photo, crop, destination, angle, () => {
-      places.set(context.canvas, { destination, matrix: context.getTransform().scale(photo.naturalWidth, photo.naturalHeight) });
+      places.set(context.canvas, {
+        destination, scale: destination[2] / originalCrop[2],
+        matrix: context.getTransform().scale(photo.naturalWidth, photo.naturalHeight),
+      });
     });
     const patches = faceRetouch.patches(photo, faces, face, destination[2] / crop[2], isDraft);
     if (!isDraft) settledFace = face;
@@ -105,7 +108,7 @@ const photoDrawing = (() => {
     if (!face) scaled = null;
   }
 
-  // The area of the photo on a canvas, and the matrix that takes shares of the photo to pixels of the canvas.
+  // The area of the photo on a canvas, how large it is drawn, and the matrix that takes shares of the photo to pixels of the canvas.
   function place(canvas) {
     return places.get(canvas);
   }

@@ -28,6 +28,19 @@ const comparisonCard = (() => {
     return target;
   }
 
+  // The photo as it was before every edit, also those that later ones were stacked on.
+  async function captureOriginal(framing) {
+    const original = photoLayers.first(source);
+    if (original === source) return capture(photo.image, framing, photoAdjustments.none);
+    const resource = openImage(original);
+    try {
+      await resource.image.decode();
+      return capture(resource.image, framing, photoAdjustments.none);
+    } finally {
+      releaseImage(resource);
+    }
+  }
+
   function drawNote(context, text, y) {
     if (!text) return;
     context.font = `700 31px ${outputFont}`;
@@ -70,7 +83,8 @@ const comparisonCard = (() => {
       const { image } = photo;
       const config = settings();
       const second = capture(image, config, photoAdjustments.get(source));
-      const first = kind.value === "edit" ? capture(image, config, photoAdjustments.none) : reference.cardPhoto;
+      const first = kind.value === "edit" ? await captureOriginal(config) : reference.cardPhoto;
+      if (expected !== revision) return;
       const context = preview.getContext("2d");
       if (!first || !second || !context) throw new Error("Canvas unavailable");
       preview.width = 1080;
@@ -108,7 +122,7 @@ const comparisonCard = (() => {
     if (key === nextKey && source === nextSource && preparedPhoto === nextPhoto && reference === nextReference) return;
     if (key !== nextKey || source !== nextSource || reference !== nextReference) {
       note.value = "";
-      retake.disabled = !nextReference?.cardPhoto || nextReference.source === nextSource;
+      retake.disabled = !nextReference?.cardPhoto || photoLayers.first(nextReference.source) === photoLayers.first(nextSource);
       retakeHelp.hidden = !retake.disabled;
       kind.value = retake.disabled ? "edit" : "retake";
     }

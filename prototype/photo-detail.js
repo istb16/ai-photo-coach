@@ -135,10 +135,16 @@ const photoDetail = (() => {
     for (const job of jobs.filter(({ item }) => !isUsed(item))) drop(job);
   }
 
+  // Free the memory of a photo that is not shown for now.
+  function forget(item) {
+    results.delete(item);
+    if (large?.item === item) large = null;
+  }
+
   const jobFor = (item) => jobs.find((job) => job.item === item);
 
   return {
-    picture, choose, dropUnused,
+    picture, choose, dropUnused, forget,
     isWorking: (item) => Boolean(jobFor(item)),
     share: (item) => jobFor(item)?.share ?? 0,
     failure: (item) => failures.get(item) ?? null,

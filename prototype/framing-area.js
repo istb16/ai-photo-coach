@@ -178,5 +178,10 @@ const framingArea = (() => {
     changeFraming(recommended);
   });
 
-  return { refresh, selectedRange: () => ranges.get(sourceInPicker) };
+  // The same part of another version of a photo. Straightening moves the places on it.
+  function carry(from, to) {
+    if (ranges.has(from) && !photoAdjustments.chosen(from).angle) ranges.set(to, ranges.get(from));
+  }
+
+  return { refresh, carry, selectedRange: () => ranges.get(sourceInPicker) };
 })();

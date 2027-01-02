@@ -4,7 +4,7 @@ import { loadModel, onlyOutput } from "./model-session.js";
 
 // How likely each pixel is part of a scratch, a crease or a chip, from 0 to 255.
 export async function createScratchModel(ort) {
-  const run = await loadModel(ort, "scratches-1.dded92cb.onnx");
+  const run = await loadModel(ort, "scratches-1.10eb5f0c.onnx");
 
   // `gray` has one byte a pixel, and both sides are multiples of 16.
   return function find(gray, width, height) {
