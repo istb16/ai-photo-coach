@@ -9,6 +9,8 @@ const photoRepair = (() => {
   // Working sizes, in pixels on the longest side.
   const scratchSize = 1024;
   const erasedSize = 640;
+  // What was erased is then copied again at this size, from the photo itself.
+  const sharpSize = 2048;
   const colorSize = 1024;
   const marksSize = 1024;
   // The scratch model expects this on the shortest side.
@@ -154,49 +156,83 @@ const photoRepair = (() => {
     return right < 0 ? null : { left: left / width, top: top / height, right: right / width, bottom: bottom / height };
   }
 
-  // The surroundings of the marked place that are used to fill it, in pixels of the photo.
+  // The surroundings of the marked place that are used to fill it, in whole pixels of the photo. Half a pixel would blur them.
   function surroundings({ naturalWidth, naturalHeight }, { left, top, right, bottom }) {
-    const side = Math.max(256, 2.6 * Math.max((right - left) * naturalWidth, (bottom - top) * naturalHeight));
+    const side = Math.ceil(Math.max(256, 2.6 * Math.max((right - left) * naturalWidth, (bottom - top) * naturalHeight)));
     const width = Math.min(naturalWidth, side);
     const height = Math.min(naturalHeight, side);
     return [
-      clamp((left + right) / 2 * naturalWidth - width / 2, 0, naturalWidth - width),
-      clamp((top + bottom) / 2 * naturalHeight - height / 2, 0, naturalHeight - height), width, height,
+      clamp(Math.round((left + right) / 2 * naturalWidth - width / 2), 0, naturalWidth - width),
+      clamp(Math.round((top + bottom) / 2 * naturalHeight - height / 2), 0, naturalHeight - height), width, height,
     ];
   }
 
-  // Fill what is marked in one area of the photo, on top of the patches from before. Null when there is nothing to fill.
-  async function fill(job, marks, [x, y, across, down], patches, { guided, size: largest }) {
-    const { naturalWidth, naturalHeight } = job.image;
-    const { width, height } = limitedSize(across, down, largest);
+  // The pixels of one area of the photo with the patches from before, in the given size.
+  function readArea({ image }, [x, y, across, down], patches, { width, height }) {
     const { drawing } = createPixelCanvas(width, height, "high");
     drawing.setTransform(width / across, 0, 0, height / down, -x * width / across, -y * height / down);
-    drawing.drawImage(job.image, 0, 0);
-    drawPatches(drawing, patches, naturalWidth, naturalHeight);
-    const { buffer } = drawing.getImageData(0, 0, width, height).data;
+    drawing.drawImage(image, 0, 0);
+    drawPatches(drawing, patches, image.naturalWidth, image.naturalHeight);
+    return drawing.getImageData(0, 0, width, height).data.buffer;
+  }
+
+  // The part of a filled area that is used: what was marked, fading out just outside of it.
+  function createPatch({ image }, [x, y, across, down], filled, { width, height }, shares, size) {
+    const soft = boxAverage(shares, size.width, size.height, 1);
+    const edges = new Uint8ClampedArray(shares.length * 4);
+    let [left, top, right, bottom] = [size.width, size.height, 0, 0];
+    soft.forEach((share, i) => {
+      if (!share) return;
+      edges[4 * i + 3] = 255 * Math.max(share, shares[i]);
+      const [column, row] = [i % size.width, Math.floor(i / size.width)];
+      [left, top] = [Math.min(left, column), Math.min(top, row)];
+      [right, bottom] = [Math.max(right, column + 1), Math.max(bottom, row + 1)];
+    });
+    const [toLeft, toTop] = [Math.floor(left * width / size.width), Math.floor(top * height / size.height)];
+    const used = { width: Math.ceil(right * width / size.width) - toLeft, height: Math.ceil(bottom * height / size.height) - toTop };
+    const { canvas, drawing } = createPixelCanvas(used.width, used.height, "high");
+    drawing.putImageData(new ImageData(new Uint8ClampedArray(filled), width, height), -toLeft, -toTop);
+    drawing.globalCompositeOperation = "destination-in";
+    drawing.drawImage(putPixels(edges.buffer, size.width, size.height), -toLeft, -toTop, width, height);
+    return {
+      canvas,
+      area: [
+        (x + toLeft * across / width) / image.naturalWidth, (y + toTop * down / height) / image.naturalHeight,
+        used.width * across / width / image.naturalWidth, used.height * down / height / image.naturalHeight,
+      ],
+    };
+  }
+
+  // Fill what is marked in one area of the photo, on top of the patches from before. Null when there is nothing to fill.
+  // The places to copy from are looked for at one size, and with `sharp`, copied at another.
+  async function fill(job, marks, area, patches, { guided, size: largest, sharp = largest }) {
+    const { naturalWidth, naturalHeight } = job.image;
+    const [x, y, across, down] = area;
+    const size = limitedSize(across, down, largest);
+    const { width, height } = size;
     const mask = createPixelCanvas(width, height, "high");
     const [toMarksX, toMarksY] = [marks.width / naturalWidth, marks.height / naturalHeight];
-    const area = [x * toMarksX, y * toMarksY, across * toMarksX, down * toMarksY];
-    mask.drawing.drawImage(marks, ...area, 0, 0, width, height);
+    mask.drawing.drawImage(marks, x * toMarksX, y * toMarksY, across * toMarksX, down * toMarksY, 0, 0, width, height);
     const { data } = mask.drawing.getImageData(0, 0, width, height);
     const marked = Uint8Array.from({ length: width * height }, (_, i) => data[4 * i + 3] >= 64 ? 1 : 0);
     if (!marked.includes(1)) return null;
-    // What is painted over often leaves a thin outline of the thing, which would spoil the filling.
+    // What is painted over often leaves a thin outline of the thing, or a gap between two strokes, which would spoil the filling.
     if (guided) {
       const reach = Math.max(2, Math.round(Math.max(width, height) * 0.007));
-      marked.set(boxAverage(Float32Array.from(marked), width, height, reach).map((share) => share > 1e-4 ? 1 : 0));
+      const wide = boxAverage(Float32Array.from(marked), width, height, 2 * reach).map((share) => share > 1e-4 ? 1 : 0);
+      marked.set(boxAverage(wide, width, height, reach).map((share) => share > 1 - 1e-4 ? 1 : 0));
     }
     const shares = Float32Array.from(marked);
-    const filled = await ask(job, { type: "fill", buffer, marks: marked.buffer, width, height, guided }, [buffer, marked.buffer]);
+    const message = { type: "fill", buffer: readArea(job, area, patches, size), marks: marked.buffer, ...size, guided };
+    const buffers = [message.buffer, message.marks];
+    const sharpest = limitedSize(across, down, sharp);
+    if (sharpest.width > width || sharpest.height > height) {
+      message.large = { buffer: readArea(job, area, patches, sharpest), ...sharpest };
+      buffers.push(message.large.buffer);
+    }
+    const filled = await ask(job, message, buffers);
     if (!filled) throw new Error("full");
-    const pixels = new Uint8ClampedArray(filled);
-    // The patch fades out just outside of the marks.
-    const soft = boxAverage(shares, width, height, 1);
-    for (let i = 0; i < shares.length; i += 1) pixels[4 * i + 3] = pixels[4 * i + 3] * Math.max(shares[i], soft[i]);
-    return {
-      canvas: putPixels(pixels.buffer, width, height),
-      area: [x / naturalWidth, y / naturalHeight, across / naturalWidth, down / naturalHeight],
-    };
+    return createPatch(job, area, filled, message.large ? sharpest : size, shares, size);
   }
 
   const work = {
@@ -209,7 +245,7 @@ const photoRepair = (() => {
     },
     async erase(job) {
       const area = markedArea(job.marks);
-      const patch = area && await fill(job, job.marks, surroundings(job.image, area), job.patches, { guided: true, size: erasedSize });
+      const patch = area && await fill(job, job.marks, surroundings(job.image, area), job.patches, { guided: true, size: erasedSize, sharp: sharpSize });
       if (patch) job.onDone(patch);
     },
     async colors(job) {

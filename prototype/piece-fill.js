@@ -67,13 +67,13 @@ function findRepeats(level) {
   return sources.filter((at) => cost[at] < Infinity).map((at) => [match[at] % w - at % w, Math.floor(match[at] / w) - Math.floor(at / w)]);
 }
 
-// `pixels` is RGBA, and `marked` has one byte a pixel. Changes the marked pixels. False when there is nothing to copy from.
-// `guess` holds a rough picture of the whole, `side`×`side` RGB values.
+// `pixels` is RGBA, and `marked` has one byte a pixel. Changes the marked pixels, and returns where each of them came from
+// and how its light was evened out, for `copySharp`. Null when there is nothing to copy from. `guess` holds a rough picture of the whole, `side`×`side` RGB values.
 export function pieceFill(pixels, marked, w, h, guess) {
   const levels = createLevels(pixels, marked, w, h, 112);
   const last = levels.length > 2 ? 1 : 0;
   const found = findMatches(levels, { last, guess, roundsAt: (n) => n === last ? 4 : 10 });
-  if (!found) return false;
+  if (!found) return null;
   const { hole } = levels[0];
 
   const difference = (a, b) => Math.abs(pixels[4 * a] - pixels[4 * b]) + Math.abs(pixels[4 * a + 1] - pixels[4 * b + 1])
@@ -229,11 +229,10 @@ export function pieceFill(pixels, marked, w, h, guess) {
     }
   }
 
-  copyPieces(pixels, w, h, hole, (at) => {
+  return copyPieces(pixels, w, h, hole, (at) => {
     const [x, y] = [at % w, Math.floor(at / w)];
     return moves[choice[numbers[Math.floor(y / block) * columns + Math.floor(x / block)]]];
   }, moved, (at, channel) => rough[cells[at] + channel]);
-  return true;
 }
 
 // Copy the pieces, and spread the steps in light between them over the hole (Poisson blending).
@@ -297,9 +296,66 @@ function copyPieces(pixels, w, h, hole, offsetAt, moved, roughAt) {
       }
     }
   }
+  // Offsets of 0 stand for places without a source.
+  const pieces = { offsets: new Int16Array(w * h * 2), light: new Float32Array(w * h * 3) };
   inside.forEach((at, i) => {
+    const offset = offsets.get(at);
+    if (moved(at % w, Math.floor(at / w), offset) >= 0) pieces.offsets.set(offset, 2 * at);
     for (let c = 0; c < 3; c += 1) {
-      pixels[4 * at + c] = copied[3 * i + c] + Math.max(-mostEvening, Math.min(mostEvening, values[3 * at + c] - copied[3 * i + c]));
+      const light = Math.max(-mostEvening, Math.min(mostEvening, values[3 * at + c] - copied[3 * i + c]));
+      pieces.light[3 * at + c] = light;
+      pixels[4 * at + c] = copied[3 * i + c] + light;
     }
   });
+  return pieces;
+}
+
+// Copy the same pieces again in a larger picture of the same place, so that the filled part is as fine as its surroundings.
+// `large` has the pixels to change, and `small` is what `pieceFill` worked on.
+export function copySharp(large, small, marked, { offsets, light }) {
+  const { width: w, height: h } = small;
+  const { width: W, height: H, pixels } = large;
+  const source = pixels.slice();
+  const [across, down] = [W / w, H / h];
+  const cellAt = (x, y) => Math.max(0, Math.min(h - 1, Math.floor(y))) * w + Math.max(0, Math.min(w - 1, Math.floor(x)));
+  const color = [0, 0, 0];
+  for (let y = 0; y < H; y += 1) {
+    for (let x = 0; x < W; x += 1) {
+      const [left, top] = [(x + 0.5) / across, (y + 0.5) / down];
+      if (!marked[cellAt(left, top)]) continue;
+      color.fill(0);
+      let weights = 0;
+      // Four places around the pixel: they belong to different pieces only along a seam, and soften it there.
+      for (let corner = 0; corner < 4; corner += 1) {
+        const [besideX, besideY] = [left + (corner % 2 ? 0.25 : -0.25), top + (corner > 1 ? 0.25 : -0.25)];
+        const cell = cellAt(besideX, besideY);
+        if (!marked[cell]) continue;
+        const X = Math.round(x + offsets[2 * cell] * across);
+        const Y = Math.round(y + offsets[2 * cell + 1] * down);
+        weights += 1;
+        if (X < 0 || Y < 0 || X >= W || Y >= H || marked[cellAt((X + 0.5) / across, (Y + 0.5) / down)]) {
+          for (let c = 0; c < 3; c += 1) color[c] += small.pixels[4 * cell + c];
+          continue;
+        }
+        for (let c = 0; c < 3; c += 1) color[c] += source[4 * (Y * W + X) + c] + lightAt(besideX, besideY, c);
+      }
+      for (let c = 0; c < 3; c += 1) if (weights) pixels[4 * (y * W + x) + c] = color[c] / weights;
+    }
+  }
+
+  // Between the middles of the four nearest marked pixels.
+  function lightAt(x, y, c) {
+    const [first, upper] = [Math.floor(x - 0.5), Math.floor(y - 0.5)];
+    const [shareX, shareY] = [x - 0.5 - first, y - 0.5 - upper];
+    let sum = 0;
+    let weights = 0;
+    for (let corner = 0; corner < 4; corner += 1) {
+      const cell = cellAt(first + corner % 2, upper + (corner >> 1));
+      const weight = (corner % 2 ? shareX : 1 - shareX) * (corner > 1 ? shareY : 1 - shareY);
+      if (!marked[cell]) continue;
+      sum += light[3 * cell + c] * weight;
+      weights += weight;
+    }
+    return weights ? sum / weights : 0;
+  }
 }

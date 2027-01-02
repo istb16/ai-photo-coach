@@ -1,6 +1,6 @@
 import { startRuntime } from "./onnx-runtime.js";
 import { patchFill } from "./patch-fill.js";
-import { pieceFill } from "./piece-fill.js";
+import { copySharp, pieceFill } from "./piece-fill.js";
 import { colorPhoto, shrinkToSquare } from "./photo-colors.js";
 import { backgroundSize, createBackgroundModel, createColorModel, createScratchModel } from "./repair-models.js";
 
@@ -42,13 +42,17 @@ const answers = {
   async scratches({ buffer, width, height }) {
     return (await model(createScratchModel))(new Uint8Array(buffer), width, height);
   },
-  // `guided` asks the model what may be behind. Scratches are narrow enough without it.
-  async fill({ buffer, marks, width, height, guided }) {
+  // `guided` asks the model what may be behind. Scratches are narrow enough without it. `large` is a finer picture of the
+  // same place, which is filled and returned instead.
+  async fill({ buffer, marks, width, height, guided, large }) {
     const pixels = new Uint8ClampedArray(buffer);
     const marked = new Uint8Array(marks);
-    const isFilled = guided ? pieceFill(pixels, marked, width, height, await roughPicture(pixels, marked, width, height))
-      : patchFill(pixels, marked, width, height);
-    return isFilled ? pixels : null;
+    if (!guided) return patchFill(pixels, marked, width, height) ? pixels : null;
+    const pieces = pieceFill(pixels, marked, width, height, await roughPicture(pixels, marked, width, height));
+    if (!pieces || !large) return pieces && pixels;
+    const sharp = { ...large, pixels: new Uint8ClampedArray(large.buffer) };
+    copySharp(sharp, { pixels, width, height }, marked, pieces);
+    return sharp.pixels;
   },
   async colors({ buffer, width, height }) {
     return colorPhoto(new Uint8ClampedArray(buffer), width, height, await model(createColorModel));

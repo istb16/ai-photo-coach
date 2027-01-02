@@ -33,14 +33,19 @@ SIMULATED = """
             window.jobs.push({message, respond: (type) => this.respond(message, type)});
             if (window.answer) this.respond(message, window.answer);
         }
-        respond({type: kind, buffer, marks, width, height}, type) {
+        respond({type: kind, buffer, marks, width, height, large}, type) {
             let result = new Uint8ClampedArray(buffer);
             if (kind === "scratches") {
                 result = new Uint8ClampedArray(width * height);
                 for (let y = Math.floor(height * 0.4); y < height * 0.6; y += 1) result.fill(255, y * width + Math.floor(width * 0.4), y * width + Math.floor(width * 0.6));
             } else if (kind === "fill") {
                 const marked = new Uint8Array(marks);
-                for (let i = 0; i < marked.length; i += 1) if (marked[i]) result.set([40, 160, 80, 255], 4 * i);
+                const size = large ?? {width, height};
+                if (large) result = new Uint8ClampedArray(large.buffer);
+                for (let i = 0; i < result.length / 4; i += 1) {
+                    const [x, y] = [i % size.width, Math.floor(i / size.width)];
+                    if (marked[Math.floor(y * height / size.height) * width + Math.floor(x * width / size.width)]) result.set([40, 160, 80, 255], 4 * i);
+                }
             } else for (let i = 0; i < result.length; i += 4) result.set([200, 60, 60, 255], i);
             setTimeout(() => { if (!this.closed) this.dispatchEvent(new MessageEvent("message", {data: {type, buffer: result.buffer}})); });
         }
@@ -262,6 +267,23 @@ def check_eraser(browser, url):
     page.close()
 
 
+def check_gaps(browser, url):
+    """A thin gap between two strokes goes with them, and a wide one stays."""
+    for distance, color in [(0.1, GREEN), (0.15, GRAY)]:
+        page, errors = open_page(browser, url, Image.new("RGB", (1000, 1000), GRAY))
+        page.evaluate("window.answer = 'done'")
+        open_tool(page, "消しゴム")
+        set_slider(page, "#eraser-width", 8)
+        for y in (0.4, 0.4 + distance):
+            paint(page, [(0.35, y), (0.65, y)])
+        page.locator("#erase-marked").click()
+        expect(page.locator("#eraser-status")).to_contain_text("塗った所を消しました")
+        middle = at(saved(page), 0.5, 0.4 + distance / 2)
+        assert close_to(middle, color), (distance, middle)
+        assert not errors, errors
+        page.close()
+
+
 def check_failures(browser, url):
     page, errors = open_page(browser, url, Image.new("RGB", (900, 1200), GRAY))
     page.evaluate("window.answer = 'failed'")
@@ -344,6 +366,24 @@ def check_tiles(browser, url):
     page.close()
 
 
+def check_sharpness(browser, url):
+    """What is erased from a large photo is filled as finely as its surroundings."""
+    ground = Image.effect_noise((1500, 1500), 60)
+    photo = ground.copy()
+    ImageDraw.Draw(photo).ellipse((550, 550, 950, 950), 20)
+    page, errors = open_page(browser, url, photo.convert("RGB"), simulated=False)
+    open_tool(page, "消しゴム")
+    set_slider(page, "#eraser-width", 20)
+    paint(page, [(0.43, 0.43), (0.57, 0.43), (0.57, 0.5), (0.43, 0.5), (0.43, 0.57), (0.57, 0.57)])
+    page.locator("#erase-marked").click()
+    expect(page.locator("#eraser-status")).to_contain_text("塗った所を消しました", timeout=60_000)
+    result = saved(page).convert("L")
+    inside, outside = (ImageStat.Stat(result.crop(area)).stddev[0] for area in [(620, 620, 880, 880), (40, 40, 300, 300)])
+    assert inside > 0.8 * outside, (inside, outside)
+    assert not errors, errors
+    page.close()
+
+
 def check_real_run(browser, url):
     """The models themselves: a scratch goes, a dot is erased, color appears, and only files of the app are requested."""
     chance = random.Random(5)
@@ -387,8 +427,10 @@ if __name__ == "__main__":
         check_tones(browser, args.url)
         check_own_color(browser, args.url)
         check_eraser(browser, args.url)
+        check_gaps(browser, args.url)
         check_failures(browser, args.url)
         check_silence(browser, args.url)
         check_tiles(browser, args.url)
+        check_sharpness(browser, args.url)
         check_real_run(browser, args.url)
     print(f"{args.browser}: scratches, marks, eyes, fading, color, the eraser, failures and the real models passed.")
