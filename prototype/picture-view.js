@@ -266,7 +266,14 @@ const pictureView = (() => {
     middle.y += step.y * 4 / scale;
     draw();
   });
-  if (typeof ResizeObserver === "function") new ResizeObserver(() => { if (!tools.hidden) arrange(); }).observe(frame);
+  if (typeof ResizeObserver === "function") {
+    // Arranging can change the frame again, which an observer must not do before the next frame is drawn.
+    let arrangement = 0;
+    new ResizeObserver(() => {
+      cancelAnimationFrame(arrangement);
+      arrangement = requestAnimationFrame(() => { if (!tools.hidden) arrange(); });
+    }).observe(frame);
+  }
 
   return { refresh, closeComparison };
 })();
