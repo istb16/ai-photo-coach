@@ -29,6 +29,9 @@ const lookTools = (() => {
     if (!item) return;
     chosen = choices.look;
     looks.querySelector(`[value="${chosen}"]`).checked = true;
+    for (const input of looks.querySelectorAll("input")) {
+      showStrength(input, input.checked && chosen !== "none" ? choices.amount : 0);
+    }
     strength.hidden = chosen === "none";
     amount.value = String(choices.amount);
     value.value = `${choices.amount}%`;

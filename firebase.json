@@ -83,7 +83,7 @@
         "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
       },
       {
-        "source": "/models/scratches-1.dded92cb.onnx",
+        "source": "/models/scratches-1.10eb5f0c.onnx",
         "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]
       },
       {

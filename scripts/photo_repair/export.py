@@ -37,9 +37,11 @@ class Scratches(nn.Module):
         super().__init__()
         self.net = scratches.Net()
         self.net.load_state_dict(torch.load(path, map_location="cpu"))
+        # The app marks what is above a half. With this, it finds faint damage that the net is less sure of.
+        self.shift = 2.2
 
     def forward(self, gray):
-        return torch.sigmoid(self.net(gray))
+        return torch.sigmoid(self.net(gray) + self.shift)
 
 
 class Colors(nn.Module):

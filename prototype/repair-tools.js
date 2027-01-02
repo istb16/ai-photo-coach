@@ -57,7 +57,10 @@ const repairTools = (() => {
     source = item;
     chosen = item ? repair : photoRepair.none.repair;
     choices.disabled = amount.disabled = !item;
-    for (const input of choices.querySelectorAll("input")) input.checked = chosen[input.value];
+    for (const input of choices.querySelectorAll("input")) {
+      input.checked = chosen[input.value];
+      showStrength(input, !input.checked ? 0 : input.value === "colors" ? chosen.amount : 100);
+    }
     strength.hidden = !chosen.colors || photoRepair.hasColor(item);
     amount.value = String(chosen.amount);
     value.value = `${chosen.amount}%`;

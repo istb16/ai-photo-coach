@@ -122,7 +122,22 @@ function syncFramingInputs() {
   if (mode === "story") storyTitle.value = config.title;
 }
 
-async function loadActive(message = "") {
+// Use another version of a photo everywhere, with the framing that was set for it.
+function replaceSource(from, to) {
+  if (singleSource === from) singleSource = to;
+  for (const entry of entries) {
+    if (entry.source !== from) continue;
+    entry.source = to;
+    invalidateCarousel();
+  }
+  if (takeFramings.has(from)) takeFramings.set(to, takeFramings.get(from));
+  const shots = from.take?.shots;
+  if (shots) shots[shots.indexOf(from)] = to;
+  framingArea.carry(from, to);
+}
+
+// `keepsPicture` leaves the picture on the screen until the next one is drawn, for another version of the same photo.
+async function loadActive(message = "", { keepsPicture = false } = {}) {
   syncEditorEntry();
   const source = activeSource();
   const isUsed = (item) => item === source || entries.some((entry) => entry.source === item);
@@ -136,8 +151,8 @@ async function loadActive(message = "") {
   framing.disabled = true;
   storyTitle.disabled = true;
   positionControls.hidden = true;
-  canvas.hidden = true;
-  emptyPreview.hidden = false;
+  canvas.hidden = !keepsPicture;
+  emptyPreview.hidden = keepsPicture;
   sourceSize.hidden = true;
   photoAdjustments.refresh(null, null);
   if (mode === "original") document.querySelector("#output-size").textContent = t("JPEG · 寸法は写真を選んで確認");
@@ -150,7 +165,7 @@ async function loadActive(message = "") {
     return;
   }
 
-  showStatus(t("写真を読み込んでいます。"));
+  showStatus(keepsPicture ? message : t("写真を読み込んでいます。"));
   try {
     const resource = openImage(source);
     photo = resource;
@@ -172,6 +187,8 @@ async function loadActive(message = "") {
   } catch {
     if (selection !== requestId) return;
     releasePhoto();
+    canvas.hidden = true;
+    emptyPreview.hidden = false;
     showStatus(t("写真を読み込めませんでした。別の写真か、JPEG形式の写真を選んでください。"), true);
   }
 }

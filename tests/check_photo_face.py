@@ -149,7 +149,9 @@ def check_corrections(browser, url):
     # The eyes and everything around the face stay as they were.
     for area in (box(EYES[0], 14), (0, 0, 200, 1440), (100, 1200, 980, 1440)):
         assert all(abs(a - b) < 1.5 for a, b in zip(mean(original, area), mean(smooth, area))), area
-    expect(page.locator("#face-parts label").first).to_contain_text("100")
+    smooth = page.locator("#face-parts label").first
+    expect(smooth).to_contain_text("100")
+    expect(smooth).to_have_css("--strength", "100")
     undo(page)
     expect(page.locator("#reset-face")).to_be_disabled()
     assert download(page, "JPEGを保存").read_bytes() == original_file

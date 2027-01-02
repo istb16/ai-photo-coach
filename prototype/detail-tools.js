@@ -24,7 +24,7 @@ const detailTools = (() => {
     const failure = photoDetail.failure(source);
     if (failure === "unsupported") return t("この端末のブラウザでは使えません。iPhoneでは、iOSを最新にすると使えることがあります。");
     if (failure) return t("処理できませんでした。通信を確かめて、もう一度選んでください。");
-    return chosen.kind === "clean" ? t("ノイズを減らしました。") : t("細かい所をはっきりさせました。文字や模様の形が少し変わることがあります。");
+    return chosen.kind === "clean" ? t("ノイズを減らしました。「重ねる」を押すと、続けて高画質化も使えます。") : t("細かい所をはっきりさせました。文字や模様の形が少し変わることがあります。");
   }
 
   function refresh(item, detail) {
@@ -33,6 +33,9 @@ const detailTools = (() => {
     const kind = item ? detail.kind : "none";
     kinds.disabled = amount.disabled = !item;
     kinds.querySelector(`[value="${kind}"]`).checked = true;
+    for (const input of kinds.querySelectorAll("input")) {
+      showStrength(input, input.checked && kind !== "none" ? detail.amount : 0);
+    }
     strength.hidden = kind === "none";
     amount.value = String(detail.amount);
     value.value = `${detail.amount}%`;

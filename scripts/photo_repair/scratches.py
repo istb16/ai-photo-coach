@@ -2,14 +2,18 @@
 
 The damage is drawn into clean photos by code, so that no damaged photo is copied. Blur, grain and JPEG come after it, as
 in a scan. Letters, curves and collars that must stay are drawn in before it. The photos are those of photos.py.
-The weights in use came from several shorter runs on a processor, about an hour in all, with more photos of faces, clothes and
-letters. This script does it in one run, which gives other weights, so measure the result again.
+Places that the net marks by mistake come back more often, since cords, wires and letters are easily taken for scratches.
+The weights in use are a mix of two of several shorter runs on a processor, about four hours in all, with more photos of
+cords, glasses, letters, lines, faces and clothes than photos.py picks. This script does it in one run, which gives other
+weights, so measure the result again.
 
 usage: python scratches.py FOLDER HOURS [batch]      (FOLDER/photos from photos.py; continues from FOLDER/scratches.pt)
 """
+from collections import deque
 import copy
 import glob
 import os
+import random
 import sys
 import time
 
@@ -24,26 +28,45 @@ SIZE = 256
 LETTERS = list("0123456789ABCDEFGHKLMNPRSTUWXYZ")
 
 
+def step(before, after, stride=1):
+    return nn.Sequential(nn.Conv2d(before, after, 3, stride, 1, bias=False), nn.BatchNorm2d(after), nn.ReLU())
+
+
+class Context(nn.Module):
+    """Two more levels below the net, so that it sees what a line belongs to. They start as no change."""
+
+    def __init__(self, width, inner):
+        super().__init__()
+        self.a = nn.Sequential(step(width, inner, 2), step(inner, inner))
+        self.b = nn.Sequential(step(inner, inner, 2), step(inner, inner), step(inner, inner))
+        self.c = step(2 * inner, inner)
+        self.o = nn.Conv2d(inner, width, 3, padding=1)
+        nn.init.zeros_(self.o.weight)
+        nn.init.zeros_(self.o.bias)
+
+    def forward(self, x):
+        near = self.a(x)
+        far = F.interpolate(self.b(near), size=near.shape[2:], mode="bilinear", align_corners=False)
+        return x + F.interpolate(self.o(self.c(torch.cat((near, far), 1))), size=x.shape[2:], mode="bilinear", align_corners=False)
+
+
 class Net(nn.Module):
     """A small U-Net of plain 3×3 convolutions."""
 
-    def __init__(self, widths=(24, 48, 96, 144, 176)):
+    def __init__(self, widths=(24, 48, 96, 144, 176), inner=112):
         super().__init__()
-
-        def step(before, after, stride=1):
-            return nn.Sequential(nn.Conv2d(before, after, 3, stride, 1, bias=False), nn.BatchNorm2d(after), nn.ReLU())
-
         pairs = list(zip(widths[:-1], widths[1:]))
         self.i = step(1, widths[0])
         self.d = nn.ModuleList(nn.Sequential(step(a, b, 2), step(b, b)) for a, b in pairs)
         self.u = nn.ModuleList(step(a + b, a) for a, b in pairs)
+        self.x = Context(widths[-1], inner)
         self.o = nn.Conv2d(widths[0], 1, 3, padding=1)
 
     def forward(self, x):
         levels = [self.i(x)]
         for down in self.d:
             levels.append(down(levels[-1]))
-        y = levels.pop()
+        y = self.x(levels.pop())
         for up in reversed(self.u):
             y = up(torch.cat((F.interpolate(y, scale_factor=2, mode="bilinear", align_corners=False), levels.pop()), 1))
         return self.o(y)
@@ -102,6 +125,29 @@ def draw_damage(chance, kind, size):
     elif kind == "hairline":
         points, _ = walk(chance, anywhere(), chance.uniform(0, 6.3), int(chance.uniform(4, 35)), 6, 0.05)
         draw_line(chance, layer, points, chance.uniform(0.5, 1.3), 1, 0.1)
+    elif kind == "long":  # a thin line over much of the photo
+        side = chance.integers(4)
+        start = [(chance.uniform(0, size), 0), (chance.uniform(0, size), size), (0, chance.uniform(0, size)), (size, chance.uniform(0, size))][side]
+        angle = [np.pi / 2, -np.pi / 2, 0, np.pi][side] + chance.normal(0, 0.7)
+        points, _ = walk(chance, start, angle, int(chance.uniform(12, 55)), 6, chance.uniform(0.01, 0.06))
+        if chance.random() < 0.5:  # an even one
+            corners = np.round(np.array(points[::5]) * 16).astype(np.int32)
+            cv2.polylines(layer, [corners], False, 1.0, int(chance.integers(1, 4)), cv2.LINE_AA, 4)
+        else:
+            draw_line(chance, layer, points, chance.uniform(0.8, 1.8), 1, chance.choice([0, 0.02, 0.08]))
+    elif kind == "break":  # a wide crack that shows the paper
+        points, angle = walk(chance, anywhere(), chance.uniform(0, 6.3), int(chance.uniform(12, 50)), chance.uniform(3, 6), chance.uniform(0.05, 0.35))
+        width = np.exp(chance.uniform(np.log(2), np.log(7)))
+        draw_line(chance, layer, points, width, 1, chance.choice([0, 0.04]))
+        for _ in range(chance.integers(0, 4)):
+            branch, _ = walk(chance, points[chance.integers(len(points))], angle + chance.choice([-1, 1]) * chance.uniform(0.3, 1.5),
+                             int(chance.uniform(3, 20)), 4, 0.25)
+            draw_line(chance, layer, branch, width * chance.uniform(0.2, 0.7), 1, 0.05)
+    elif kind == "flecks":  # short white strokes where the paper shows
+        for _ in range(chance.integers(1, 5)):
+            angle = chance.uniform(0, 6.3) if chance.random() < 0.5 else np.pi / 2 + chance.normal(0, 0.15)
+            points, _ = walk(chance, anywhere(), angle, int(chance.integers(3, 13)), chance.uniform(1.2, 3), chance.uniform(0.02, 0.3))
+            draw_line(chance, layer, points, chance.uniform(0.9, 3), chance.uniform(0.8, 1), chance.choice([0, 0.15]))
     elif kind == "dust":
         for _ in range(int(chance.uniform(2, 20))):
             points, _ = walk(chance, anywhere(), chance.uniform(0, 6.3), int(chance.integers(1, 6)), chance.uniform(1, 3), 0.5)
@@ -122,8 +168,33 @@ def draw_damage(chance, kind, size):
     return cv2.GaussianBlur(layer, (0, 0), chance.uniform(0.3, 1.6))
 
 
+def fold(chance, picture):
+    """A faint, nearly straight fold with a light and a dark side."""
+    size = len(picture)
+    first, second = chance.uniform(0.05, 0.95) * size, chance.normal(0, 0.1) * size
+    share = np.linspace(0, 1, size // 8)
+    if chance.random() < 0.4:
+        start = chance.uniform(0, 0.6)
+        share = np.linspace(start, min(1, start + chance.uniform(0.25, 0.8)), size // 8)
+    across = first + second * share + np.cumsum(chance.normal(0, chance.uniform(0.05, 0.6), len(share)))
+    points = np.c_[across, share * size]
+    layer, width = np.zeros_like(picture), chance.uniform(0.8, 3.2)
+    draw_line(chance, layer, list(points), width, 1, chance.choice([0, 0.03, 0.08]))
+    layer = cv2.GaussianBlur(layer, (0, 0), chance.uniform(0.5, 1.5))
+    layer /= max(layer.max(), 0.3)
+    shadow = np.roll(layer, round(width * 1.3), 1)
+    along = np.clip(1 + 0.45 * noise(chance, size, chance.uniform(10, 60)), 0.25, 1.6)
+    if chance.random() < 0.5:
+        layer, shadow = layer.T, shadow.T
+    height = np.exp(chance.uniform(np.log(0.05), np.log(0.3)))
+    light = chance.uniform(0, 0.2) if chance.random() < 0.15 else chance.uniform(0.75, 1)
+    change = np.clip(light - picture, -height, height) * layer * along
+    picture = picture + change - chance.uniform(0, 0.5) * height * shadow * (1 - layer) * along
+    return picture, (layer > 0.35) & (np.abs(change) > 0.03)
+
+
 def draw_kept(chance, gray):
-    """Clean shapes that are no damage."""
+    """Clean shapes that are no damage. Straight lines look like scratches, so only the photos show which of them to keep."""
     gray = gray.copy()
     size = len(gray)
     kind = chance.random()
@@ -135,12 +206,9 @@ def draw_kept(chance, gray):
             cv2.putText(gray, text, place, int(chance.integers(0, 8)), float(chance.uniform(0.3, 1.4)), light, int(chance.integers(1, 3)), 16)
     elif kind < 0.34:
         for _ in range(chance.integers(1, 4)):
-            (x, y), (u, v) = chance.uniform(0, size, 2), chance.uniform(0, size, 2)
-            if chance.random() < 0.5:
-                axes = (int(chance.uniform(8, size / 4)), int(chance.uniform(6, size / 4)))
-                cv2.ellipse(gray, (int(x), int(y)), axes, chance.uniform(0, 180), 0, chance.uniform(120, 360), light, int(chance.integers(1, 4)), 16)
-            else:
-                cv2.line(gray, (int(x), int(y)), (int(u), int(v)), light, int(chance.integers(1, 3)), 16)
+            x, y = chance.uniform(0, size, 2)
+            axes = (int(chance.uniform(8, size / 4)), int(chance.uniform(6, size / 4)))
+            cv2.ellipse(gray, (int(x), int(y)), axes, chance.uniform(0, 180), 0, chance.uniform(120, 360), light, int(chance.integers(1, 4)), 16)
     elif kind < 0.42:
         x, y, s = chance.uniform(0.2, 0.8) * size, chance.uniform(0.3, 0.9) * size, chance.uniform(0.03, 0.14) * size
         collar = [(x, y + s), (x - s, y), (x - s * 0.75, y - s * 0.2), (x, y + s * 0.6), (x + s * 0.75, y - s * 0.2), (x + s, y)]
@@ -157,11 +225,20 @@ def damaged(chance, gray):
     marks = np.zeros((size, size), bool)
     if chance.random() > 0.3:
         kinds = (["crease"] * chance.integers(1, 4) + ["hairline"] * chance.integers(0, 4) + ["dust"] * chance.integers(0, 3)
-                 + ["chip"] * chance.integers(0, 3) + ["corner"] * int(chance.random() < 0.12))
+                 + ["chip"] * chance.integers(0, 3) + ["corner"] * int(chance.random() < 0.12)
+                 + ["long"] * int(chance.random() < 0.2) + ["break"] * int(chance.random() < 0.2)
+                 + ["flecks"] * int(chance.random() < 0.3))
+        if chance.random() < 0.4:
+            # Faint damage is easier to miss next to clear damage, so it also comes alone.
+            kinds = kinds if chance.random() < 0.5 else []
+            for _ in range(chance.integers(1, 4)):
+                picture, creased = fold(chance, picture)
+                marks |= creased
         for kind in kinds:
             layer = draw_damage(chance, kind, size)
-            strength = chance.uniform(0.2, 0.7) if kind == "hairline" else chance.uniform(0.3, 1)
-            light = chance.uniform(0, 0.2) if chance.random() < 0.15 else chance.uniform(0.72, 1.02)
+            weakest, strongest = {"hairline": (0.2, 0.7), "long": (0.35, 1), "break": (0.75, 1), "flecks": (0.8, 1)}.get(kind, (0.3, 1))
+            strength = chance.uniform(weakest, strongest)
+            light = chance.uniform(0, 0.2) if chance.random() < 0.15 and kind not in ("break", "flecks") else chance.uniform(0.72, 1.02)
             layer = np.clip(layer * (1 + 0.2 * noise(chance, size, 3)), 0, 1) * strength
             around = np.clip(cv2.GaussianBlur(layer, (0, 0), chance.uniform(2, 6)) - layer, 0, 1)
             picture = picture * (1 - chance.uniform(-0.1, 0.3) * around)
@@ -185,18 +262,35 @@ class Photos(Dataset):
         return len(self.paths)
 
     def __getitem__(self, number):
+        """`number` is a photo, or a photo and the corner of the part to use."""
+        number, *corner = number if isinstance(number, tuple) else (number,)
         chance = np.random.default_rng(number if self.is_fixed else None)
         gray = cv2.imread(self.paths[number], cv2.IMREAD_GRAYSCALE)
-        y, x = (chance.integers(0, side - SIZE + 1) for side in gray.shape)
+        y, x = corner or (int(chance.integers(0, side - SIZE + 1)) for side in gray.shape)
         picture, marks = damaged(chance, gray[y:y + SIZE, x:x + SIZE])
-        return torch.from_numpy(picture)[None].float() / 127.5 - 1, torch.from_numpy(marks)[None].float()
+        return torch.from_numpy(picture)[None].float() / 127.5 - 1, torch.from_numpy(marks)[None].float(), torch.tensor([number, y, x])
+
+
+class Order:
+    """Batches of random photos. A quarter of each are places that the net marked by mistake lately."""
+
+    def __init__(self, count, size):
+        self.count, self.size, self.mistakes = count, size, deque(maxlen=6000)
+
+    def __len__(self):
+        return self.count // self.size
+
+    def __iter__(self):
+        for _ in range(len(self)):
+            again = self.size // 4 if len(self.mistakes) > 200 else 0
+            yield [random.choice(self.mistakes) for _ in range(again)] + random.choices(range(self.count), k=self.size - again)
 
 
 def measure(model, batches, device):
     """Which share of the marks is right, and which share of the damage is found."""
     right = marked = damage = 0
     with torch.no_grad():
-        for picture, marks in batches:
+        for picture, marks, _ in batches:
             found = model(picture.to(device)).cpu() > 0
             right += (found & (marks > 0)).sum().item()
             marked += found.sum().item()
@@ -214,7 +308,8 @@ def main():
     paths = sorted(glob.glob(f"{folder}/photos/*.jpg"))
     held = min(240, len(paths) // 5)
     workers = min(8, max(1, (os.cpu_count() or 2) - 2))
-    batches = DataLoader(Photos(paths[held:]), size, True, num_workers=workers, drop_last=True, persistent_workers=True)
+    order = Order(len(paths) - held, size)
+    batches = DataLoader(Photos(paths[held:]), batch_sampler=order, num_workers=workers, persistent_workers=True)
     checks = DataLoader(Photos(paths[:held], is_fixed=True), 8)
     output = f"{folder}/scratches.pt"
     model = Net().to(device)
@@ -224,7 +319,7 @@ def main():
     optimizer = torch.optim.AdamW(model.parameters(), 2e-3, weight_decay=0.01)
     started, steps, limit = time.time(), 0, hours * 3600
     while time.time() - started < limit:
-        for picture, marks in batches:
+        for picture, marks, places in batches:
             share = (time.time() - started) / limit
             if share >= 1:
                 break
@@ -233,8 +328,13 @@ def main():
             picture, marks = picture.to(device), marks.to(device)
             scores = model(picture * (0.8 + 0.4 * torch.rand(1, device=device)) + 0.3 * torch.rand(1, device=device) - 0.15)
             shares = torch.sigmoid(scores)
-            overlap = 1 - (2 * (shares * marks).sum() + 50) / ((shares + marks).sum() + 50)
-            loss = F.binary_cross_entropy_with_logits(scores, marks, pos_weight=torch.tensor(2.0, device=device)) + overlap
+            # Where a scratch ends is not exact, so the pixels around it do not count.
+            counted = 1 - (F.max_pool2d(marks, 3, 1, 1) - marks)
+            overlap = 1 - (2 * (shares * marks).sum() + 50) / ((shares * counted + marks).sum() + 50)
+            each = F.binary_cross_entropy_with_logits(scores, marks, pos_weight=torch.tensor(3.0, device=device), reduction="none")
+            wrong = shares.detach() * (1 - marks) * counted > 0.5
+            order.mistakes.extend(tuple(place) for place, count in zip(places.tolist(), wrong.sum((1, 2, 3)).tolist()) if count > 40)
+            loss = (each * counted).mean() + overlap + 8 * (shares ** 2 * (1 - marks) * counted).mean()
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
