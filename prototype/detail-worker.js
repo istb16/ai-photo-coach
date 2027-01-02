@@ -6,7 +6,7 @@ const chain = (from, wide, to, count) => [[from, wide, true], ...Array(count - 2
 const networks = {
   // `edge` is how much of a tile is only there to be looked at, in pixels of the photo on each side.
   clean: { file: "noise.133ee2bf.bin", layers: chain(16, 96, 12, 12), edge: 16, share: 2 },
-  finer: { file: "detail.41288645.bin", layers: chain(4, 64, 48, 34), edge: 24, share: 1 },
+  finer: { file: "detail.7fc31586.bin", layers: chain(4, 64, 48, 34), edge: 24, share: 1 },
 };
 // Larger tiles waste less on their edges, but hold up the screen for longer.
 const smallestGrid = 96;
