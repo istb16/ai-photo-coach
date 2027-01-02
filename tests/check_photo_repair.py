@@ -374,7 +374,7 @@ def check_real_run(browser, url):
     assert all(request.startswith(url) for request in requests), requests
     names = {request.split("/")[-1].split(".")[0] for request in requests}
     assert {"repair-worker", "scratches-1", "colors-1", "colors-4", "background-1", "background-2"} <= names, names
-    assert not {"nanodet-plus-416", "outline"} & names, names
+    assert not {"objects", "names", "outline"} & names, names
     assert not errors, errors
     page.close()
 
