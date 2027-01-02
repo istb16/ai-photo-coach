@@ -11,7 +11,7 @@ from browser_support import (
 )
 
 GRAY = (120, 120, 120)
-CLEANED = "ノイズを減らしました。"
+CLEANED = "ノイズを減らしました。「重ねる」を押すと、続けて高画質化も使えます。"
 SHARPENED = "細かい所をはっきりさせました。"
 # A worker that paints everything in one color for each kind, once `release` is called.
 SIMULATED = """

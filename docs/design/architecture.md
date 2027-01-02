@@ -135,6 +135,7 @@ HTML・CSS・JavaScriptをそのまま配る静的な配信を基準とする。
 | `gpu-network.js` | WebGPUでのモデルの計算 |
 | `repair-tools.js` | 古い写真の修復の操作 |
 | `eraser-tools.js` | 消しゴムの操作 |
+| `photo-layers.js` | 仕上がりに加工を重ねる操作と、戻す・やり直す |
 | `mark-painter.js` | 写真の上をなぞって印を付ける部品 |
 | `photo-repair.js` | 修復と消しゴムの順番待ち、結果の記憶、重ね方 |
 | `repair-worker.js` | 傷・下書き・色を計算するWorker |
