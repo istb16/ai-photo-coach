@@ -36,6 +36,7 @@ REPAIR = """async () => {
     const marks = new Uint8Array(side * side).fill(1, side * 30 + 28, side * 30 + 36).buffer;
     const answers = [];
     for (const message of [{type: "scratches", buffer: new Uint8Array(side * side).buffer}, {type: "fill", buffer: picture(), marks, guided: true},
+        {type: "shadow", buffer: new Uint8Array(128 * 128 * 4).buffer, marks: new Uint8Array(128 * 128).fill(1, 8000, 8040).buffer},
         {type: "colors", buffer: picture()}]) {
         answers.push(await new Promise((resolve) => {
             worker.onmessage = ({data}) => resolve(data.type);
@@ -66,7 +67,7 @@ def visit(playwright, profile, url):
         assert measure_blur(page, photo)["blur"] is not None
     for kind in ("clean", "finer"):
         assert page.evaluate(IMPROVE, kind) == "done", kind
-    assert page.evaluate(REPAIR) == ["done"] * 3
+    assert page.evaluate(REPAIR) == ["done"] * 4
     context.close()
 
 
