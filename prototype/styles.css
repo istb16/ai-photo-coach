@@ -143,12 +143,70 @@ p { margin: 0; line-height: 1.65; }
   background: var(--surface);
   box-shadow: 0 8px 23px #26352b13;
 }
-#preview { display: block; width: 100%; height: 100%; }
+/* Each pane shows one picture, which can be larger than the pane. The second one appears to compare them. */
+.picture-pane { position: absolute; inset: 0; overflow: hidden; container-type: size; touch-action: pan-x pan-y; }
+.picture-layer { position: absolute; inset: 0; transform-origin: 0 0; }
+:is(#preview, #before-picture) { display: block; width: 100%; height: 100%; object-fit: contain; }
+.preview-frame[data-zoomed] .picture-pane { touch-action: none; }
+.preview-frame[data-zoomed] :is(#preview, #before-picture) { cursor: grab; }
+.is-comparing .is-before { right: calc(50% + 2px); }
+.is-comparing .is-after { left: calc(50% + 2px); }
+.is-comparing.is-stacked .is-before { right: 0; bottom: calc(50% + 2px); }
+.is-comparing.is-stacked .is-after { left: 0; top: calc(50% + 2px); }
+.picture-label {
+  display: none;
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 8px;
+  border-radius: var(--radius-round);
+  background: #24322dc7;
+  color: white;
+  font-size: var(--text-icon);
+  pointer-events: none;
+}
+.is-comparing .picture-label { display: block; }
+#picture-tools {
+  position: absolute;
+  inset: auto 6px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  pointer-events: none;
+  transition: opacity 150ms;
+}
+#picture-tools button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 44px;
+  padding: 0 10px;
+  border-color: transparent;
+  border-radius: var(--radius-round);
+  background: #fffdf8e0;
+  box-shadow: 0 1px 4px #24322d40;
+  color: var(--accent);
+  font-size: var(--text-icon);
+  pointer-events: auto;
+}
+#picture-tools #compare-edits { margin-inline-end: auto; }
+#picture-tools [aria-pressed="true"] { background: var(--accent); color: white; }
+#picture-tools button:disabled { opacity: 1; color: var(--muted); }
+#picture-tools .icon { width: 20px; height: 20px; }
+#zoom-level { padding: 2px 8px; border-radius: var(--radius-round); background: #24322dc7; color: white; font-size: var(--text-icon); font-variant-numeric: tabular-nums; }
+/* A finger on the picture also needs to see what lies below the buttons. */
+.preview-frame[data-touched] #picture-tools { opacity: 0.15; }
 /* A light passes over the picture while something in it is looked for or worked out. */
 .preview-frame { position: relative; }
 .preview-wait {
   position: absolute;
   inset: 0;
+  /* The light stays on the picture, which rarely has the shape of its pane. */
+  width: min(100cqw, 100cqh * var(--picture-ratio, 1));
+  height: min(100cqh, 100cqw / var(--picture-ratio, 1));
+  margin: auto;
   overflow: hidden;
   pointer-events: none;
   opacity: 0;
@@ -1239,6 +1297,8 @@ fieldset:has(> .picture-choices) legend { position: absolute; width: 1px; height
 @media (min-width: 731px) {
   .preview-frame { width: min(100%, 420px); }
   .preview-frame.is-story { width: min(100%, 320px); }
+  .preview-frame.is-comparing { width: 100%; aspect-ratio: calc(var(--picture-ratio, 1) * 2) !important; }
+  .preview-frame.is-comparing.is-stacked { aspect-ratio: calc(var(--picture-ratio, 1) / 2) !important; }
 }
 
 /* On phones the editor fills the screen: picture above, one tool at a time below. */
@@ -1278,14 +1338,7 @@ fieldset:has(> .picture-choices) legend { position: absolute; width: 1px; height
     background: none;
     box-shadow: none;
   }
-  .editing #preview { object-fit: contain; }
-  /* The light stays on the picture, which rarely has the shape of the screen. */
-  .editing .preview-frame { container-type: size; }
-  .editing .preview-wait {
-    width: min(100cqw, 100cqh * var(--picture-ratio, 1));
-    height: min(100cqh, 100cqw / var(--picture-ratio, 1));
-    margin: auto;
-  }
+  .editing .picture-pane { touch-action: none; }
   .editing .editor-controls {
     max-height: 52dvh;
     min-height: 0;

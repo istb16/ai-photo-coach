@@ -159,6 +159,7 @@ async function loadActive(message = "", { keepsPicture = false } = {}) {
   framingArea.refresh();
   photoComparison.refresh();
   photoAdvice.refresh();
+  pictureView.refresh();
 
   if (!source || !context) {
     showStatus(message);
@@ -189,12 +190,14 @@ async function loadActive(message = "", { keepsPicture = false } = {}) {
     releasePhoto();
     canvas.hidden = true;
     emptyPreview.hidden = false;
+    pictureView.refresh();
     showStatus(t("写真を読み込めませんでした。別の写真か、JPEG形式の写真を選んでください。"), true);
   }
 }
 
 function selectPhoto(file, message = "", { cameraJPEG = false, take = null } = {}) {
   const source = file && { file, cameraJPEG, take };
+  pictureView.closeComparison();
   if (take) {
     takeFramings.set(source, defaultSingleFraming());
     shotReview.add(source);
@@ -268,6 +271,7 @@ function render({ isDraft = false } = {}) {
   framingArea.refresh();
   photoComparison.refresh();
   photoAdvice.refresh();
+  pictureView.refresh();
   // Saving waits for a photo that is still being worked on. It is drawn again when it is ready.
   if (photoDetail.isWorking(source) || photoRepair.isWorking(source)) return;
   scheduleOutput(() => preserveCameraJPEG ? source.file : encodeJPEG(canvas, original ? 0.97 : 0.92));

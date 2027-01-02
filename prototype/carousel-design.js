@@ -87,14 +87,14 @@ const carouselDesign = (() => {
     context.putImageData(pixels, left, top);
   }
 
-  function drawSlide(context, canvas, image, entry) {
+  function drawSlide(context, canvas, image, entry, unedited = null) {
     const frames = {
       margin: [60, 80, 960, 1280],
       magazine: [84, 64, 912, 1216],
     };
-    drawOutput(context, canvas, image, presets.carousel, entry, photoAdjustments.get(entry.source), {
+    drawOutput(context, canvas, image, presets.carousel, entry, unedited ?? photoAdjustments.get(entry.source), {
       frame: frames[entry.layout],
-      tone: correction(entry, image),
+      tone: unedited ? null : correction(entry, image),
     });
     if (entry.layout !== "magazine" || !entry.caption.trim()) return;
     // Render text in one context so the live and export canvases share glyph rasterization.
