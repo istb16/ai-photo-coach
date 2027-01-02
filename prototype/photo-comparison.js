@@ -87,7 +87,7 @@ const photoComparison = (() => {
     const source = single ? activeSource() : null;
     const hasImage = Boolean(source && photo?.image.naturalWidth);
     const reference = references.get(comparisonKey());
-    const second = reference && reference.source !== source ? prepared : null;
+    const second = reference && photoLayers.first(reference.source) !== photoLayers.first(source) ? prepared : null;
     panel.hidden = !hasImage && !reference;
     markBefore.disabled = !hasImage || !prepared;
     markBefore.textContent = reference ? t("最初の一枚を入れ替える") : t("最初の一枚にする");

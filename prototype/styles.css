@@ -395,7 +395,6 @@ legend, .position-controls label { font-size: var(--text-note); font-weight: 700
 .camera-toolbar { display: flex; align-items: center; gap: 14px; margin-block-start: 8px; }
 .camera-toolbar:has(#retake-cancel:not([hidden])) { flex-wrap: wrap; gap: 8px; }
 .camera-note { color: var(--muted); font-size: var(--text-note); }
-#shot-back { margin-top: 12px; }
 dialog {
   max-width: none;
   padding: 0;
@@ -1129,6 +1128,7 @@ body:has(.camera-live) { overflow: hidden; }
 .editor-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
 .editor-bar h1 { flex: 1; margin: 0; font-size: var(--text-heading); letter-spacing: 0; }
 .editor-bar h1:focus { outline: none; }
+.editor-bar button { flex: none; }
 #save { min-width: 88px; }
 .editor-controls { display: flex; flex-direction: column; }
 #status { order: -1; }
@@ -1247,7 +1247,7 @@ fieldset:has(> .picture-choices) legend { position: absolute; width: 1px; height
     position: fixed;
     inset: 0;
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
     height: 100dvh;
     background: var(--surface);
   }
@@ -1256,6 +1256,12 @@ fieldset:has(> .picture-choices) legend { position: absolute; width: 1px; height
     padding: max(4px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 4px max(4px, env(safe-area-inset-left));
   }
   .editing .editor-bar .icon-button { width: 44px; padding: 0; border-color: transparent; }
+  /* One line in every state, so that the picture keeps its size. The buttons need the room of the title once there is a
+     step to go back to. */
+  .editing .editor-bar { gap: 2px; }
+  .editing #editor-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; text-wrap: nowrap; }
+  .editing .editor-bar:has(:is(#undo-stack, #shot-back):not([hidden])) h1 { clip-path: inset(50%); }
+  .editing .editor-bar #save { min-width: 72px; }
   .editing .tool-panel .icon-button { width: 44px; padding: 0; }
   .editing :is(.icon-button span, .stage-heading) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .editing .workspace { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); gap: 0; min-height: 0; align-items: stretch; }
