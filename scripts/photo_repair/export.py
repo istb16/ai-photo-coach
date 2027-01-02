@@ -6,6 +6,7 @@ The app joins the parts again. Weights become 32-bit numbers when the model load
     python3 scripts/photo_repair/export.py scratches detector.pt
     python3 scripts/photo_repair/export.py colors color-ema.npz
     python3 scripts/photo_repair/export.py background eraser-ema.npz
+    python3 scripts/photo_repair/export.py shadows shadows.pt
 """
 import argparse
 import hashlib
@@ -21,6 +22,7 @@ from torch.nn import functional as F
 import color
 import eraser
 import scratches
+import shadows
 
 MODELS = Path(__file__).resolve().parents[2] / "prototype/models"
 LARGEST_PART = 4_800_000
@@ -99,6 +101,20 @@ class Waves(nn.Module):
         return self.b(x + down_real @ self.back_real + down_imaginary @ self.back_imaginary)
 
 
+class Shadows(nn.Module):
+    """How likely each place is the shadow or the reflection of what the fourth channel marks. Looked at from both sides."""
+
+    def __init__(self, path):
+        super().__init__()
+        self.net = shadows.create_net()
+        self.net.load_state_dict(torch.load(path, map_location="cpu"))
+
+    def forward(self, marked):
+        x = torch.cat((marked[:, :3] * 2 - 1, marked[:, 3:]), 1)
+        y = self.net(torch.cat((x, x.flip(3))))
+        return torch.sigmoid(torch.maximum(y[:1], y[1:].flip(3)))
+
+
 class Background(nn.Module):
     """A rough picture of what may be behind the marked place. The fourth channel marks it, and its colors are 0."""
     size = 128
@@ -161,7 +177,7 @@ def save(name, content):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("name", choices=("scratches", "colors", "background"))
+    parser.add_argument("name", choices=("scratches", "colors", "background", "shadows"))
     parser.add_argument("weights", type=Path)
     args = parser.parse_args()
     if args.name == "scratches":
@@ -169,6 +185,8 @@ def main():
         sizes = {"picture": {2: "height", 3: "width"}, "result": {2: "height", 3: "width"}}
     elif args.name == "colors":
         model, example, sizes = Colors(read_weights(args.weights)), torch.zeros(1, 1, 192, 192), None
+    elif args.name == "shadows":
+        model, example, sizes = Shadows(args.weights), torch.zeros(1, 4, shadows.SIZE, shadows.SIZE), None
     else:
         model, example, sizes = Background(read_weights(args.weights)), torch.zeros(1, 4, Background.size, Background.size), None
     draft = MODELS / "draft.tmp"

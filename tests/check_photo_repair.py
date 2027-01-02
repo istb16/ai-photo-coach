@@ -11,13 +11,14 @@ from browser_support import (
 
 GRAY = (120, 120, 120)
 GREEN = (40, 160, 80)
-# A worker for the repairs that finds one square scratch, fills with green and colors everything red, once `answer` is set.
+# A worker for the repairs that finds one square scratch and the shadow in `shadow`, fills with green and colors everything red, once `answer` is set.
 # The detector finds one face, whose eyes lie at the places in `eyes`.
 SIMULATED = """
     window.jobs = [];
     window.stopped = 0;
     window.answer = null;
     window.eyes = null;
+    window.shadow = null;
     window.Worker = class extends EventTarget {
         constructor(file) { super(); this.file = file; }
         postMessage(message) {
@@ -33,14 +34,25 @@ SIMULATED = """
             window.jobs.push({message, respond: (type) => this.respond(message, type)});
             if (window.answer) this.respond(message, window.answer);
         }
-        respond({type: kind, buffer, marks, width, height}, type) {
+        respond({type: kind, buffer, marks, width, height, large}, type) {
             let result = new Uint8ClampedArray(buffer);
             if (kind === "scratches") {
                 result = new Uint8ClampedArray(width * height);
                 for (let y = Math.floor(height * 0.4); y < height * 0.6; y += 1) result.fill(255, y * width + Math.floor(width * 0.4), y * width + Math.floor(width * 0.6));
+            } else if (kind === "shadow") {
+                const [left, top, right, bottom] = window.shadow ?? [0, 0, 0, 0];
+                result = Uint8ClampedArray.from({length: 128 * 128}, (_, i) => {
+                    const [x, y] = [(i % 128 + 0.5) / 128, (Math.floor(i / 128) + 0.5) / 128];
+                    return x > left && x < right && y > top && y < bottom ? 1 : 0;
+                });
             } else if (kind === "fill") {
                 const marked = new Uint8Array(marks);
-                for (let i = 0; i < marked.length; i += 1) if (marked[i]) result.set([40, 160, 80, 255], 4 * i);
+                const size = large ?? {width, height};
+                if (large) result = new Uint8ClampedArray(large.buffer);
+                for (let i = 0; i < result.length / 4; i += 1) {
+                    const [x, y] = [i % size.width, Math.floor(i / size.width)];
+                    if (marked[Math.floor(y * height / size.height) * width + Math.floor(x * width / size.width)]) result.set([40, 160, 80, 255], 4 * i);
+                }
             } else for (let i = 0; i < result.length; i += 4) result.set([200, 60, 60, 255], i);
             setTimeout(() => { if (!this.closed) this.dispatchEvent(new MessageEvent("message", {data: {type, buffer: result.buffer}})); });
         }
@@ -230,6 +242,8 @@ def check_eraser(browser, url):
     expect(erase).to_be_disabled()
 
     paint(page, [(0.3, 0.3), (0.5, 0.3)])
+    # Without the choice, nobody looks for a shadow.
+    page.get_by_text("影も消す", exact=True).click()
     erase.click()
     wait_for(page, "jobs.length", 1)
     assert page.evaluate("jobs[0].message.guided")
@@ -260,6 +274,51 @@ def check_eraser(browser, url):
     assert download(page, "JPEGを保存").read_bytes() == original
     assert not errors, errors
     page.close()
+
+
+def check_shadow(browser, url):
+    """The shadow that was found goes together with what is painted, and comes back with it."""
+    page, errors = open_page(browser, url, Image.new("RGB", (900, 1200), GRAY))
+    open_tool(page, "消しゴム")
+    status = page.locator("#eraser-status")
+    # The squares that are looked at reach from 0.36, 0.32 and 0.27 across, and from 0.39, 0.37 and 0.33 down.
+    page.evaluate("window.answer = 'done'; window.shadow = [0.55, 0.6, 0.9, 0.9]")
+    set_slider(page, "#eraser-width", 5)
+    paint(page, [(0.45, 0.5), (0.55, 0.5)])
+    expect(status).to_contain_text("影や映り込みも探して")
+    page.locator("#erase-marked").click()
+    expect(status).to_contain_text("影や映り込みを消しました")
+    assert page.evaluate("jobs.map(({message}) => message.type)") == ["shadow"] * 3 + ["fill"]
+    result = saved(page)
+    assert close_to(at(result, 0.5, 0.5), GREEN) and close_to(at(result, 0.6, 0.56), GREEN), at(result, 0.6, 0.56)
+    assert close_to(at(result, 0.4, 0.56), GRAY) and close_to(at(result, 0.6, 0.44), GRAY)
+    page.locator("#undo-eraser").click()
+    assert close_to(at(saved(page), 0.6, 0.56), GRAY)
+    # Nothing found: only what is painted goes.
+    page.evaluate("window.shadow = null")
+    paint(page, [(0.45, 0.5), (0.55, 0.5)])
+    page.locator("#erase-marked").click()
+    expect(status).to_contain_text("塗った所を消しました")
+    assert close_to(at(saved(page), 0.6, 0.56), GRAY)
+    assert not errors, errors
+    page.close()
+
+
+def check_gaps(browser, url):
+    """A thin gap between two strokes goes with them, and a wide one stays."""
+    for distance, color in [(0.1, GREEN), (0.15, GRAY)]:
+        page, errors = open_page(browser, url, Image.new("RGB", (1000, 1000), GRAY))
+        page.evaluate("window.answer = 'done'")
+        open_tool(page, "消しゴム")
+        set_slider(page, "#eraser-width", 8)
+        for y in (0.4, 0.4 + distance):
+            paint(page, [(0.35, y), (0.65, y)])
+        page.locator("#erase-marked").click()
+        expect(page.locator("#eraser-status")).to_contain_text("塗った所を消しました")
+        middle = at(saved(page), 0.5, 0.4 + distance / 2)
+        assert close_to(middle, color), (distance, middle)
+        assert not errors, errors
+        page.close()
 
 
 def check_failures(browser, url):
@@ -336,10 +395,28 @@ def check_tiles(browser, url):
     set_slider(page, "#eraser-width", 20)
     paint(page, [(0.43, 0.43), (0.54, 0.43), (0.54, 0.47), (0.43, 0.47), (0.43, 0.51), (0.54, 0.51)])
     page.locator("#erase-marked").click()
-    expect(page.locator("#eraser-status")).to_contain_text("塗った所を消しました", timeout=60_000)
+    expect(page.locator("#eraser-status")).to_contain_text("消しました。続けて", timeout=60_000)
     area = (250, 240, 370, 360)
     wrong = ImageStat.Stat(ImageChops.difference(saved(page).crop(area), wall.crop(area))).mean
     assert max(wrong) < 8, wrong
+    assert not errors, errors
+    page.close()
+
+
+def check_sharpness(browser, url):
+    """What is erased from a large photo is filled as finely as its surroundings."""
+    ground = Image.effect_noise((1500, 1500), 60)
+    photo = ground.copy()
+    ImageDraw.Draw(photo).ellipse((550, 550, 950, 950), 20)
+    page, errors = open_page(browser, url, photo.convert("RGB"), simulated=False)
+    open_tool(page, "消しゴム")
+    set_slider(page, "#eraser-width", 20)
+    paint(page, [(0.43, 0.43), (0.57, 0.43), (0.57, 0.5), (0.43, 0.5), (0.43, 0.57), (0.57, 0.57)])
+    page.locator("#erase-marked").click()
+    expect(page.locator("#eraser-status")).to_contain_text("消しました。続けて", timeout=60_000)
+    result = saved(page).convert("L")
+    inside, outside = (ImageStat.Stat(result.crop(area)).stddev[0] for area in [(620, 620, 880, 880), (40, 40, 300, 300)])
+    assert inside > 0.8 * outside, (inside, outside)
     assert not errors, errors
     page.close()
 
@@ -364,7 +441,7 @@ def check_real_run(browser, url):
     set_slider(page, "#eraser-width", 20)
     paint(page, [(0.73, 0.23), (0.74, 0.25)])
     page.locator("#erase-marked").click()
-    expect(page.locator("#eraser-status")).to_contain_text("塗った所を消しました", timeout=60_000)
+    expect(page.locator("#eraser-status")).to_contain_text("消しました。続けて", timeout=60_000)
     dot = ImageStat.Stat(saved(page).convert("L").crop((245, 95, 285, 135))).mean[0]
     assert dot > 140, dot
     open_tool(page, "古い写真")
@@ -373,7 +450,7 @@ def check_real_run(browser, url):
     assert max(ImageStat.Stat(saved(page).convert("HSV")).mean[1:2]) > 5
     assert all(request.startswith(url) for request in requests), requests
     names = {request.split("/")[-1].split(".")[0] for request in requests}
-    assert {"repair-worker", "scratches-1", "colors-1", "colors-4", "background-1", "background-2"} <= names, names
+    assert {"repair-worker", "scratches-1", "colors-1", "colors-4", "background-1", "background-2", "shadows-1"} <= names, names
     assert not {"nanodet-plus-416", "outline"} & names, names
     assert not errors, errors
     page.close()
@@ -387,8 +464,11 @@ if __name__ == "__main__":
         check_tones(browser, args.url)
         check_own_color(browser, args.url)
         check_eraser(browser, args.url)
+        check_shadow(browser, args.url)
+        check_gaps(browser, args.url)
         check_failures(browser, args.url)
         check_silence(browser, args.url)
         check_tiles(browser, args.url)
+        check_sharpness(browser, args.url)
         check_real_run(browser, args.url)
     print(f"{args.browser}: scratches, marks, eyes, fading, color, the eraser, failures and the real models passed.")
